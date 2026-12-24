@@ -1,0 +1,189 @@
+# Gangseer specification
+
+This is the public specification. It describes the product and the method. Tunable numbers, such as scoring weights, review thresholds and traffic limits, are read from private configuration and are not listed here.
+
+## Scope
+
+### First release
+
+- A public list of communities with filters, sorting and search
+- A page for each community with its current details and numbers
+- Automatic discovery and refresh, with a review queue
+- Owner submission and removal
+
+### Later
+
+- Leaderboards, status labels and owner claiming, once enough readings have built up
+- Single-game communities, which are saved when found but not shown
+- An interface in languages other than English
+
+### Out of scope
+
+- Storing messages, usernames, member lists or profiles
+- Collecting from sites that refuse crawlers, or getting around bot protection
+- Measuring Discord, Reddit or other closed platforms. Gangseer only links to them.
+- Chat, matchmaking or hosting communities
+
+## Which communities are listed
+
+The first release lists communities that span several games. Any size, country or language qualifies.
+
+| Type | Meaning |
+| --- | --- |
+| Retro and preservation | Older games and systems |
+| Genre | One kind of game, such as strategy or adventure |
+| Regional or language | Players who share a place or a language |
+| Web games | Browser games and the portals that host them |
+| Audience or platform | A shared identity, play style or device |
+| Clans and guilds | Groups that play several games together |
+| LAN and event groups | People who meet to play in person |
+
+A community counts as multi-game when either is true:
+
+- **Purpose:** it is about a genre, platform, publisher, language, region, audience or play style.
+- **Content:** its sections cover several unrelated games, and no single game dominates.
+
+A series counts as one game. Unclear cases go to a person. Single-game finds are stored as "parked", so they can be shown later without being found again.
+
+Adult-content communities are left out of the first release.
+
+### Second-hand listings
+
+Some groups are known only because other communities mention them, such as private chat servers and forums that need a login. These are listed separately from measured communities.
+
+- Each carries the label "Second-hand: we have not seen this group ourselves".
+- It shows the name, the link if there is one, the topic and language as described, who mentioned it and when.
+- It never shows members, activity, a status or a rank.
+- It is hidden when no approved community has mentioned it for a long time.
+- It becomes a normal listing if its owner claims it or the site becomes readable.
+
+## Finding communities
+
+Finds come from open directories, repeated searches, owner submissions and links from approved communities. Every find is saved with where it came from, checked for duplicates and reviewed.
+
+Discovery is automated and improves with use. One loop looks for new groups and favors the kinds of search that have led to approved finds, while keeping some effort for untried ones. A second loop fills in missing or outdated details, guided by a completeness score. A person approves every find at first. This part of the design is still being tested and may change.
+
+## Measuring activity
+
+Each community's own public pages supply its numbers. Common forum software, such as Discourse, phpBB, SMF, XenForo and Invision, often shows post or member totals. Where there are no totals, Gangseer counts new topics from the public list of recent threads.
+
+Crawler rules:
+
+- Read `robots.txt` first and follow it.
+- Identify the crawler honestly, with a link to a page that explains it.
+- Wait at least 10 seconds between requests to one site.
+- Stop at a login, a bot check or a refusal.
+- Read only the pages needed for totals or recent threads.
+- Check lively communities more often than quiet ones.
+- Store counts and dates, never usernames.
+
+Visiting the Gangseer website never triggers a request to a listed community. Submitting a link does, through the same crawler and rules.
+
+## Calculated signals
+
+| Signal | Meaning |
+| --- | --- |
+| Posts per day | How busy it is |
+| Freshness | Time since the latest post |
+| Intensity | Posts compared with the number of members |
+| Steadiness | How regularly there are new posts |
+| Trend | Recent activity compared with the period before |
+| Reach | How many listed communities link to it |
+
+A status label sums these up: growing, steady, quiet, dormant or archived.
+
+Leaderboards rank activity, not raw size, so small, lively groups can do well. Planned boards are liveliness, hidden gems, growing and longest running. The website explains what each board measures. Exact weights stay private to make the boards harder to game.
+
+## Product requirements
+
+| Feature | Done when |
+| --- | --- |
+| Community list | Filters combine, live in the address, and return in under 500 ms with 10,000 communities |
+| Search | Searching for an exact name returns that community first |
+| Community page | Every number shows its source and age |
+| Submission | Duplicates and dead links are rejected with a reason |
+| Review queue | Nothing submitted or discovered appears before it is reviewed |
+| Removal | A listing is hidden within 24 hours of an owner's request and is not added again by discovery |
+| Claiming | An owner proves control with a code on the site, then can edit tags, language and region |
+| Leaderboards | Each rank links to an explanation of what the board measures |
+
+Pages are built on the server and meet WCAG 2.2 AA.
+
+## Architecture
+
+Gangseer is written in TypeScript and runs on Cloudflare.
+
+| Part | Runs on | Job |
+| --- | --- | --- |
+| Website | Workers | Builds pages from the database |
+| Crawler | Durable Objects with timers | Spaces out requests to each site and takes readings |
+| Database | D1 | Communities, readings and private configuration |
+| Build, test and deploy | GitHub Actions | Checks changes and deploys the main branch |
+
+The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#actions) limit Actions to work on the software itself.
+
+## Data model
+
+| Table | Holds |
+| --- | --- |
+| `communities` | One row per listing: address, name, summary, type, language, region, status, evidence (measured or second-hand) and current numbers |
+| `community_links` | Forum, wiki, chat and other addresses for a community |
+| `mentions` | Which community mentioned a group, how, and when. The only evidence for a second-hand listing. |
+| `games`, `community_games` | Which games a community covers |
+| `history` | One small row of whole numbers per reading |
+| `candidates` | Finds waiting for review, where each came from, and the decision |
+| `sources` | License and credit rules for each source of data |
+| `owners`, `claims`, `removals` | Ownership and opt-out |
+
+Discovery needs further tables, to be added when its design is settled.
+
+Storage rules:
+
+- Text and numbers only. No images, icons, videos, page copies or post text.
+- Summaries are at most 300 characters.
+- Trends are calculated from history when needed.
+- A unique index on the cleaned-up address prevents duplicates.
+- Values that change at every reading are not indexed, and nothing is written when nothing has changed.
+- Daily readings are thinned to weekly ones as they age.
+
+## Open code, private data
+
+| Public, in this repository | Private, never in this repository |
+| --- | --- |
+| Website and crawler code | Community data and history |
+| Database structure | Seed lists, source lists and search phrases |
+| The general method | Scoring weights, thresholds and discovery scores |
+| Tests with made-up communities | Spam and sorting rules, and traffic limits |
+| Build and deploy steps | Keys and passwords |
+
+Private settings live in D1. Keys live in Cloudflare's secret storage, or in GitHub's for deployment.
+
+Safeguards:
+
+- Secret scanning and push protection stay on.
+- A check fails the build when a data file, database or export is added.
+- Actions never reads the live data, because workflow logs here are public.
+- Changes from outside contributors are tested without access to keys.
+- Only the main branch can deploy.
+
+## Crawlers and scraping
+
+Scraping can be slowed but not fully prevented, so the site limits what is open to automated visitors.
+
+| Open to crawlers | Closed to crawlers |
+| --- | --- |
+| Home, about and method pages | Community pages |
+| Introductions to each genre, type and language | The list, filters and search results |
+| Submission and removal pages | Leaderboards |
+
+- The same rule applies to every crawler, search engines included.
+- `robots.txt` states the rule, and the site map lists only open pages.
+- Open pages hold no community names, counts or rankings. People and crawlers see the same page at the same address.
+- Closed pages have bot checks and rate limits. The settings are private.
+- There is no public data file and no open data API.
+
+## Open questions
+
+- Which license should the code use?
+- Which languages matter most after English?
+- Can the timer-driven crawler stay within Cloudflare's free plan when reading real pages?

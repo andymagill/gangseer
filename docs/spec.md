@@ -59,9 +59,9 @@ Some groups are known only because other communities mention them, such as priva
 
 ## Finding communities
 
-Finds come from open directories, repeated searches, owner submissions and links from approved communities. Every find is saved with where it came from, checked for duplicates and reviewed.
+Finds come from open directories, repeated searches, owner submissions and links from approved communities. Every find is saved with where it came from and checked for duplicates. Filters then drop leads that are clearly inactive or are not communities, and a person reviews the rest. Owner submissions skip the filters and go straight to a person.
 
-Discovery is automated and improves with use. One loop looks for new groups and favors the kinds of search that have led to approved finds, while keeping some effort for untried ones. A second loop fills in missing or outdated details, guided by a completeness score. A person approves every find at first. This part of the design is still being tested and may change.
+Discovery is automated and improves with use. One loop looks for new groups and favors the kinds of search that have led to approved finds, while keeping some effort for untried ones. A second loop fills in missing or outdated details, guided by a completeness score. A person approves every find that passes the filters at first. Clear cases may be approved automatically later, once the sorting has proved accurate. The filters have not been tested yet, and will be checked against leads reviewed by hand before they are switched on.
 
 ## Measuring activity
 
@@ -132,10 +132,10 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `games`, `community_games` | Which games a community covers |
 | `history` | One small row of whole numbers per reading |
 | `candidates` | Finds waiting for review, where each came from, and the decision |
+| `lanes` | Results for each combination of source, search phrase and language |
+| `detail_status` | Which details of a community are missing or out of date |
 | `sources` | License and credit rules for each source of data |
 | `owners`, `claims`, `removals` | Ownership and opt-out |
-
-Discovery needs further tables, to be added when its design is settled.
 
 Storage rules:
 

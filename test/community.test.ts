@@ -66,7 +66,10 @@ describe("community address", () => {
 	])("isn't found for a %s one: %s", async (_, id) => {
 		const response = await request(`/communities/${id}`);
 		expect(response.status).toBe(404);
-		expect(await response.text()).toBe("Page not found");
+		// The same page as anywhere else, so that it never tells that a listing was hidden.
+		const text = await response.text();
+		expect(text).toContain("<h1>Page not found</h1>");
+		expect(text).toBe(await (await request("/missing")).text());
 	});
 
 	it("drops anything after the ID", async () => {

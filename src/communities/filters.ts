@@ -20,6 +20,8 @@ export type Sort = (typeof sorts)[number]["sort"];
 
 /** What the visitor asked for. A missing filter means any. */
 export interface Filters {
+	/** Shows only the groups that we know from mentions, instead of the measured ones. */
+	evidence?: "second-hand";
 	type?: string;
 	game?: string;
 	language?: string;
@@ -42,17 +44,20 @@ function matching(value: string | undefined, pattern: RegExp): string | undefine
 
 /** Reads the filters from an address. Anything it doesn't recognize is ignored. */
 export function readFilters(params: URLSearchParams): Filters {
+	const secondHand = params.get("evidence") === "second-hand";
 	const type = params.get("type");
 	const size = params.get("size");
 	const sort = params.get("sort");
 	return {
+		evidence: secondHand ? "second-hand" : undefined,
 		type: kinds.find((kind) => kind.type === type)?.type,
 		game: text(params.get("game")),
 		language: matching(text(params.get("language"))?.toLowerCase(), /^[a-z]{2,3}$/),
 		region: matching(text(params.get("region"))?.toUpperCase(), /^[A-Z]{2}$/),
-		size: sizes.find((item) => item.size === size)?.size,
+		// Second-hand groups have no numbers to filter or sort by.
+		size: secondHand ? undefined : sizes.find((item) => item.size === size)?.size,
 		tag: text(params.get("tag"))?.toLowerCase(),
-		sort: sorts.find((item) => item.sort === sort)?.sort ?? "latest",
+		sort: (secondHand ? undefined : sorts.find((item) => item.sort === sort)?.sort) ?? "latest",
 		page: Number(matching(params.get("page") ?? undefined, /^[1-9]\d{0,3}$/) ?? 1),
 	};
 }
@@ -63,7 +68,7 @@ export function readFilters(params: URLSearchParams): Filters {
  */
 export function listAddress(filters: Filters): string {
 	const params = new URLSearchParams();
-	for (const name of ["type", "game", "language", "region", "size", "tag"] as const) {
+	for (const name of ["evidence", "type", "game", "language", "region", "size", "tag"] as const) {
 		const value = filters[name];
 		if (value !== undefined) {
 			params.set(name, value);

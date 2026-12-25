@@ -60,7 +60,7 @@ describe("community address", () => {
 
 	it.each([
 		["hidden", "2"],
-		["second-hand", "3"],
+		["second-hand but never mentioned", "3"],
 		["removed", "4"],
 		["missing", "999"],
 		["misspelled", "01"],
@@ -171,6 +171,7 @@ describe("community page", () => {
 		links: [],
 		games: [],
 		tags: [],
+		mentioned: [],
 		weeks: [],
 	};
 

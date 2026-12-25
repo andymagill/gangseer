@@ -1,5 +1,9 @@
 import type { Average, Community } from "./query.ts";
 import { averageDays, averagePosts, shown } from "./query.ts";
+import type { SecondHandGroup } from "./second-hand.ts";
+import { findMentionedBy } from "./second-hand.ts";
+import type { Topics } from "./topics.ts";
+import { findTopics } from "./topics.ts";
 
 /** How many weeks the chart covers. */
 const chartWeeks = 8;
@@ -26,13 +30,13 @@ export interface Week {
 	postsPerDay: number | null;
 }
 
-export interface CommunityDetails extends Omit<Community, "postsPerDay"> {
+export interface CommunityDetails extends Omit<Community, "postsPerDay">, Topics {
 	posts_total: number | null;
 	online: number | null;
 	last_checked_at: number | null;
 	links: Array<Link>;
-	games: Array<string>;
-	tags: Array<string>;
+	/** Second-hand groups that it mentioned. */
+	mentioned: Array<SecondHandGroup>;
 	average: Average | null;
 	weeks: Array<Week>;
 }
@@ -76,7 +80,7 @@ export function weeklyPosts(found: Array<Reading>, checkedAt: number | null): Ar
 	});
 }
 
-/** Finds a community that the site may show. Second-hand groups have no page yet. */
+/** Finds a measured community that the site may show. */
 export async function findCommunity(
 	db: D1Database,
 	id: number,
@@ -89,12 +93,12 @@ export async function findCommunity(
 			FROM communities WHERE id = ? AND ${shown}`,
 		)
 		.bind(id)
-		.first<Omit<CommunityDetails, "links" | "games" | "tags" | "average" | "weeks">>();
+		.first<Omit<CommunityDetails, keyof Topics | "links" | "mentioned" | "average" | "weeks">>();
 	if (community === null) {
 		return null;
 	}
 
-	const [links, games, tags, history] = await Promise.all([
+	const [links, topics, mentioned, history] = await Promise.all([
 		db
 			.prepare(
 				`SELECT url, kind, credit_text AS credit FROM community_links
@@ -104,17 +108,8 @@ export async function findCommunity(
 			)
 			.bind(id)
 			.all<Link>(),
-		db
-			.prepare(
-				`SELECT name FROM community_games JOIN games ON games.id = game_id
-				WHERE community_id = ? ORDER BY name COLLATE NOCASE`,
-			)
-			.bind(id)
-			.all<{ name: string }>(),
-		db
-			.prepare("SELECT tag FROM community_tags WHERE community_id = ? ORDER BY tag")
-			.bind(id)
-			.all<{ tag: string }>(),
+		findTopics(db, id),
+		findMentionedBy(db, id, today),
 		db
 			.prepare(
 				`SELECT day, posts_total FROM history
@@ -135,8 +130,8 @@ export async function findCommunity(
 	return {
 		...community,
 		links: links.results,
-		games: games.results.map(({ name }) => name),
-		tags: tags.results.map(({ tag }) => tag),
+		...topics,
+		mentioned,
 		average: averagePosts(readings.slice(Math.max(start, 0)), checkedAt),
 		weeks: weeklyPosts(readings, checkedAt),
 	};

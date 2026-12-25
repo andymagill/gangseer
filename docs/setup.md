@@ -88,6 +88,7 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `visitor_extra_allowance` | What each of those smaller passes is good for |
 | `visitor_pass_hours` | How long a pass lasts, up to 24 |
 | `visitor_pages_per_list` | How many pages of a list can be opened |
+| `second_hand_shown_for_days` | How long a second-hand group is shown after its latest mention. Without this setting, none are shown. The crawler doesn't need it. |
 
 To set one, open the database in the Cloudflare dashboard, under Storage & Databases, D1, and run this in its console:
 
@@ -114,6 +115,18 @@ Changes to the settings take up to a minute to apply. If the check causes troubl
 Local development uses Cloudflare's public test keys, which always pass. It needs the settings too, with made-up values.
 
 Cloudflare's firewall rules and Bot Fight Mode only work on a domain of our own, not on `workers.dev`.
+
+### Second-hand groups
+
+A second-hand group is a row in `communities` with `evidence` set to `second-hand`, and a row in `mentions` for each community that mentions it. It is shown while a listed community has mentioned it recently enough.
+
+Once a person has seen the group itself, change the row instead of adding a new one, so that its page keeps its address:
+
+```sql
+UPDATE communities SET evidence = 'measured', url = 'https://forum.example/', url_key = 'forum.example' WHERE id = 123;
+```
+
+`url_key` is the address as `addressKey` in `src/address.ts` writes it. If the change is refused because that key is taken, the group already has a listing, so set the second-hand row's `status` to `hidden`. Numbers appear after the crawler has checked it, which needs a row in `checks`.
 
 ### Undo a bad deployment
 

@@ -93,19 +93,22 @@ describe("visitor check", () => {
 		expect((await sendCheck("/communities")).status).toBe(405);
 	});
 
-	it.each(["/communities", "/communities/1", "/communities/999", "/communities?sort=name"])(
-		"comes before %s and shows no community data",
-		async (path) => {
-			const response = await open(path);
-			expect(response.status).toBe(403);
-			expect(response.headers.get("Cache-Control")).toBe("no-store");
-			expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
-			const text = await response.text();
-			expect(text).toContain('data-sitekey="made-up-site-key"');
-			expect(text).not.toContain("Teapot League");
-			expect(text).not.toContain(secret);
-		},
-	);
+	it.each([
+		"/communities",
+		"/communities/1",
+		"/communities/999",
+		"/communities?sort=name",
+		"/communities?evidence=second-hand",
+	])("comes before %s and shows no community data", async (path) => {
+		const response = await open(path);
+		expect(response.status).toBe(403);
+		expect(response.headers.get("Cache-Control")).toBe("no-store");
+		expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+		const text = await response.text();
+		expect(text).toContain('data-sitekey="made-up-site-key"');
+		expect(text).not.toContain("Teapot League");
+		expect(text).not.toContain(secret);
+	});
 
 	it.each(["/", "/crawler"])("leaves %s open to everyone", async (path) => {
 		const response = await open(path);

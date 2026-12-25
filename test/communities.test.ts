@@ -6,7 +6,8 @@ import { listAddress, readFilters } from "../src/communities/filters.ts";
 import { daysAgo } from "../src/communities/format.ts";
 import { communityListPage } from "../src/communities/page.ts";
 import type { Community } from "../src/communities/query.ts";
-import { findCommunities, findFilterOptions, pageSize } from "../src/communities/query.ts";
+import { findFilterOptions } from "../src/communities/filter-options.ts";
+import { findCommunities, pageSize } from "../src/communities/query.ts";
 
 const db = env.DB;
 const today = Math.floor(Date.now() / 86_400_000);
@@ -27,7 +28,7 @@ function request(path: string): Promise<Response> {
 
 async function expectCount(query: string, where: string): Promise<void> {
 	const expected = await db
-		.prepare(`SELECT count(*) AS n FROM communities WHERE ${where}`)
+		.prepare(`SELECT count(*) AS n FROM communities WHERE evidence = 'measured' AND (${where})`)
 		.first("n");
 	expect(expected).toBeGreaterThan(0);
 	expect((await find(query)).total).toBe(expected);
@@ -85,7 +86,7 @@ describe("filters", () => {
 		await db.batch([
 			db.prepare("UPDATE communities SET status = 'hidden' WHERE id = 10001"),
 			db.prepare(
-				"INSERT INTO communities (id, name, evidence, status) VALUES (20000, 'Moonlit Raiders', 'second-hand', 'listed')",
+				"INSERT INTO communities (id, name, evidence, status) VALUES (30000, 'Moonlit Raiders', 'second-hand', 'listed')",
 			),
 		]);
 		try {
@@ -95,13 +96,13 @@ describe("filters", () => {
 		} finally {
 			await db.batch([
 				db.prepare("UPDATE communities SET status = 'listed' WHERE id = 10001"),
-				db.prepare("DELETE FROM communities WHERE id = 20000"),
+				db.prepare("DELETE FROM communities WHERE id = 30000"),
 			]);
 		}
 	});
 
 	it("offer the languages, regions, games and tags in use", async () => {
-		const options = await findFilterOptions(db);
+		const options = await findFilterOptions(db, today);
 		expect(options.languages).toContain("pt");
 		expect(options.languages).not.toContain("pt-BR");
 		expect(options.regions).toContain("KR");
@@ -203,7 +204,8 @@ describe("list page", () => {
 
 	function page(changes: Partial<Community>, query = ""): string {
 		const communities = [{ ...community, ...changes }];
-		return communityListPage(filters(query), { total: 1, communities }, options, today);
+		const heard = { total: 0, groups: [] };
+		return communityListPage(filters(query), { total: 1, communities }, heard, options, today);
 	}
 
 	it("says when a number is unknown", () => {
@@ -239,10 +241,11 @@ describe("list page", () => {
 	});
 
 	it("describes days in words", () => {
-		expect([0, 1, 12, 61, 800].map((days) => daysAgo(days))).toEqual([
+		expect([0, 1, 12, 60, 61, 800].map((days) => daysAgo(days))).toEqual([
 			"today",
 			"yesterday",
 			"12 days ago",
+			"60 days ago",
 			"2 months ago",
 			"2 years ago",
 		]);
@@ -264,6 +267,7 @@ describe("list response", () => {
 		"/communities?sort=members",
 		"/communities?type=retro&language=en&size=medium&tag=co-op",
 		"/communities?game=Mudlark",
+		"/communities?evidence=second-hand",
 	])("takes under 500 ms with 10,000 communities: %s", async (path) => {
 		const start = Date.now();
 		const response = await request(path);

@@ -198,7 +198,7 @@ export async function saveReading(
 }
 
 /** Problems that often pass by themselves, so they are tried again soon. */
-const passing = new Set<Problem>([
+export const passing = new Set<Problem>([
 	"busy",
 	"crashed",
 	"not-found",

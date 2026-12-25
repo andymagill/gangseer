@@ -198,9 +198,9 @@ export async function readFrontPage(page: Page, now: number): Promise<FrontPage>
 	}
 }
 
-type Json = string | number | boolean | null | Array<Json> | { [key: string]: Json };
+export type Json = string | number | boolean | null | Array<Json> | { [key: string]: Json };
 
-async function parseJson(text: string): Promise<Json | undefined> {
+export async function parseJson(text: string): Promise<Json | undefined> {
 	try {
 		return await new Response(text).json<Json>();
 	} catch {
@@ -209,7 +209,7 @@ async function parseJson(text: string): Promise<Json | undefined> {
 }
 
 /** Looks up a value inside parsed JSON without assuming its shape. */
-function at(value: Json | undefined, ...path: Array<string>): Json | undefined {
+export function at(value: Json | undefined, ...path: Array<string>): Json | undefined {
 	let found = value;
 	for (const key of path) {
 		found =

@@ -137,3 +137,17 @@ export async function readFormLimit(db: D1Database, name: FormLimit): Promise<nu
 	}
 	return value;
 }
+
+/** How much of a kind of work to start in a day. Zero, which is off, until the setting is right. */
+export async function readDailyLimit(db: D1Database, name: string): Promise<number> {
+	const value =
+		(await db
+			.prepare("SELECT value FROM settings WHERE name = ?")
+			.bind(name)
+			.first<number>("value")) ?? 0;
+	if (!Number.isInteger(value) || value < 0) {
+		console.error(`The setting ${name} must be a whole number of at least 0`);
+		return 0;
+	}
+	return value;
+}

@@ -1,0 +1,82 @@
+import { applyD1Migrations } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { beforeAll, beforeEach, describe, expect, inject, it } from "vite-plus/test";
+import { recordEffort, saveLeads } from "../src/discovery/leads.ts";
+
+const db = env.DB;
+const now = 3_786_998_400;
+
+beforeAll(async () => {
+	await applyD1Migrations(db, inject("migrations"));
+});
+
+beforeEach(async () => {
+	await db.batch(
+		["candidates", "removals", "communities", "lane_weeks", "lanes", "sources"].map((table) =>
+			db.prepare(`DELETE FROM ${table}`),
+		),
+	);
+	await db.batch([
+		db.prepare("INSERT INTO sources (id, name) VALUES (1, 'Made-up directory')"),
+		db.prepare("INSERT INTO lanes (id, source_id, phrase) VALUES (2, 1, 'made up')"),
+	]);
+});
+
+describe("saving leads", () => {
+	it("keeps the lane and the time", async () => {
+		const lead = { url: "https://www.tin.example/?sid=1", name: " Tin\n Fans ", sourceId: 1 };
+		expect(await saveLeads(db, [{ ...lead, laneId: 2 }], now)).toBe(1);
+		expect(await db.prepare("SELECT * FROM candidates").first()).toMatchObject({
+			url: "https://www.tin.example/?sid=1",
+			url_key: "tin.example",
+			name: "Tin Fans",
+			source_id: 1,
+			lane_id: 2,
+			found_at: now,
+			decision: "pending",
+		});
+	});
+
+	it("leaves out what is known, removed or no public address", async () => {
+		await db.batch([
+			db.prepare(
+				`INSERT INTO communities (url, url_key, name, evidence)
+				VALUES ('https://listed.example/', 'listed.example', 'Listed', 'measured')`,
+			),
+			db.prepare("INSERT INTO removals (url_key) VALUES ('asked.example')"),
+			db.prepare("INSERT INTO removals (url_key, status) VALUES ('kept.example', 'rejected')"),
+			db.prepare(
+				`INSERT INTO candidates (url, url_key, source_id, decision, found_at, decided_at)
+				VALUES ('https://no.example/', 'no.example', 1, 'rejected', 1, 1),
+					('https://parked.example/', 'parked.example', 1, 'parked', 1, 1)`,
+			),
+		]);
+		const addresses = [
+			"https://listed.example/",
+			"https://asked.example/",
+			"https://no.example/",
+			"https://parked.example/",
+			"https://127.0.0.1/",
+			"mailto:name@tin.example",
+			"https://kept.example/",
+			"https://new.example/",
+			"http://www.new.example",
+		];
+		expect(
+			await saveLeads(
+				db,
+				addresses.map((url) => ({ url, sourceId: 1 })),
+				now,
+			),
+		).toBe(2);
+		expect(await saveLeads(db, [], now)).toBe(0);
+	});
+});
+
+it("adds up what a lane did in a week", async () => {
+	await recordEffort(db, 2, { requests: 1, found: 0 }, now);
+	await recordEffort(db, 2, { requests: 2, found: 3 }, now + 60);
+	expect((await db.prepare("SELECT * FROM lane_weeks").all()).results).toMatchObject([
+		{ lane_id: 2, week: Math.floor(now / 604_800), requests: 3, found: 3 },
+	]);
+});

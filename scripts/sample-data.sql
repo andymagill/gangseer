@@ -7,6 +7,7 @@ DELETE FROM games;
 DELETE FROM history;
 DELETE FROM mentions;
 DELETE FROM community_links;
+DELETE FROM looks;
 DELETE FROM decisions;
 DELETE FROM candidates;
 DELETE FROM detail_status;

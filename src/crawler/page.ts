@@ -38,6 +38,11 @@ export function crawlerPage(): string {
 					own rules, and notes the new address for a person to look at. It takes no numbers there.
 				</li>
 				<li>
+					Later, it will also take one look at communities that we have just found, to see whether
+					they are active. That is the page we found, and at most two more, such as the front page
+					or the latest topics. It never does that for a suggestion.
+				</li>
+				<li>
 					It stops at a login, a bot check or a refusal, and then stays away for much longer than
 					usual. It never signs in.
 				</li>

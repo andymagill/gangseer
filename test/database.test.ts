@@ -92,6 +92,7 @@ describe("migrations", () => {
 			"history",
 			"lane_weeks",
 			"lanes",
+			"looks",
 			"mentions",
 			"removals",
 			"settings",

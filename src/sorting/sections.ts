@@ -36,7 +36,8 @@ const forumAddress = new RegExp(
 /** Links to a forum that do something else, such as marking it as read. */
 const otherAction = /[?&;](mark|action|do|topic|t|p|sort|wr_id)=/i;
 
-function isForum(href: string, page: URL): boolean {
+/** Whether a link leads to one forum of the site that the page is on. */
+export function isForum(href: string, page: URL): boolean {
 	if (href.length > longestText) {
 		return false;
 	}

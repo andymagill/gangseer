@@ -1,6 +1,9 @@
+import { restore } from "../discovery/looks.ts";
 import type { FindDecision } from "./decide.ts";
 import { decideRemoval, findObstacles, list, turnDown, undo } from "./decide.ts";
 import { checkDetails, readDetails } from "./details.ts";
+import { compareFilter, filteredFinds } from "./filter.ts";
+import { filteredPage } from "./filter-page.ts";
 import type { Notice } from "./pages.ts";
 import {
 	decisionsPage,
@@ -159,6 +162,15 @@ async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promis
 				? goToNotice("/review/decisions", "undone")
 				: tooLate("/review/decisions");
 		}
+		case "/review/filtered": {
+			const find = wholeNumber(values.get("restore"));
+			if (find === undefined) {
+				return invalid();
+			}
+			return (await restore(env.DB, find))
+				? goToNotice(url.pathname, "restored")
+				: tooLate(url.pathname);
+		}
 		case "/review/sign-out":
 			return goTo("/review", { "Set-Cookie": endedCookie });
 		default:
@@ -195,6 +207,13 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 		case "/review/removals": {
 			const removals = await waitingRemovals(env.DB, page);
 			return listPage(removals, () => removalsPage(removals, waiting, page, notice));
+		}
+		case "/review/filtered": {
+			const [finds, comparison] = await Promise.all([
+				filteredFinds(env.DB, page),
+				compareFilter(env.DB),
+			]);
+			return listPage(finds, () => filteredPage(finds, comparison, waiting, page, notice));
 		}
 		case "/review/decisions": {
 			const [made, agreement] = await Promise.all([

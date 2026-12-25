@@ -7,6 +7,7 @@ import { layout } from "../layout.ts";
 import type { Obstacles } from "./decide.ts";
 import type { Problems, TypedDetails } from "./details.ts";
 import { longestName, longestSummary } from "./details.ts";
+import { madeByFilter } from "./filter.ts";
 import type { Duplicate, Find, Made, Removal, Waiting } from "./queue.ts";
 import { pageSize } from "./queue.ts";
 import type { Agreement } from "./suggestion.ts";
@@ -20,6 +21,7 @@ export const notices = {
 	adult: "Marked as adult content. It is not listed.",
 	undone: "Undone. It is waiting for a decision again.",
 	accepted: "Request accepted. The listing is off the site and won't be added again.",
+	restored: "Back in the queue. The filter won't take it out again.",
 	refused: "Request rejected. If it had hidden the listing, that is shown again.",
 } as const;
 
@@ -65,12 +67,13 @@ export function messagePage(title: string, text: string, back = "/review"): stri
 const tabs = [
 	{ address: "/review", label: "Finds", count: "finds" },
 	{ address: "/review/removals", label: "Removals", count: "removals" },
+	{ address: "/review/filtered", label: "Filtered", count: "filtered" },
 	{ address: "/review/decisions", label: "Decisions", count: undefined },
 ] as const;
 
-type Tab = (typeof tabs)[number]["address"];
+export type Tab = (typeof tabs)[number]["address"];
 
-function shell(page: {
+export function shell(page: {
 	tab?: Tab;
 	title: string;
 	waiting: Waiting;
@@ -116,7 +119,7 @@ function shell(page: {
 	});
 }
 
-function pages(address: Tab, page: number, hasNext: boolean): Html | false {
+export function pages(address: Tab, page: number, hasNext: boolean): Html | false {
 	return (
 		(page > 1 || hasNext) &&
 		html`<nav class="pages" aria-label="Pages">
@@ -127,19 +130,19 @@ function pages(address: Tab, page: number, hasNext: boolean): Html | false {
 	);
 }
 
-function date(at: number): Html {
+export function date(at: number): Html {
 	const day = Math.floor(at / 86_400);
 	return html`<time datetime="${new Date(at * 1000).toISOString()}">${dayRange(day, day)}</time>`;
 }
 
 /** The whole address, because its path matters. Only a web address becomes a link. */
-function outside(address: string): Html {
+export function outside(address: string): Html {
 	return webHost(address) === null
 		? html`<span class="address">${address}</span>`
 		: html`<a class="address" href="${address}" rel="noreferrer noopener">${address}</a>`;
 }
 
-function title(name: string | null, language: string | null = null): Html {
+export function title(name: string | null, language: string | null = null): Html {
 	return name === null
 		? html`<h3>No name given</h3>`
 		: html`<h3
@@ -158,6 +161,7 @@ const kindsOfDuplicate = { listing: "Listing", find: "Find", removal: "Removal r
 
 const findStatuses: Record<string, string> = {
 	pending: "waiting",
+	filtered: "filtered out",
 	approved: "approved",
 	parked: "parked as single-game",
 	rejected: "rejected",
@@ -216,7 +220,7 @@ function about(find: Find): Html {
 }
 
 /** Tells the buttons apart for people who hear them one by one. */
-function forWhat(name: string | null, address: string | null): Html {
+export function forWhat(name: string | null, address: string | null): Html {
 	return html`<span class="sr-only"> ${name ?? address}</span>`;
 }
 
@@ -226,7 +230,7 @@ function turnDownButtons(find: Find): Html {
 		<button class="button" name="decision" value="adult">Adult content${what}</button>`;
 }
 
-function anyNeedMoreFonts(texts: Array<string | null>): boolean {
+export function anyNeedMoreFonts(texts: Array<string | null>): boolean {
 	return needsMoreFonts(texts.join(""));
 }
 
@@ -523,6 +527,7 @@ export function decisionsPage(
 									<strong>${madeText(item)}</strong> on
 									${date(item.decided_at)}${item.suggested !== null && `. Suggested: ${scopeNames[item.suggested]}`}
 								</p>
+								${madeByFilter(item)}
 								${
 									item.name !== null &&
 									item.address !== null &&

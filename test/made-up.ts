@@ -27,7 +27,9 @@ export const madeUpStatusSettings: StatusSettings = {
 	status_steady_weeks: 5,
 };
 
-export async function saveSettings(settings: Settings | StatusSettings): Promise<void> {
+export async function saveSettings(
+	settings: Settings | StatusSettings | Record<string, number>,
+): Promise<void> {
 	await env.DB.batch(
 		Object.entries(settings).map(([name, value]) =>
 			env.DB.prepare(

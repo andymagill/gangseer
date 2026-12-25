@@ -51,7 +51,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-	const tables = ["removals", "candidates", "communities", "sources"];
+	const tables = ["looks", "removals", "candidates", "communities", "sources"];
 	await db.batch(tables.map((table) => db.prepare(`DELETE FROM ${table}`)));
 	const add = "INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES";
 	await run(`${add} (1, 'https://harbor.example/', 'harbor.example', 'Harbor', 'measured', 'listed'),

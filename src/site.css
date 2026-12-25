@@ -380,7 +380,9 @@ h2 {
 }
 
 .filters input,
-.filters select {
+.filters select,
+.field input,
+.field textarea {
 	width: 100%;
 	height: 46px;
 	padding: 0 10px;
@@ -400,6 +402,52 @@ h2 {
 .filters .button {
 	grid-column: 1 / -1;
 	justify-self: end;
+}
+
+.form {
+	display: grid;
+	justify-items: start;
+	gap: 18px;
+	max-width: 42rem;
+	margin: 6px 0 14px;
+}
+
+.field {
+	display: grid;
+	gap: 4px;
+	width: 100%;
+}
+
+.field label {
+	font-weight: 500;
+}
+
+.field textarea {
+	height: auto;
+	min-height: 92px;
+	padding: 8px 10px;
+	line-height: 1.45;
+	resize: vertical;
+}
+
+.problem {
+	padding: 8px 12px;
+	border-left: 6px solid var(--action);
+	background: var(--slot);
+}
+
+/* Out of sight, but not hidden in a way that bots check for. */
+.trap {
+	position: absolute;
+	left: -9999px;
+}
+
+.bullets {
+	display: grid;
+	gap: 6px;
+	max-width: 42rem;
+	padding-left: 22px;
+	list-style: square;
 }
 
 .count {

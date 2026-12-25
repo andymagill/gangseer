@@ -213,7 +213,10 @@ function listPage(
 		content: html`<h1 class="sr-only">Find your gang</h1>
 			<div class="columns">
 				${kindLinks(filters)}
-				<div class="results">${filterForm(filters, options)} ${results}</div>
+				<div class="results">
+					${filterForm(filters, options)} ${results}
+					<p class="panel">Is one missing? <a href="/submit">Suggest a community</a>.</p>
+				</div>
 			</div>`,
 	});
 }

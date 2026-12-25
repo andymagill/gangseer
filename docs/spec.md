@@ -82,7 +82,17 @@ Crawler rules:
 - Try again later when a site is down or busy, and leave a site that refuses alone for much longer.
 - Never follow a community to another site. Record the new address for a person to look at.
 
-Visiting the Gangseer website never triggers a request to a listed community. Submitting a link does, through the same crawler and rules.
+Visiting the Gangseer website never triggers a request to a listed community. Submitting a link doesn't either: it only asks Cloudflare's name service whether the domain exists. Later, the crawler will fill in the details of a submitted link under the same rules.
+
+## Submissions and removals
+
+Anyone can suggest a community at `/submit` and ask for a removal at `/remove`. There are no accounts, and neither form asks who is sending it.
+
+- A suggestion goes to the review queue. One that is already known, was turned down or removed before, or has a domain that doesn't exist is refused with the reason.
+- A removal request hides the listing right away, and cached pages follow within ten minutes. A person then checks the request, and a prank is undone.
+- After a rejected request, or on a day with unusually many, a listing stays up until a person has looked.
+- A removal request can include a note on how to check it. The database refuses to keep that note once the request is decided.
+- Both forms refuse messages sent from other sites and have a hidden field that catches simple bots. Private limits keep a flood from filling the queue or hiding many listings.
 
 ## Calculated signals
 
@@ -144,7 +154,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `crawl_days` | How each day of crawling went |
 | `settings` | Private configuration |
 | `sources` | License and credit rules for each source of data |
-| `removals` | Opt-outs, so that removed communities are not added again |
+| `removals` | Opt-outs, so that removed communities are not added again, and removal requests waiting for a decision |
 
 Storage rules:
 

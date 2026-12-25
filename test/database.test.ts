@@ -35,8 +35,6 @@ beforeAll(async () => {
 beforeEach(async () => {
 	const tables = [
 		"removals",
-		"claims",
-		"owners",
 		"candidates",
 		"history",
 		"community_games",
@@ -60,7 +58,6 @@ describe("migrations", () => {
 			.all<{ name: string }>();
 		expect(results.map(({ name }) => name)).toEqual([
 			"candidates",
-			"claims",
 			"communities",
 			"community_games",
 			"community_links",
@@ -68,7 +65,6 @@ describe("migrations", () => {
 			"games",
 			"history",
 			"mentions",
-			"owners",
 			"removals",
 			"sources",
 		]);
@@ -182,22 +178,8 @@ describe("candidates", () => {
 	});
 });
 
-describe("ownership", () => {
-	it("allows one approved owner for each community", async () => {
-		await addCommunity(1, "pixel-harbor.example");
-		await run(
-			"INSERT INTO owners (id, email) VALUES (1, 'ada@example.com'), (2, 'bo@example.com')",
-		);
-		await run(
-			"INSERT INTO claims (owner_id, community_id, code) VALUES (1, 1, 'made-up-1'), (2, 1, 'made-up-2')",
-		);
-		await run("UPDATE claims SET status = 'approved' WHERE owner_id = 1");
-		await expect(run("UPDATE claims SET status = 'approved' WHERE owner_id = 2")).rejects.toThrow(
-			"UNIQUE",
-		);
-	});
-
-	it("remembers a removal after the listing is deleted", async () => {
+describe("removals", () => {
+	it("are remembered after the listing is deleted", async () => {
 		await addCommunity(1, "pixel-harbor.example");
 		await run("INSERT INTO removals (url_key) VALUES ('pixel-harbor.example')");
 		await run("DELETE FROM communities");

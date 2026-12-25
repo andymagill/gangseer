@@ -384,6 +384,7 @@ h2 {
 .filters input,
 .filters select,
 .field input,
+.field select,
 .field textarea {
 	width: 100%;
 	height: 46px;
@@ -462,6 +463,76 @@ h2 {
 	max-width: 42rem;
 	padding-left: 22px;
 	list-style: square;
+}
+
+/* Pages that are mostly text. */
+.prose {
+	display: grid;
+	/* Lets a long line of code scroll by itself. */
+	grid-template-columns: minmax(0, 1fr);
+	align-content: start;
+	gap: 14px;
+	padding: 28px;
+}
+
+.prose > * {
+	max-width: 42rem;
+}
+
+.prose > h2:not(:first-child) {
+	margin-top: 14px;
+}
+
+.prose h1 {
+	font-size: clamp(20px, 3.2vw, 32px);
+	overflow-wrap: anywhere;
+}
+
+.prose code {
+	overflow-wrap: anywhere;
+}
+
+.prose pre {
+	margin: 0;
+	padding: 12px 14px;
+	border: 3px solid;
+	border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);
+	background: var(--slot);
+}
+
+.terms {
+	display: grid;
+	gap: 4px;
+	margin: 0;
+}
+
+.terms dt {
+	font-weight: 600;
+}
+
+.terms dd {
+	margin: 0 0 10px;
+}
+
+.cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+	gap: 28px;
+}
+
+.card {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: center;
+	gap: 16px;
+}
+
+.card p {
+	margin-top: 6px;
+}
+
+.more {
+	margin-top: 14px;
 }
 
 .count {
@@ -807,6 +878,80 @@ h3:has(+ .topics) {
 	color: #fff;
 }
 
+/* Sits directly on the page, which is dark in both themes. */
+.site-links {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 0 24px;
+	max-width: 1200px;
+	margin: 0 auto;
+	padding: 0 20px 28px;
+	color: #fff;
+}
+
+.site-links a {
+	display: inline-block;
+	padding: 10px 0;
+}
+
+/* Review queue */
+
+.review-tabs,
+.review-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 14px;
+}
+
+.review-tabs [aria-current] {
+	background-color: var(--selected);
+}
+
+.notice {
+	padding: 8px 12px;
+	border-left: 6px solid var(--text);
+	background: var(--slot);
+}
+
+.review-item {
+	display: grid;
+	gap: 8px;
+	padding: 18px 0;
+	overflow-wrap: anywhere;
+}
+
+.review-item + .review-item {
+	border-top: 3px solid var(--slot);
+}
+
+.review-item h3,
+#find h3 {
+	font-size: 16px;
+	overflow-wrap: anywhere;
+}
+
+.review-item h4,
+#find h4 {
+	margin: 0 0 4px;
+}
+
+.review-item .review-actions {
+	margin-top: 6px;
+}
+
+.review-item h3.other-script,
+#find h3.other-script {
+	font-family: var(--other-script-font);
+	font-size: 23px;
+	line-height: 1.2;
+}
+
+.review-item .address,
+.intro .address {
+	overflow-wrap: anywhere;
+}
+
 @media (min-width: 1700px) {
 	.street {
 		height: 480px;
@@ -861,6 +1006,12 @@ h3:has(+ .topics) {
 
 	.kinds a {
 		font-size: 11px;
+	}
+
+	/* The heading of a page about one type needs the whole width. */
+	.prose .card {
+		grid-template-columns: minmax(0, 1fr);
+		justify-items: start;
 	}
 
 	.community {

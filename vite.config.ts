@@ -37,6 +37,20 @@ export default defineConfig({
 					"no-console": ["error", { allow: ["log", "warn", "error"] }],
 				},
 			},
+			{
+				// Node waits for its own tests, so their promises need no handling.
+				files: ["scripts/test-*.mjs"],
+				rules: {
+					"typescript/no-floating-promises": [
+						"error",
+						{
+							allowForKnownSafeCalls: [
+								{ from: "package", name: ["describe", "it"], package: "node:test" },
+							],
+						},
+					],
+				},
+			},
 		],
 	},
 });

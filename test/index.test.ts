@@ -22,6 +22,13 @@ describe("website", () => {
 	it("returns 404 for unknown pages", async () => {
 		const response = await request("/missing");
 		expect(response.status).toBe(404);
+		expect(response.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+		expect(response.headers.get("Cache-Control")).toBe("no-store");
+		expect(await response.text()).toContain("<h1>Page not found</h1>");
+
+		const head = await request("/missing", "HEAD");
+		expect(head.status).toBe(404);
+		expect(await head.text()).toBe("");
 	});
 
 	it("refuses other methods on the home page", async () => {

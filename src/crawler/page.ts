@@ -8,30 +8,69 @@ export function crawlerPage(): string {
 	return layout({
 		title: "The Gangseer crawler",
 		description: "What the Gangseer crawler reads, how often it visits, and how to keep it out.",
-		content: html`<article class="panel">
+		content: html`<article class="panel prose">
 			<h1>The Gangseer crawler</h1>
 			<p>
 				Gangseer lists gaming communities and shows how active they are. To do that, a small crawler
 				reads the public totals that many forums show, such as the number of posts and members.
 			</p>
+			<p>
+				It is in a trial for now. It only visits sites that a person has approved for it, and
+				suggesting a community to us never makes it visit.
+			</p>
 			<h2>What it does</h2>
-			<ul>
+			<ul class="bullets">
 				<li>It calls itself <code>${userAgent}</code>.</li>
-				<li>It reads <code>robots.txt</code> first and follows it.</li>
-				<li>It waits at least 10 seconds between requests to one site.</li>
+				<li>
+					It reads <code>robots.txt</code> first and follows it. If that file can't be read because
+					of an error, it stays away.
+				</li>
+				<li>
+					It waits at least 10 seconds between requests to one site, and longer if a
+					<code>Crawl-delay</code> in your <code>robots.txt</code> asks for it.
+				</li>
 				<li>
 					It opens the front page and, when needed, one page with totals and one list of recent
 					topics. It checks a community once a day at most.
 				</li>
-				<li>It stops at a login, a bot check or a refusal.</li>
-				<li>It keeps counts and dates. It never keeps names, messages or copies of pages.</li>
+				<li>
+					If your front page redirects to another site, it follows that once, under the other site's
+					own rules, and notes the new address for a person to look at. It takes no numbers there.
+				</li>
+				<li>
+					It stops at a login, a bot check or a refusal, and then stays away for much longer than
+					usual. It never signs in.
+				</li>
+				<li>
+					It keeps counts and dates, which forum software you use, and what went wrong if a visit
+					failed. It never keeps names, messages or copies of pages.
+				</li>
 			</ul>
 			<h2>How to keep it out</h2>
-			<p>Add this to your site's <code>robots.txt</code>. It takes effect within a day.</p>
+			<p>
+				Add this to the <code>robots.txt</code> at the top level of your site. It takes effect
+				within a day, because the crawler reads that file again after 24 hours.
+			</p>
 			<pre><code>User-agent: ${robotsName}
 Disallow: /</code></pre>
 			<p>
-				If something looks wrong, please
+				To keep it out of one part only, name that part in place of the <code>/</code>. Rules for
+				<code>User-agent: *</code> count as well, unless your file has rules for
+				<code>${robotsName}</code>. Then it follows only those.
+			</p>
+			<p>
+				You can also refuse it on your server, by the name <code>Gangseer</code> at the start of its
+				user agent. An answer such as "403 Forbidden" tells it to stop.
+			</p>
+			<h2>If your community is listed</h2>
+			<p>
+				Keeping the crawler out stops new readings, but the listing stays with the last numbers we
+				read. To take the listing down as well, <a href="/remove">ask us to remove it</a>. That also
+				stops the visits. <a href="/method">How it works</a> explains what we do with the numbers.
+			</p>
+			<h2>Something looks wrong?</h2>
+			<p>
+				Please
 				<a href="https://github.com/andymagill/gangseer/issues">open an issue on GitHub</a>. Issues
 				are public.
 			</p>

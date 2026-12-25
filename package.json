@@ -11,8 +11,9 @@
 		"typecheck": "cf workers types && vp check --no-fmt --no-lint",
 		"lint": "cf workers types && vp check --no-fmt",
 		"format": "vp fmt",
-		"test": "vp test run",
-		"check": "cf workers types && vp check && vp test run"
+		"test": "node --test scripts/test-data-files.mjs && vp test run",
+		"check:data": "node scripts/check-data-files.mjs",
+		"check": "npm run check:data && cf workers types && vp check && npm test"
 	},
 	"devDependencies": {
 		"@cloudflare/oxlint-config": "0.3.0",

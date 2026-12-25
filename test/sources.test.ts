@@ -204,6 +204,38 @@ describe("credits", () => {
 		expect((await page("/communities/1")).body).toContain(`${credit} (Moon License)`);
 	});
 
+	it("link the words that the source asks to link", async () => {
+		await run(
+			"UPDATE sources SET credit_text = ?",
+			"From [Moon & Co](https://moon.example/?a=1&b=2), by [volunteers](https://moon.example/join).",
+		);
+		await record(1, "name", open);
+		expect((await page("/communities/1")).body).toContain(
+			'From <a href="https://moon.example/?a=1&amp;b=2" rel="nofollow noopener">Moon &amp; Co</a>, ' +
+				'by <a href="https://moon.example/join" rel="nofollow noopener">volunteers</a>.',
+		);
+	});
+
+	it.each(["[a](javascript:alert`1`)", "[a](/about)", "[a] (https://moon.example/)", "[](x)"])(
+		"show %s as it is written",
+		async (text) => {
+			await run("UPDATE sources SET credit_text = ?", text);
+			await record(1, "name", open);
+			expect((await page("/communities/1")).body).toContain(`<p class="quiet">${text}`);
+		},
+	);
+
+	it("can't add markup in a link", async () => {
+		await run(
+			"UPDATE sources SET credit_text = ?",
+			'[<script>x</script>](https://moon.example/"><script>)',
+		);
+		await record(1, "name", open);
+		const { body } = await page("/communities/1");
+		expect(body).toContain("&lt;script&gt;x");
+		expect(body).not.toContain("<script>");
+	});
+
 	it("can't add markup", async () => {
 		await run(
 			"UPDATE sources SET credit_text = ?1, license = ?1, license_url = ?2 WHERE id = 1",

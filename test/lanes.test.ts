@@ -547,4 +547,26 @@ describe("a reader", () => {
 			"https://a.example/%7Blanguage%7D/de/%7Blanguage%7D",
 		);
 	});
+
+	it.each([
+		["https://a.example/{phrase}/", "https://a.example/teapots/purple%20%26%20r%C3%B6d/"],
+		[
+			"https://a.example/find?q={phrase}",
+			"https://a.example/find?q=teapots%2Fpurple%20%26%20r%C3%B6d",
+		],
+		["https://a.example/find#{phrase}", "https://a.example/find#teapots%2Fpurple%20%26%20r%C3%B6d"],
+	])("keeps slashes only in the path of %s", (address, filled) => {
+		const lane = { phrase: "teapots/purple & röd", language: "" };
+		expect(fillAddress({ address, options: {} }, lane)).toBe(filled);
+	});
+
+	it("opens a page several levels down", async () => {
+		await addSource(1, { address: `${home}/{phrase}/` });
+		await addLane(11, 1, "teapots/purple");
+		await run("DELETE FROM lanes WHERE id = 10");
+		answers[`${home}/teapots/purple/`] = page('<a href="https://tin.example/">Tin</a>');
+		await crawl();
+		expect(opened()).toEqual(["/teapots/purple/"]);
+		expect(await finds()).toMatchObject([{ url: "https://tin.example/" }]);
+	});
 });

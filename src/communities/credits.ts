@@ -4,6 +4,7 @@ import { webHost } from "./format.ts";
 
 /** What a source asks us to show wherever its facts are. */
 export interface Credit {
+	/** Plain text, in which links are written as [text](https://...). */
 	text: string;
 	license: string | null;
 	license_url: string | null;
@@ -48,12 +49,22 @@ export async function findCredits(db: D1Database, shown: Shown): Promise<Array<C
 	return results;
 }
 
+/** The text with its links. Anything that isn't a complete web address stays as it is written. */
+function withLinks(text: string): Array<Html | string> {
+	return text.split(/(\[[^[\]]+\]\([^\s()]+\))/).map((part) => {
+		const [, words, url] = /^\[(.+)\]\((.+)\)$/.exec(part) ?? [];
+		return words !== undefined && url !== undefined && webHost(url) !== null
+			? html`<a href="${url}" rel="nofollow noopener">${words}</a>`
+			: part;
+	});
+}
+
 function line({ text, license, license_url: url }: Credit): Html {
 	const terms =
 		url !== null && webHost(url) !== null
 			? html`<a href="${url}" rel="license nofollow noopener">${license ?? "License"}</a>`
 			: license;
-	return html`<p class="quiet">${text}${terms !== null && html` (${terms})`}</p>`;
+	return html`<p class="quiet">${withLinks(text)}${terms !== null && html` (${terms})`}</p>`;
 }
 
 /** Below the facts. Two lists on one page can credit the same source, which is then named once. */

@@ -210,7 +210,7 @@ VALUES ('Made-up directory', 'Made-up License 1.0', 'https://directory.example/l
 | Column | Meaning |
 | --- | --- |
 | `license`, `license_url` | The name of its license, and a link that starts with `http://` or `https://`. Pages show both after the credit. |
-| `credit_text` | The credit it asks for, as plain text. Pages show it wherever they show facts from the source. Leave it empty if it asks for none. |
+| `credit_text` | The credit it asks for, as plain text. Write a link as `[Made-up directory](https://directory.example/)`. Pages show it wherever they show facts from the source. Leave it empty if it asks for none. |
 | `can_display` | 1 if its facts may be on the site. Without it, they are not. |
 | `can_resell` | 1 if its facts may be part of a paid product. Without it, assume that they may not. Nothing reads this yet. |
 | `terms` | Request limits and other terms, in words. Never shown. |
@@ -261,7 +261,7 @@ Nothing is read until you do all of this:
 | --- | --- |
 | `enabled` | 1 lets the crawler read it. Set it to 0 to stop at any moment. |
 | `terms_read_day`, `can_keep` | The day that a person read the terms, and 1 if they allow the results to be kept. Set `can_keep` to 0 if that changes. |
-| `address` | The first page of a lane. `{phrase}` and `{language}` stand for those of the lane, and can be left out. Don't put a key in it. |
+| `address` | The first page of a lane. `{phrase}` and `{language}` stand for those of the lane, and can be left out. In the path, a phrase such as `teapots/purple` leads to a page several levels down. After a `?`, its slash is part of the search. Don't put a key in it. |
 | `reader`, `options` | How to read its pages. See below. |
 | `requests_per_day` | The most requests in a day (UTC), for all its lanes together, at least 2. Reading `robots.txt` and following a redirect count too. A lane that is stopped by the limit goes on another day. |
 | `pages_per_lane` | The most pages of one lane before it is finished. Pages that fail count too. |

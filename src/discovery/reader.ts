@@ -43,10 +43,15 @@ export interface Reader {
 	): Promise<{ leads: Array<FoundLead>; next?: string } | undefined>;
 }
 
-/** Fills in the lane's phrase and language, which is all that most kinds of source need. */
+/**
+ * Fills in the lane's phrase and language, which is all that most kinds of source need. A slash
+ * stays a slash in the path, so that a phrase can name a page several levels down.
+ */
 export function fillAddress({ address }: SourceSetup, { phrase, language }: Lane): string {
 	const values: Record<string, string> = { "{phrase}": phrase, "{language}": language };
-	return address.replaceAll(/\{phrase\}|\{language\}/g, (name) =>
-		encodeURIComponent((values[name] ?? "").toWellFormed()),
-	);
+	const pathEnd = address.search(/[?#]/);
+	return address.replaceAll(/\{phrase\}|\{language\}/g, (name, at: number) => {
+		const value = encodeURIComponent((values[name] ?? "").toWellFormed());
+		return pathEnd === -1 || at < pathEnd ? value.replaceAll("%2F", "/") : value;
+	});
 }

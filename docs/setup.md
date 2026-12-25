@@ -197,13 +197,15 @@ ON CONFLICT DO UPDATE SET confirmed_day = excluded.confirmed_day, tried_day = ex
 
 The [specification](spec.md#visitor-check) says how it works. To switch it on:
 
-1. In the Cloudflare dashboard, open Turnstile and add a widget in **Managed** mode, with the site's host name.
-2. Open Workers & Pages, `gangseer`, Settings, Variables and Secrets. Add the widget's two keys with the type **Secret**, named `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. Don't use **Build variables and secrets**, which the site can't read.
+1. In the Cloudflare dashboard, open Turnstile and add a widget in **Managed** mode, with the host name `andymagill.workers.dev`. That covers the site and every preview. `gangseer.andymagill.workers.dev` would leave out the previews.
+2. Open Workers & Pages, `gangseer`, Settings, Variables and Secrets. Add the widget's two keys with the type **Secret**, named `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. Do this for **Production** and again for **Previews Base**. Don't use **Build variables and secrets**, which the site can't read.
 3. Add the `visitor_` settings, with `visitor_checks_enabled` last.
 
 Changes to the settings take up to a minute to apply. If the check causes trouble, set `visitor_checks_enabled` to 0. A new secret key ends every pass. After a change of host name, add the new one to the widget.
 
-Local development and previews use Cloudflare's public test keys, which always pass, so a preview shows live listings to anyone who opens it. Previews follow the live settings. Local development needs settings too, with made-up values.
+Previews follow the live settings. A preview gets its keys when its branch is first built, so one that is older than the keys shows an error on community pages.
+
+Local development uses Cloudflare's public test keys, which always pass. It needs the settings too, with made-up values.
 
 Cloudflare's firewall rules and Bot Fight Mode only work on a domain of our own, not on `workers.dev`.
 

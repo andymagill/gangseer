@@ -9,11 +9,11 @@ const localDatabaseId = "7d3a1c52-6f0e-4b8a-9c41-2e5b8f90a6d7";
 // The db:migrate:live script uses the same one.
 const liveDatabaseId = "285ddf3c-a716-467e-ab51-5dc0c69263aa";
 
-// Cloudflare's public test keys, which always pass, for local development and previews. Their names
-// differ from those of the live keys, so that these can never replace the secrets of the live site.
+// Cloudflare's public test keys, which always pass. The live keys are secrets in Cloudflare, and
+// src/visitors/keys.ts says why they are not declared here.
 const testKeys = {
-	TURNSTILE_TEST_SITE_KEY: bindings.text("1x00000000000000000000AA"),
-	TURNSTILE_TEST_SECRET_KEY: bindings.text("1x0000000000000000000000000000000AA"),
+	TURNSTILE_SITE_KEY: bindings.text("1x00000000000000000000AA"),
+	TURNSTILE_SECRET_KEY: bindings.text("1x0000000000000000000000000000000AA"),
 };
 
 // Opens the review queue on your own computer. The live key is a secret in Cloudflare, and
@@ -43,8 +43,7 @@ export default defineConfig(({ isPreview, mode }) => ({
 			// No name here. Cloudflare doesn't report one back, so after any change in the dashboard,
 			// cf would see a conflict and refuse to deploy.
 			DB: bindings.d1({ id: mode === "development" ? localDatabaseId : liveDatabaseId }),
-			...((isPreview || mode === "development") && testKeys),
-			...(mode === "development" && { REVIEW_KEY: bindings.text(localReviewKey) }),
+			...(mode === "development" && { ...testKeys, REVIEW_KEY: bindings.text(localReviewKey) }),
 		},
 	},
 }));

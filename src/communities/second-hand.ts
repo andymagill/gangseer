@@ -1,5 +1,6 @@
 import type { Filters } from "./filters.ts";
 import { conditions, pageSize, shown } from "./query.ts";
+import { matches, matchOrder, matchValues, readSearch } from "./search.ts";
 import type { Topics } from "./topics.ts";
 import { findTopics } from "./topics.ts";
 
@@ -75,22 +76,36 @@ async function find(
 	filters: { where: string; values: Array<string | number> },
 	limit: number,
 	offset: number,
+	query?: string,
 ): Promise<SecondHandList> {
+	const search = query === undefined ? undefined : readSearch(query);
+	if (search === null) {
+		return { total: 0, groups: [] };
+	}
+	const order = `${search === undefined ? "" : `${matchOrder},`} heard_day DESC`;
 	const { results } = await db
 		.prepare(
-			`WITH heard AS (${heard.sql}),
+			`WITH ${search === undefined ? "" : `${matches},`}
+			heard AS (${heard.sql}),
 			found AS (
 				SELECT id, url, name, summary, type, language, region, heard_day, heard_from, mentions,
-					count(*) OVER () AS total
+					${search === undefined ? "" : "exact, named, relevance,"} count(*) OVER () AS total
 				FROM heard CROSS JOIN communities ON id = group_id
+				${search === undefined ? "" : "JOIN matches ON match_id = id"}
 				WHERE ${filters.where}
-				ORDER BY heard_day DESC, id DESC LIMIT ? OFFSET ?
+				ORDER BY ${order}, id DESC LIMIT ? OFFSET ?
 			)
 			SELECT found.*, source.name AS heard_name, source.language AS heard_language
 			FROM found JOIN communities AS source ON source.id = heard_from
-			ORDER BY heard_day DESC, found.id DESC`,
+			ORDER BY ${order}, found.id DESC`,
 		)
-		.bind(...heard.values, ...filters.values, limit, offset)
+		.bind(
+			...(search === undefined ? [] : matchValues(search)),
+			...heard.values,
+			...filters.values,
+			limit,
+			offset,
+		)
 		.all<Row>();
 	return {
 		total: results[0]?.total ?? 0,
@@ -113,7 +128,7 @@ async function find(
 	};
 }
 
-/** The groups that match the filters, latest mention first. */
+/** The groups that match the filters, latest mention first, or best match first in a search. */
 export async function findSecondHandGroups(
 	db: D1Database,
 	filters: Filters,
@@ -129,6 +144,7 @@ export async function findSecondHandGroups(
 				conditions(filters, secondHand),
 				limit,
 				offset,
+				filters.q,
 			)
 		: { total: 0, groups: [] };
 }

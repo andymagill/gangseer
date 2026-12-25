@@ -265,6 +265,10 @@ describe("list response", () => {
 		"/communities?sort=members",
 		"/communities?type=retro&language=en&size=medium&tag=co-op",
 		"/communities?game=Mudlark",
+		"/communities?q=made-up+community",
+		"/communities?q=a+b+c+d+e",
+		"/communities?q=lantern&type=retro&sort=members",
+		"/communities?evidence=second-hand&q=crew",
 		"/communities?evidence=second-hand",
 	])("takes under 500 ms with 10,000 communities: %s", async (path) => {
 		const start = Date.now();

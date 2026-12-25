@@ -72,6 +72,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
 	const tables = [
+		"looks",
 		"decisions",
 		"candidates",
 		"detail_sources",

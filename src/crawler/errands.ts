@@ -1,5 +1,6 @@
 import { laneErrands } from "../discovery/lanes.ts";
 import { linkErrands } from "../discovery/links.ts";
+import { lookKind } from "../discovery/look.ts";
 import type { Page, Problem } from "./fetch.ts";
 
 /**
@@ -50,4 +51,5 @@ export interface ErrandKind {
 export const errandKinds: Record<string, ErrandKind> = {
 	lane: laneErrands,
 	links: linkErrands,
+	look: lookKind,
 };

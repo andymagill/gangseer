@@ -50,9 +50,8 @@ export async function loadSorting(db: D1Database): Promise<Sorting> {
 }
 
 /**
- * Saves a suggestion for a lead, going by its forum index or front page. NOTHING CALLS THIS YET:
- * the crawler is approved for its trial forums only. Whoever opens pages of leads later calls it
- * with a page that was fetched under the crawler rules. It sends no requests itself.
+ * Saves a suggestion for a lead, going by its forum index or front page. src/discovery/look.ts calls
+ * it with a page that the crawler opened under its rules. It sends no requests itself.
  *
  * It decides nothing: the lead keeps waiting for a person. A lead can be sorted again after a second
  * look, but not once it is decided. Returns undefined for a lead that isn't waiting.

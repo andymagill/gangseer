@@ -97,6 +97,12 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `links_every_days` | Days between two looks at the links of one community. Without it, there are none. |
 | `submissions_waiting` | How many suggestions can wait for review before the form takes no more. Without it, the form takes none. |
 | `removals_per_day` | How many removal requests in 24 hours can hide a listing by themselves. Without it, every listing stays up until a person decides. |
+| `looks_per_day` | How many new finds the crawler takes a [first look](#filtering-finds) at in a day. Without it, or with 0, it looks at none. |
+| `filter_enabled` | 1 lets the filter take weak finds out of the queue. Without it, or with 0, the filter only notes its verdicts, which is a trial run. |
+| `filter_active_within_days` | How recent a post or comment has to be to count as recent activity |
+| `filter_min_active` | The fewest recent posts, topics or comments on one page that are enough to keep a find |
+| `filter_event_within_days` | How long ago the latest event of an event group can be. A coming event always counts. |
+| `filter_check_percent` | The share, from 1 to 100, of what would be filtered that goes to you anyway, as a check |
 | `sorting_min_sections` | The fewest sections a page must show before [sorting](#sorting-finds) judges it. A game also has to be compared with this many sections that aren't general, such as news, before it can dominate. |
 | `sorting_min_games` | The fewest unrelated games that the sections must name for a community to be multi-game by content, at least 2 |
 | `sorting_dominant_percent` | The share of the sections, from 1 to 100, from which one game dominates |
@@ -108,7 +114,7 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `status_steady_weeks` | In how many of the last eight weeks a steady community has new posts. With fewer, it is quiet. |
 | `discovery_lanes_per_day` | How many [lanes](#directories-and-searches) the crawler starts in a day. Without it, or at 0, it reads no directory or search. |
 
-The crawler doesn't need the settings that start with `status_`. While one of them is missing or invalid, every status shows as not yet known, and the log names the setting.
+The crawler doesn't need the settings that start with `status_`. While one of them is missing or invalid, every status shows as not yet known, and the log names the setting. It doesn't need those that start with `filter_` either. While one of the four thresholds among them is missing or invalid, no find is looked at or filtered.
 
 To set one, open the database in the Cloudflare dashboard, under Storage & Databases, D1, and run this in its console:
 
@@ -120,7 +126,7 @@ INSERT INTO settings VALUES ('setting_name', 1) ON CONFLICT DO UPDATE SET value 
 
 Cloudflare wakes the crawler every hour. While it is switched on, it plans the day's checks once and works through them. To stop it at any moment, set `crawler_enabled` to 0. It sends no new requests after that.
 
-It only visits communities that have a row in the `checks` table, so adding that row is what approves a site for visits. The same table shows what went wrong when a check failed. Each row of `crawl_days` shows how one day went, including how many of the checks that were due were finished.
+For readings, it only visits communities that have a row in the `checks` table, so adding that row is what approves a site for them. With `looks_per_day`, it also opens pages of [new finds](#filtering-finds). The same table shows what went wrong when a check failed. Each row of `crawl_days` shows how one day went, including how many of the checks that were due were finished.
 
 ### Links from communities
 
@@ -273,9 +279,26 @@ What each decision does:
 - Public pages can take ten minutes to follow.
 - Decisions made with SQL in the console are not in the list and can't be undone there.
 
+### Filtering finds
+
+The filter looks at new finds and can leave out those that are clearly inactive or no community. [The specification](spec.md#the-second-look) has the rules. It is off, and has two switches so that you can check it first:
+
+1. Wait until the crawler's trial is over, and change the page at `/crawler`, which says that it only visits approved sites.
+2. Set the four thresholds and `looks_per_day`, and leave `filter_enabled` out. This starts a trial run. The crawler also has to be on.
+3. Decide about finds in the queue as usual. It doesn't show which ones were looked at. **Decisions** shows the verdict afterwards.
+4. Open **Filtered** in the review queue. It shows how many finds that you approved the filter would have lost, and why. Keep these results out of this repository.
+5. If it loses too many, change a threshold. That starts a new comparison with finds that nobody has judged yet, so the thresholds are never tested on the finds they were chosen by. Changing `filter_check_percent` doesn't.
+6. Once you trust it, set `filter_enabled` to 1. Finds that were looked at during the trial run stay in the queue.
+
+- **Filtered** lists what was left out, with a button to restore each find. The filter never takes out a restored find again.
+- The share set by `filter_check_percent` comes to you without a mark, and **Filtered** counts those checks separately.
+- Suggestions from the form are never looked at or filtered. If someone suggests a find that was left out, it returns to the queue.
+- Each find is looked at once. One that could not be read stays in the queue, and a site that refused is not opened for its other finds either.
+- To stop, set `looks_per_day` to 0. Finds that wait for their look are finished first, unless you set `crawler_enabled` to 0.
+
 ### Sorting finds
 
-Sorting suggests whether a find is multi-game, single-game or unclear. It is not in use yet: nothing opens the pages of finds, because the crawler is approved for its trial only. The code that opens them later has to call `sortFetchedLead` in `src/sorting/sort.ts` with each page.
+Sorting suggests whether a find is multi-game, single-game or unclear. It uses the front page or forum index that the crawler opens when it [looks at a find](#filtering-finds), so nothing is sorted while looking is off.
 
 - While one of the four `sorting_` settings is missing or makes no sense, every suggestion is unclear.
 - It only recognizes games in the `games` table, so it needs names there, also in other languages, before it can tell much. A site about games it doesn't know is unclear.

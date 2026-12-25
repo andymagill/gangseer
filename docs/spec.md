@@ -68,7 +68,26 @@ Search covers the name, summary, games and tags, and works together with the fil
 
 Finds come from open directories, repeated searches, owner submissions and links from approved communities. Every find is saved with where it came from and checked for duplicates. Filters then drop leads that are clearly inactive or are not communities, and a person reviews the rest. Owner submissions skip the filters and go straight to a person.
 
-Discovery is automated and improves with use. One loop looks for new groups and favors the kinds of search that have led to approved finds, while keeping some effort for untried ones. A second loop fills in missing or outdated details, guided by a completeness score. A person approves every find that passes the filters at first. Clear cases may be approved automatically later, once the sorting has proved accurate. The filters have not been tested yet, and will be checked against leads reviewed by hand before they are switched on.
+Discovery is automated and improves with use. One loop looks for new groups and favors the kinds of search that have led to approved finds, while keeping some effort for untried ones. A second loop fills in missing or outdated details, guided by a completeness score. A person approves every find that passes the filters at first. Clear cases may be approved automatically later, once the sorting has proved accurate. The filters are off until they have been checked against leads reviewed by hand.
+
+### The second look
+
+One page is not enough to judge a lead, because it often points to an old thread or to a front page with no dates. The first look opens the lead's own page. If that doesn't show enough recent activity, at most two more pages are opened: the forum index, a list of the latest posts or comments, a page with events, or the front page. The crawler rules apply to each, including the wait between requests to one site.
+
+A lead is dropped only for what was seen:
+
+| Reason | What it takes |
+| --- | --- |
+| Too little recent activity | A list of the latest posts, or a forum index with dates, shows too little of it |
+| No recent event | An event group's front page or list of events has dates, all long ago, and it has no active forum |
+| No community | A website's front page was opened, and it shows no forum and no active comments |
+
+- A lead goes to a person when its activity can't be read, when the site refuses or doesn't answer, when it moved, or when its forum is on another site. No second attempt is made.
+- What counts as recent and as enough is private. While one of these settings is missing, nothing is looked at or dropped.
+- Looking and dropping are switched on separately. In a trial run every lead stays in the queue. The verdict is saved and shown only after the person's decision, so that it can't influence it. The review queue then shows how many good leads the filter would have lost.
+- Once dropping is on, a small share of what would be dropped still goes to a person. It is picked at random and not marked.
+- A dropped lead is never deleted. It keeps the reason and the date, still counts as known, and can be restored. A restored lead, one whose decision was undone, and one that someone also suggested are never dropped again.
+- Only the verdict, the number of pages and the date of the latest activity are stored.
 
 ### Directories and searches
 
@@ -142,6 +161,7 @@ The owner decides about finds and removal requests at `/review`. There are no ac
 - A find with an address becomes a measured listing. One that the crawler can't open can become a second-hand listing instead, if an approved community links to it. One known only by name is always second-hand, and needs a mention by another community.
 - Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
 - The page with decisions counts how often the reviewer agreed with the suggestions, so that their accuracy is known. Undone decisions, rejected finds and adult content don't count.
+- Finds that the filter left out are on a page of their own, with the reason and a button to restore each. The same page compares the filter with the decisions.
 - Approving a community doesn't let the crawler visit it. That is a separate decision.
 
 ## Calculated signals
@@ -214,6 +234,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `candidates` | Finds waiting for review, where each came from, which lane found it, the suggested scope and why, why it couldn't be opened, and the decision |
 | `lead_mentions` | Which approved communities link to a waiting find, and when that was last seen. Copied into `mentions` when it is approved or parked. |
 | `link_looks` | When the links of each community were last looked at |
+| `looks` | What the filter made of each find that was looked at: the verdict, the reason, and whether it left the queue or came back |
 | `decisions` | What was decided in the review queue and when, undone decisions included, and what the sorting had suggested |
 | `discovery_sources` | How discovery reads a source: the reader, the address, the limits, whether its results may be kept, and the latest problem |
 | `lanes` | Each combination of source, search phrase and language that discovery can use, and how far it has got |

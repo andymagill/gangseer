@@ -49,6 +49,28 @@ const statusRules = {
 
 export type StatusSettings = Record<keyof typeof statusRules, number>;
 
+/** What a complete listing is, and how often to look for what it lacks. The crawler works without. */
+const detailRules = {
+	details_points_address: { min: 0 },
+	details_points_type: { min: 0 },
+	details_points_language: { min: 0 },
+	details_points_region: { min: 0 },
+	details_points_activity: { min: 0 },
+	details_points_summary: { min: 0 },
+	details_points_games: { min: 0 },
+	details_points_links: { min: 0 },
+	details_points_founded: { min: 0 },
+	details_fresh_days: { min: 1 },
+	details_activity_days: { min: 1 },
+	details_retry_days: { min: 1 },
+	details_tries: { min: 1 },
+	details_rest_days: { min: 1 },
+	// Each list in src/details/language.ts has this many words.
+	details_language_words: { min: 1, max: 14 },
+} satisfies Record<string, Rule>;
+
+export type DetailSettings = Record<keyof typeof detailRules, number>;
+
 /** Names the setting that is wrong, but never a value, because error messages can end up in public. */
 export class SettingsError extends Error {
 	override name = "SettingsError";
@@ -152,6 +174,38 @@ export async function readStatusSettings(db: D1Database): Promise<StatusSettings
 			);
 		}
 		return settings;
+	} catch (error) {
+		if (!(error instanceof SettingsError)) {
+			throw error;
+		}
+		console.error(error.message);
+		return undefined;
+	}
+}
+
+/** Nothing when a setting is missing or makes no sense. Then no details are filled in. */
+export async function readDetailSettings(db: D1Database): Promise<DetailSettings | undefined> {
+	const values = await readAll(db);
+	const read = (name: keyof DetailSettings): number =>
+		check(name, detailRules[name], values.get(name));
+	try {
+		return {
+			details_points_address: read("details_points_address"),
+			details_points_type: read("details_points_type"),
+			details_points_language: read("details_points_language"),
+			details_points_region: read("details_points_region"),
+			details_points_activity: read("details_points_activity"),
+			details_points_summary: read("details_points_summary"),
+			details_points_games: read("details_points_games"),
+			details_points_links: read("details_points_links"),
+			details_points_founded: read("details_points_founded"),
+			details_fresh_days: read("details_fresh_days"),
+			details_activity_days: read("details_activity_days"),
+			details_retry_days: read("details_retry_days"),
+			details_tries: read("details_tries"),
+			details_rest_days: read("details_rest_days"),
+			details_language_words: read("details_language_words"),
+		};
 	} catch (error) {
 		if (!(error instanceof SettingsError)) {
 			throw error;

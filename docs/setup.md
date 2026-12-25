@@ -120,8 +120,18 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `status_growing_posts` | The fewest posts in the latest four weeks that can count as growing |
 | `status_steady_weeks` | In how many of the last eight weeks a steady community has new posts. With fewer, it is quiet. |
 | `discovery_lanes_per_day` | How many [lanes](#directories-and-searches) the crawler starts in a day. Without it, or at 0, it reads no directory or search. |
+| `details_per_day` | How many front pages to open in a day to [fill in missing details](#missing-details), and how many summaries to write without a visit. Without it, or at 0, this is off. |
+| `details_points_address`, `_type`, `_language`, `_region`, `_activity`, `_summary`, `_games`, `_links`, `_founded` | What each detail counts for in the completeness score. Every name starts with `details_points`. At 0, the detail doesn't count and isn't looked for. |
+| `details_fresh_days` | How long a detail that was filled in stays up to date |
+| `details_activity_days` | How old the latest reading can be for the activity to count as up to date |
+| `details_retry_days` | How long to wait before looking again for a detail that wasn't found |
+| `details_tries` | After how many tries in a row a detail is left alone for longer. After a refusal, that happens at once. |
+| `details_rest_days` | How long it is then left alone |
+| `details_language_words` | How many different common words of a language, from 1 to 14, a page must have before we believe the language that it claims |
 
-The crawler doesn't need the settings that start with `status_`. While one of them is missing or invalid, every status shows as not yet known, and the log names the setting. It doesn't need those that start with `filter_` either. While one of the four thresholds among them is missing or invalid, no find is looked at or filtered.
+The crawler doesn't need the settings that start with `status_`, `filter_` or `details_`. While `details_per_day` is set and another one of its settings is missing or invalid, no details are filled in, and the log names the setting. While one of the four thresholds among the `filter_` settings is missing or invalid, no find is looked at or filtered.
+
+While a `status_` setting is missing or invalid, every status shows as not yet known, and the log names the setting.
 
 To set one, open the database in the Cloudflare dashboard, under Storage & Databases, D1, and run this in its console:
 
@@ -155,6 +165,32 @@ To keep the links of a listing as you set them, mark them as corrected. Leads ar
 INSERT INTO detail_status (community_id, detail, confirmed_day, tried_day, corrected)
 VALUES (123, 'links', unixepoch() / 86400, unixepoch() / 86400, 1)
 ON CONFLICT DO UPDATE SET confirmed_day = excluded.confirmed_day, tried_day = excluded.tried_day, failures = 0, corrected = 1;
+```
+
+### Missing details
+
+While `details_per_day` is above 0, the crawler also fills in missing and outdated details, for the least complete listings first. It is off by default. To use it:
+
+1. Set every setting that starts with `details_`.
+2. Add the source for what it finds. Without it, or with `can_display` at 0, nothing is filled in:
+
+```sql
+INSERT INTO sources (name, can_display) VALUES ('Gangseer', 1);
+```
+
+- It only opens the front page of measured listings that are on the site and have a row in `checks`, and never after a removal request. It skips a site while its latest check failed.
+- It takes the language, region, type, games, founding year, and links to the community's own chat and wiki, when the page states them clearly. The type and games also need the `sorting_` settings and names in the `games` table.
+- It writes summaries from those details, for second-hand groups too. When a fact in such a summary changes, the database removes the summary at once, and it is written again later.
+- `detail_status` shows when each detail was last looked for, and how many tries in a row didn't find it.
+- It fills in what is empty, and changes only what it wrote itself. A detail with another source, or with a value and no source, is a person's.
+
+When you correct a detail in the console, or decide that there is none, record that too, so that it is never overwritten. `detail` is `address`, `type`, `language`, `region`, `activity`, `summary`, `games`, `links` or `founded`:
+
+```sql
+INSERT INTO detail_status (community_id, detail, confirmed_day, tried_day, corrected)
+VALUES (123, 'region', unixepoch() / 86400, unixepoch() / 86400, 1)
+ON CONFLICT DO UPDATE SET confirmed_day = excluded.confirmed_day, tried_day = excluded.tried_day,
+  failures = 0, corrected = 1;
 ```
 
 ### The visitor check
@@ -212,7 +248,7 @@ VALUES (123, 'summary', (SELECT id FROM sources WHERE name = 'Made-up directory'
 ON CONFLICT DO UPDATE SET source_id = excluded.source_id;
 ```
 
-- `detail` is `address`, `name`, `summary`, `type`, `language`, `region`, `games` or `tags`. A list of games or tags has one source as a whole. Links and mentions have a `source_id` column of their own.
+- `detail` is `address`, `name`, `summary`, `type`, `language`, `region`, `games` or `tags`. A list of games or tags has one source as a whole. Links and mentions have a `source_id` column of their own, and a founding year has `founded_source_id` in `communities`.
 - A detail without a row is shown without a credit. That is how listings from before this table stay on the site, so record the sources of those that need a credit. `candidates` still says where each find came from.
 - Never set `withheld` or `kept`, or delete a row that is withheld. The detail in `kept` would be lost, and a withheld name or address would be shown again.
 - "Record the new source of this detail before changing it" means that the detail is withheld.

@@ -32,6 +32,9 @@ const madeUpFiles = ["scripts/sample-data.sql"];
 const allowedHosts = new Set([
 	"challenges.cloudflare.com",
 	"cloudflare-dns.com",
+	// Chat invitations, which the code recognizes. Tests only use made-up codes.
+	"discord.gg",
+	"discord.com",
 	"github.com",
 	"gangseer.andymagill.workers.dev",
 	// Platforms that Gangseer links to but never opens. src/discovery/platforms.ts has the list.

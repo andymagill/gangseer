@@ -170,6 +170,7 @@ describe("community page", () => {
 		members: null,
 		posts_total: null,
 		online: null,
+		founded_year: null,
 		last_post_day: null,
 		last_checked_at: null,
 		average: null,
@@ -197,6 +198,25 @@ describe("community page", () => {
 		expect(body).toContain("Not found on its site, checked 2 hours ago");
 		expect(body).toContain("Our average from its post totals, ");
 		expect(body).toContain("Links from the Open list");
+	});
+
+	it("shows the founding year only when it is known", () => {
+		expect(communityPage({ ...community, founded_year: 1999 }, now)).toContain(
+			"Region unknown, Founded in 1999",
+		);
+		expect(communityPage(community, now)).not.toContain("Founded");
+	});
+
+	it("leaves out a founding year whose source may not be shown, and credits one that may", async () => {
+		const set = db.prepare("UPDATE communities SET founded_year = 1999, founded_source_id = ?");
+		await set.bind(2).run();
+		expect((await findCommunity(db, 1, today))?.founded_year).toBeNull();
+		await db.prepare("UPDATE community_links SET source_id = NULL WHERE source_id = 1").run();
+		await set.bind(1).run();
+		expect(await findCommunity(db, 1, today)).toMatchObject({
+			founded_year: 1999,
+			credits: [{ text: "Links from the Open list" }],
+		});
 	});
 
 	it("says when a number is unknown", () => {

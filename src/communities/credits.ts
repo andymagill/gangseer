@@ -15,7 +15,7 @@ interface Shown {
 	listings: Array<number>;
 	/** Listings that it only names, such as one that mentioned a group. */
 	named?: Array<number>;
-	/** The listing whose links it shows. */
+	/** The listing whose links and founding year it shows. */
 	linksOf?: number;
 }
 
@@ -39,6 +39,7 @@ export async function findCredits(db: D1Database, shown: Shown): Promise<Array<C
 				UNION SELECT source_id FROM mentions
 				WHERE community_id IN (SELECT value FROM json_each(?1))
 				UNION SELECT source_id FROM community_links WHERE community_id = ?3
+				UNION SELECT founded_source_id FROM communities WHERE id = ?3
 			)
 			ORDER BY text`,
 		)

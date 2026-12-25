@@ -23,6 +23,7 @@ The project uses Cloudflare's [`cf` command-line tool](https://developers.cloudf
 
 ```sh
 npm install
+npm run db:migrate
 npm run dev
 ```
 
@@ -31,6 +32,7 @@ Open the address that `npm run dev` prints. No Cloudflare account is needed to r
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Runs the site locally and reloads it when a file changes |
+| `npm run db:migrate` | Creates the local database, or applies new changes to it |
 | `npm run typecheck` | Checks types |
 | `npm run lint` | Checks types and code quality |
 | `npm test` | Runs the tests inside Cloudflare's local runtime |
@@ -40,7 +42,7 @@ Open the address that `npm run dev` prints. No Cloudflare account is needed to r
 
 Run `npm run check` before opening a pull request.
 
-Development uses a local D1 database, never the live one. Database changes are numbered SQL files in `migrations/`, applied locally first. Fill the local database with made-up communities only.
+Development uses a local D1 database, never the live one. Database changes are numbered SQL files in `migrations/`, applied locally first. Once a file is merged, add a new one instead of editing it. Fill the local database with made-up communities only.
 
 Keep local keys in `.dev.vars` or `.env`. Git ignores both, along with the local database.
 

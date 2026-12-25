@@ -31,6 +31,12 @@ export function needsMoreFonts(text: string): boolean {
 	return /[\u0500-\u200f\u2040-\uffff]/.test(text);
 }
 
+/** The host of a web address, or null for anything that isn't one. */
+export function webHost(address: string): string | null {
+	const url = URL.parse(address);
+	return url !== null && /^https?:$/.test(url.protocol) ? url.host : null;
+}
+
 export function plural(count: number, one: string, many: string): string {
 	return `${wholeNumber.format(count)} ${count === 1 ? one : many}`;
 }

@@ -177,6 +177,7 @@ describe("community page", () => {
 		games: [],
 		tags: [],
 		mentioned: [],
+		credits: [],
 		weeks: [],
 		signals: calculateSignals(
 			{ members: null, posts_total: null, last_post_day: null, last_checked_at: null },
@@ -239,7 +240,8 @@ describe("community page", () => {
 				region: attack,
 				games: [attack],
 				tags: [attack],
-				links: [{ url, kind: "chat", credit: attack }],
+				links: [{ url, kind: "chat" }],
+				credits: [{ text: attack, license: attack, license_url: url }],
 			},
 			now,
 		);

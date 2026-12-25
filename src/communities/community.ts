@@ -1,4 +1,6 @@
 import { readStatusSettings } from "../settings.ts";
+import type { Credit } from "./credits.ts";
+import { findCredits } from "./credits.ts";
 import { findReadings } from "./history.ts";
 import type { Community } from "./query.ts";
 import { shown } from "./query.ts";
@@ -14,8 +16,6 @@ import { findTopics } from "./topics.ts";
 export interface Link {
 	url: string;
 	kind: "site" | "forum" | "wiki" | "chat" | "other";
-	/** The credit its source asks for. */
-	credit: string | null;
 }
 
 export interface CommunityDetails extends Omit<Community, "postsPerDay">, Topics {
@@ -25,6 +25,7 @@ export interface CommunityDetails extends Omit<Community, "postsPerDay">, Topics
 	links: Array<Link>;
 	/** Second-hand groups that it mentioned. */
 	mentioned: Array<SecondHandGroup>;
+	credits: Array<Credit>;
 	average: Average | null;
 	weeks: Array<Week>;
 	signals: Signals;
@@ -60,7 +61,15 @@ export async function findCommunity(
 		.first<
 			Omit<
 				CommunityDetails,
-				keyof Topics | "links" | "mentioned" | "average" | "weeks" | "signals" | "reach" | "status"
+				| keyof Topics
+				| "links"
+				| "mentioned"
+				| "credits"
+				| "average"
+				| "weeks"
+				| "signals"
+				| "reach"
+				| "status"
 			>
 		>();
 	if (community === null) {
@@ -70,7 +79,7 @@ export async function findCommunity(
 	const [links, topics, mentioned, history, reach, settings] = await Promise.all([
 		db
 			.prepare(
-				`SELECT url, kind, credit_text AS credit FROM community_links
+				`SELECT url, kind FROM community_links
 				LEFT JOIN sources ON sources.id = source_id
 				WHERE community_id = ? AND (source_id IS NULL OR can_display = 1)
 				ORDER BY kind, url`,
@@ -84,6 +93,10 @@ export async function findCommunity(
 		readStatusSettings(db),
 	]);
 
+	const credits = await findCredits(db, {
+		listings: [id, ...mentioned.map((group) => group.id)],
+		linksOf: id,
+	});
 	const readings = history.get(id) ?? [];
 	const heldUntil = totalHeldUntil(community);
 	const average = recentAverage(readings, heldUntil, today);
@@ -93,6 +106,7 @@ export async function findCommunity(
 		links: links.results,
 		...topics,
 		mentioned,
+		credits,
 		average,
 		weeks: weeklyPosts(readings, heldUntil),
 		signals,

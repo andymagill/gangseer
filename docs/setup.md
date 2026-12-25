@@ -102,6 +102,10 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `second_hand_shown_for_days` | How long a second-hand group is shown after its latest mention. Without this setting, none are shown. The crawler doesn't need it. |
 | `submissions_waiting` | How many suggestions can wait for review before the form takes no more. Without it, the form takes none. |
 | `removals_per_day` | How many removal requests in 24 hours can hide a listing by themselves. Without it, every listing stays up until a person decides. |
+| `sorting_min_sections` | The fewest sections a page must show before [sorting](#sorting-finds) judges it. A game also has to be compared with this many sections that aren't general, such as news, before it can dominate. |
+| `sorting_min_games` | The fewest unrelated games that the sections must name for a community to be multi-game by content, at least 2 |
+| `sorting_dominant_percent` | The share of the sections, from 1 to 100, from which one game dominates |
+| `sorting_min_purpose_sections` | How many sections have to fit a purpose that the title or description names. 0 trusts the title and description alone. |
 | `status_checked_within_days` | How old the latest check can be for a status. Keep it above `crawler_dormant_every_days`, or dormant communities lose their status between checks. |
 | `status_dormant_after_days`, `status_archived_after_days` | Days without a post after which a community is dormant, and archived. The second has to be higher. |
 | `status_growing_percent` | How many percent more posts than in the four weeks before count as growing |
@@ -148,6 +152,40 @@ UPDATE communities SET evidence = 'measured', url = 'https://forum.example/', ur
 
 `url_key` is the address as `addressKey` in `src/address.ts` writes it. If the change is refused because that key is taken, the group already has a listing, so set the second-hand row's `status` to `hidden`. Numbers appear after the crawler has checked it, which needs a row in `checks`.
 
+### Sources of data
+
+Each source is a row in `sources`. Add it, with its rules, before using anything from it. Its name and rules are private, so they only go in the live database:
+
+```sql
+INSERT INTO sources (name, license, license_url, credit_text, can_display, can_resell, terms)
+VALUES ('Made-up directory', 'Made-up License 1.0', 'https://directory.example/license', 'Contains data from the Made-up directory', 1, 0, 'What its terms say about requests and storage');
+```
+
+| Column | Meaning |
+| --- | --- |
+| `license`, `license_url` | The name of its license, and a link that starts with `http://` or `https://`. Pages show both after the credit. |
+| `credit_text` | The credit it asks for, as plain text. Pages show it wherever they show facts from the source. Leave it empty if it asks for none. |
+| `can_display` | 1 if its facts may be on the site. Without it, they are not. |
+| `can_resell` | 1 if its facts may be part of a paid product. Without it, assume that they may not. Nothing reads this yet. |
+| `terms` | Request limits and other terms, in words. Never shown. |
+
+To change a rule, update the row. A change to `can_display` moves every fact from that source off the site or back, and pages follow within ten minutes, or an hour for the choices in the filters. It writes several rows for each fact, so a source of many thousands can use up a day's free writes in D1.
+
+The site adds two sources by itself: `Suggestion form`, and `Reviewer` for what you type in the review queue. Keep `can_display` at 1 for both.
+
+The review queue records sources when you approve a find. When you add or change a detail in the console, record its source first:
+
+```sql
+INSERT INTO detail_sources (community_id, detail, source_id)
+VALUES (123, 'summary', (SELECT id FROM sources WHERE name = 'Made-up directory'))
+ON CONFLICT DO UPDATE SET source_id = excluded.source_id;
+```
+
+- `detail` is `address`, `name`, `summary`, `type`, `language`, `region`, `games` or `tags`. A list of games or tags has one source as a whole. Links and mentions have a `source_id` column of their own.
+- A detail without a row is shown without a credit. That is how listings from before this table stay on the site, so record the sources of those that need a credit. `candidates` still says where each find came from.
+- Never set `withheld` or `kept`, or delete a row that is withheld. The detail in `kept` would be lost, and a withheld name or address would be shown again.
+- "Record the new source of this detail before changing it" means that the detail is withheld.
+
 ### The review queue
 
 Suggestions, other finds and removal requests wait at `/review` until you decide. No public page links to it, and only someone with the key can open it.
@@ -177,6 +215,15 @@ What each decision does:
 - Approving never lets the crawler visit. Until you add a row to [`checks`](#the-crawler), the listing has no numbers. Undoing an approval deletes that row.
 - Public pages can take ten minutes to follow.
 - Decisions made with SQL in the console are not in the list and can't be undone there.
+
+### Sorting finds
+
+Sorting suggests whether a find is multi-game, single-game or unclear. It is not in use yet: nothing opens the pages of finds, because the crawler is approved for its trial only. The code that opens them later has to call `sortFetchedLead` in `src/sorting/sort.ts` with each page.
+
+- While one of the four `sorting_` settings is missing or makes no sense, every suggestion is unclear.
+- It only recognizes games in the `games` table, so it needs names there, also in other languages, before it can tell much. A site about games it doesn't know is unclear.
+- It doesn't recognize publishers yet. A publisher's community is multi-game only if its sections show that.
+- The first page under **Decisions** shows how often you agreed. Each decision keeps the suggestion it was made with, so sorting a find again later doesn't change the count.
 
 ### Undo a bad deployment
 

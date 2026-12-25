@@ -81,3 +81,8 @@ export function listAddress(filters: Filters): string {
 export function communityAddress(id: number): string {
 	return `/communities/${id}`;
 }
+
+/** The address of a community or a list, without anything that the page ignores. */
+export function canonicalAddress(url: URL, id: number | undefined): string {
+	return id === undefined ? listAddress(readFilters(url.searchParams)) : communityAddress(id);
+}

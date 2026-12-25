@@ -159,15 +159,17 @@ function filterForm(filters: Filters, options: FilterOptions): Html {
 	</form>`;
 }
 
-function pageLinks(filters: Filters, total: number): Html | false {
-	const pages = Math.ceil(total / pageSize);
+function pageLinks(filters: Filters, total: number, lastPage: number): Html | false {
+	const allPages = Math.ceil(total / pageSize);
+	const pages = Math.min(allPages, lastPage);
 	const { page } = filters;
 	return (
-		pages > 1 &&
+		allPages > 1 &&
 		html`<nav class="pages" aria-label="Pages">
 			${page > 1 && html`<a class="button" rel="prev" href="${listAddress({ ...filters, page: page - 1 })}">Previous</a>`}
 			<span>Page ${wholeNumber.format(page)} of ${wholeNumber.format(pages)}</span>
 			${page < pages && html`<a class="button" rel="next" href="${listAddress({ ...filters, page: page + 1 })}">Next</a>`}
+			${pages < allPages && page === pages && html`<p>The list stops here. Add a filter to find more.</p>`}
 		</nav>`
 	);
 }
@@ -177,6 +179,7 @@ export function communityListPage(
 	list: CommunityList,
 	options: FilterOptions,
 	today: number,
+	lastPage = Infinity,
 ): string {
 	const unfiltered = listAddress({ sort: filters.sort, page: 1 });
 	const filtered = listAddress({ ...filters, page: 1 }) !== unfiltered;
@@ -204,7 +207,7 @@ export function communityListPage(
 									</ul>`
 						}
 					</section>
-					${pageLinks(filters, list.total)}
+					${pageLinks(filters, list.total, lastPage)}
 				</div>
 			</div>`,
 	});

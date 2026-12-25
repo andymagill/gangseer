@@ -52,7 +52,9 @@ describe("community address", () => {
 		const response = await request("/communities/1");
 		expect(response.status).toBe(200);
 		expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
-		expect(response.headers.get("Cache-Control")).toContain("s-maxage=");
+		expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+		const cached = await exports.CommunityPages.fetch("https://gangseer.example/communities/1");
+		expect(cached.headers.get("Cache-Control")).toContain("s-maxage=");
 		expect(await response.text()).toContain("<bdi>Pixel Harbor</bdi>");
 	});
 

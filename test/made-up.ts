@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import type { Settings } from "../src/settings.ts";
+import type { Settings, VisitorSettings } from "../src/settings.ts";
 
 /** Obviously made up. The real values are private and must never be copied here. */
 export const madeUpSettings: Settings = {
@@ -17,7 +17,17 @@ export const madeUpSettings: Settings = {
 	history_daily_for_days: 55,
 };
 
-export async function saveSettings(settings: Settings): Promise<void> {
+export const madeUpVisitorSettings: VisitorSettings = {
+	visitor_checks_enabled: 1,
+	visitor_daily_allowance: 14,
+	visitor_pass_allowance: 7,
+	visitor_extra_allowance: 4,
+	visitor_list_cost: 3,
+	visitor_pass_hours: 5,
+	visitor_pages_per_list: 2,
+};
+
+export async function saveSettings(settings: Settings | VisitorSettings): Promise<void> {
 	await env.DB.batch(
 		Object.entries(settings).map(([name, value]) =>
 			env.DB.prepare(

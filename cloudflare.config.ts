@@ -9,16 +9,29 @@ const localDatabaseId = "7d3a1c52-6f0e-4b8a-9c41-2e5b8f90a6d7";
 // The db:migrate:live script uses the same one.
 const liveDatabaseId = "285ddf3c-a716-467e-ab51-5dc0c69263aa";
 
+// Cloudflare's public test keys, which always pass. The live keys are secrets in Cloudflare, and
+// src/visitors/keys.ts says why they are not declared here.
+const testKeys = {
+	TURNSTILE_SITE_KEY: bindings.text("1x00000000000000000000AA"),
+	TURNSTILE_SECRET_KEY: bindings.text("1x0000000000000000000000000000000AA"),
+};
+
 export default defineConfig(({ isPreview, mode }) => ({
 	worker: {
 		name: "gangseer",
 		compatibilityDate: "2026-12-17",
 		entrypoint,
-		// Follows the Cache-Control header of each response.
-		cache: { enabled: true },
 		// Keeps the processing time of each run, which the dashboard shows.
 		observability: { enabled: true },
-		exports: { Crawler: exports.durableObject({ storage: "sqlite" }) },
+		exports: {
+			// Caches follow the Cache-Control header of each response. The default entrypoint has none,
+			// because it checks visitors, and a cached page would skip the check.
+			default: exports.worker({ cache: { enabled: false } }),
+			CommunityPages: exports.worker({ cache: { enabled: true } }),
+			FilterOptions: exports.worker({ cache: { enabled: true } }),
+			Crawler: exports.durableObject({ storage: "sqlite" }),
+			Allowance: exports.durableObject({ storage: "sqlite" }),
+		},
 		// Wakes the crawler, which does nothing until it is switched on in the settings.
 		// Previews share the live database, so they must never crawl.
 		triggers: isPreview ? [] : [triggers.scheduled({ schedule: "17 * * * *" })],
@@ -27,6 +40,7 @@ export default defineConfig(({ isPreview, mode }) => ({
 				name: "gangseer",
 				id: mode === "development" ? localDatabaseId : liveDatabaseId,
 			}),
+			...(mode === "development" && testKeys),
 		},
 	},
 }));

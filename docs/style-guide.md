@@ -1,0 +1,118 @@
+# Style guide
+
+Gangseer looks like a 16-bit arcade game set on a city street. The mood is a little gritty and always friendly: "gang" means your crew, so there are no weapons and no crime.
+
+![The street header at night in the rain, and by day under clouds](images/street.png)
+
+## Principles
+
+1. **The list comes first.** The street sets the mood in the header. Below it, pages are plain panels that are quick to scan.
+2. **Pixels stay square.** Show pixel art at two or three times its size, never in between, with `image-rendering: pixelated`.
+3. **Pixel lettering is for short text.** Names, numbers, headings and buttons use it. Sentences never do.
+4. **Unknown is a real answer.** A missing number says "Unknown". It is never left out, guessed or shown as zero.
+5. **Color never works alone.** Every bar has its number, and every status has its word.
+
+## Logo
+
+Use [`assets/logo.png`](../assets/logo.png) at 350 by 76 pixels, or at a whole multiple of that. On a screen too narrow for it, let it shrink to fit. Do not recolor it, and do not add an outline or a shadow.
+
+## Colors
+
+The site has a night theme and a day theme.
+
+| Use | Name | Night | Day |
+| --- | --- | --- | --- |
+| Page behind the panels | `--page` | `#17151d` | `#4b4c55` |
+| Panel | `--panel` | `#2b2833` | `#e9e8e6` |
+| Panel edge, lit side | `--edge-light` | `#5d5869` | `#ffffff` |
+| Panel edge, shaded side | `--edge-dark` | `#121017` | `#9a979c` |
+| Outline around panels and buttons | `--outline` | `#08070b` | `#1a171f` |
+| Fields and icon slots | `--slot` | `#1a181f` | `#d3d1d1` |
+| Text | `--text` | `#fbf5ea` | `#1a171f` |
+| Quiet text | `--text-quiet` | `#c8c1d0` | `#4b4753` |
+| Main button, with white text | `--action` | `#c92a35` | `#b01f2c` |
+| Selected filter | `--selected` | `#5a2030` | `#ffd257` |
+| Brick wall | `--brick` | `#4a1f27` | `#9a4636` |
+
+These are the same in both themes:
+
+| Use | Color |
+| --- | --- |
+| Activity bar | `#ffe25a` over `#ffb01f`, on `#7d1626` |
+| Street signs, clock and status label | Lime `#b6f22c`, magenta `#ff3fc4` |
+| Poster | `#dedbd8`, with `#1a171f` text |
+| Keyboard focus | `#35d4e6` ring between two `#140f18` rings |
+
+All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.5 to 1. Text that sits directly on the day page background is white.
+
+## Lettering
+
+| Font | Use |
+| --- | --- |
+| Press Start 2P | Names, numbers, headings and buttons, from 11 to 36 pixels |
+| Handjet, then DotGothic16 | Names in scripts that Press Start 2P lacks, at about 1.4 times the size |
+| Barlow | Everything people read, at 17 pixels, and never below 15 |
+| Noto Sans JP, KR and Arabic | Fallbacks for both |
+
+- Press Start 2P is very wide. Let long names wrap, and test with a 30 character name on a phone.
+- Mark every name with its language (`lang`) and wrap it in `<bdi>`, so that right-to-left names sit correctly.
+- All of these fonts are on Google Fonts under the SIL Open Font License. Serve them from Gangseer's own site and list them in the [credits](../CREDITS.md).
+
+## Parts
+
+**Panel.** A flat box with a 3 pixel edge, light at the top and left and dark at the bottom and right. It has a 3 pixel outline and a 6 pixel rivet in each corner. No rounded corners and no soft shadows.
+
+**Button.** Built like a panel, at least 44 pixels tall. The edge flips when it is pressed. Use one red main button per page.
+
+**Field.** Built like a panel, with the edge reversed so that it looks sunken. Its label is always visible above it.
+
+**Activity bar.** A fighting game health bar that shows posts a day. The number sits above it and the time of the last post below it. The scale is logarithmic, so small groups still show a bar. Hide the bar from screen readers, because the number already says it.
+
+**Community row.** An icon for the kind of group, the name, one sentence, then the kind, language and region. The activity bar sits on the right, or below on a phone.
+
+**Poster.** Second-hand groups appear as paper posters on a brick wall, under the heading "Word on the street". The section always says "Second-hand: we have not seen these groups ourselves." A poster names who mentioned the group and when. It never has a bar, a number or a status.
+
+**Icon.** 16 by 16 pixels, shown at 32 or 48. There is one for each kind of group in [`assets/icons`](../assets/icons).
+
+## The street
+
+The header is a small city that runs on its own. The full behavior is in [#40](https://github.com/andymagill/gangseer/issues/40) and the sound in [#41](https://github.com/andymagill/gangseer/issues/41).
+
+- Each of the eight storefronts stands for one kind of group.
+- The header is about 350 pixels tall on a laptop. Keep the sky short.
+- The clock is part of the city, on the pizza shop's roof. The status label sits at the bottom left. Pause and mute sit at the bottom right.
+- On narrow screens the menu moves below the street, so that it does not cover the clock and the billboard.
+- New characters come from an established sprite artist, with a license that allows reuse. Do not draw them for the project.
+
+### Files
+
+| File in `assets/street` | What it is |
+| --- | --- |
+| `night-shut`, `night-open`, `day-shut`, `day-open` | The street, 640 by 156 pixels, repeating sideways. The sky is transparent. |
+| `sky-night`, `sky-day` | The sky behind it |
+| `clouds` | Six white clouds. Darken them for rain and night. |
+| `people` | One person per row. Three frames each of facing left, down, up and right. |
+| `vehicles`, `vehicles.json` | Vehicles facing right, with the left edge, width and height of each |
+| `map.json` | Where the windows, shops, signs and clouds are |
+
+To open one shop, draw the shut street and copy that shop's part of the open street over it.
+
+To change the art, edit a script and run it again. The scripts need Python 3.9 or later with Pillow and NumPy:
+
+```sh
+pip install pillow numpy
+python3 art/street.py
+python3 art/people.py
+python3 art/icons.py
+```
+
+## Motion and sound
+
+- Nothing moves for people who ask their device for less motion, until they press play.
+- Pause stops all movement and sound.
+- Sound is off on every visit until someone turns it on.
+- Nothing flashes more than three times a second. There is no lightning.
+
+## Words
+
+Write plainly and keep the street talk to a few set phrases: "Find your gang" and "Word on the street". Buttons, errors and explanations use everyday words.

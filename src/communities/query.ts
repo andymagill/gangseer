@@ -80,38 +80,52 @@ interface Reading {
 	posts_total: number;
 }
 
-/** Average posts a day for each community that has at least two recent readings. */
+/**
+ * Average posts a day for each community that was checked at least twice.
+ *
+ * A check that finds the same total adds no reading. So a total holds until the next reading or
+ * the latest check, and the average starts from the total at the start of the period.
+ */
 async function postsPerDay(
 	db: D1Database,
-	ids: Array<number>,
+	communities: Array<{ id: number; last_checked_at: number | null }>,
 	today: number,
 ): Promise<Map<number, number>> {
 	const averages = new Map<number, number>();
-	if (ids.length === 0) {
+	if (communities.length === 0) {
 		return averages;
 	}
 	const { results } = await db
 		.prepare(
 			`SELECT community_id, day, posts_total FROM history
-			WHERE community_id IN (SELECT value FROM json_each(?)) AND day >= ? AND posts_total IS NOT NULL
+			WHERE community_id IN (SELECT value FROM json_each(?1)) AND posts_total IS NOT NULL
+				AND day >= coalesce((
+					SELECT max(day) FROM history AS earlier
+					WHERE earlier.community_id = history.community_id AND day <= ?2 AND posts_total IS NOT NULL
+				), ?2)
 			ORDER BY community_id, day`,
 		)
-		.bind(JSON.stringify(ids), today - averageDays)
+		.bind(JSON.stringify(communities.map(({ id }) => id)), today - averageDays)
 		.all<Reading>();
 
 	const first = new Map<number, Reading>();
+	const last = new Map<number, Reading>();
 	for (const reading of results) {
-		const start = first.get(reading.community_id);
-		if (start === undefined) {
+		if (!first.has(reading.community_id)) {
 			first.set(reading.community_id, reading);
-			continue;
 		}
-		const posts = reading.posts_total - start.posts_total;
-		// A falling total means posts were deleted, which says nothing about how busy it is.
-		if (posts >= 0) {
-			averages.set(reading.community_id, posts / (reading.day - start.day));
-		} else {
-			averages.delete(reading.community_id);
+		last.set(reading.community_id, reading);
+	}
+	for (const { id, last_checked_at: checkedAt } of communities) {
+		const start = first.get(id);
+		const end = last.get(id);
+		if (start !== undefined && end !== undefined) {
+			const days = Math.max(end.day, Math.floor((checkedAt ?? 0) / 86_400)) - start.day;
+			const posts = end.posts_total - start.posts_total;
+			// A falling total means posts were deleted, which says nothing about how busy it is.
+			if (days > 0 && posts >= 0) {
+				averages.set(id, posts / days);
+			}
 		}
 	}
 	return averages;
@@ -127,21 +141,17 @@ export async function findCommunities(
 	const { results } = await db
 		.prepare(
 			`SELECT id, url, name, summary, type, language, region, members, last_post_day,
-				count(*) OVER () AS total
+				last_checked_at, count(*) OVER () AS total
 			FROM communities WHERE ${where}
 			ORDER BY ${orders[filters.sort]} LIMIT ? OFFSET ?`,
 		)
 		.bind(...values, pageSize, (filters.page - 1) * pageSize)
-		.all<Omit<Community, "postsPerDay"> & { total: number }>();
+		.all<Omit<Community, "postsPerDay"> & { last_checked_at: number | null; total: number }>();
 
-	const averages = await postsPerDay(
-		db,
-		results.map(({ id }) => id),
-		today,
-	);
+	const averages = await postsPerDay(db, results, today);
 	return {
 		total: results[0]?.total ?? 0,
-		communities: results.map(({ total: _, ...community }) => ({
+		communities: results.map(({ total: _, last_checked_at: __, ...community }) => ({
 			...community,
 			postsPerDay: averages.get(community.id) ?? null,
 		})),

@@ -145,6 +145,40 @@ describe("posts a day", () => {
 		expect(community?.postsPerDay).toBeGreaterThan(0);
 	});
 
+	it("counts the days on which nothing changed, which have no reading", async () => {
+		const add = "INSERT INTO history (community_id, day, posts_total) VALUES (?, ?, ?)";
+		const postsPerDay = async (
+			checkedDay: number,
+			readings: Array<[number, number]>,
+		): Promise<number | null | undefined> => {
+			await db.batch([
+				db.prepare("DELETE FROM history WHERE community_id = 10009"),
+				db
+					.prepare("UPDATE communities SET last_checked_at = ? * 86400 WHERE id = 10009")
+					.bind(checkedDay),
+				...readings.map(([day, posts]) => db.prepare(add).bind(10_009, day, posts)),
+			]);
+			const { communities } = await find("");
+			return communities.find(({ id }) => id === 10_009)?.postsPerDay;
+		};
+		expect(await postsPerDay(today, [[today, 100]])).toBeNull();
+		expect(await postsPerDay(today, [[today - 9, 100]])).toBe(0);
+		expect(
+			await postsPerDay(today, [
+				[today - 10, 100],
+				[today - 9, 150],
+			]),
+		).toBe(5);
+		// The total was still 100 when the last 30 days began.
+		expect(
+			await postsPerDay(today, [
+				[today - 90, 40],
+				[today - 50, 100],
+				[today - 5, 150],
+			]),
+		).toBe(1);
+	});
+
 	it("is unknown without totals", async () => {
 		const { communities } = await find("");
 		expect(communities.find(({ id }) => id === 10_008)?.postsPerDay).toBeNull();

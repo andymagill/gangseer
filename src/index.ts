@@ -3,7 +3,10 @@ import { listAddress, readFilters } from "./communities/filters.ts";
 import { communityListPage } from "./communities/page.ts";
 import type { FilterOptions as Options } from "./communities/query.ts";
 import { findCommunities, findFilterOptions } from "./communities/query.ts";
+import { crawlerPage } from "./crawler/page.ts";
 import { homePage } from "./home.ts";
+
+export { Crawler } from "./crawler/crawler.ts";
 
 const securityHeaders = {
 	"Content-Security-Policy":
@@ -65,7 +68,7 @@ export default {
 	async fetch(request, env, ctx): Promise<Response> {
 		const url = new URL(request.url);
 
-		if (url.pathname !== "/" && url.pathname !== "/communities") {
+		if (!["/", "/communities", "/crawler"].includes(url.pathname)) {
 			return new Response("Page not found", { status: 404, headers: securityHeaders });
 		}
 		if (request.method !== "GET" && request.method !== "HEAD") {
@@ -74,7 +77,14 @@ export default {
 				headers: { ...securityHeaders, Allow: "GET, HEAD" },
 			});
 		}
-		const response = url.pathname === "/" ? page(homePage()) : await communityList(url, env, ctx);
+		const response =
+			url.pathname === "/communities"
+				? await communityList(url, env, ctx)
+				: page(url.pathname === "/" ? homePage() : crawlerPage());
 		return request.method === "HEAD" ? new Response(null, response) : response;
+	},
+
+	async scheduled(_controller, _env, ctx): Promise<void> {
+		await ctx.exports.Crawler.getByName("crawler").wake();
 	},
 } satisfies ExportedHandler<Env>;

@@ -1,14 +1,14 @@
 # Setup
 
-There is no code to run yet. This page lists what the project needs and what has to be decided. Exact commands will be added with the first code.
+This page covers what the project needs, how to run it locally, and the repository settings.
 
 ## Tools and accounts
 
 - A GitHub account with access to this repository
 - A Cloudflare account. The free plan is enough to start.
-- Node.js 22.19 or later, the minimum for the current version of Cloudflare's Wrangler tool
+- Node.js 22.19 or later in the 22 series, 24.11 or later in the 24 series, or 26 and up
 
-Cloudflare now recommends its newer [`cf` command-line tool](https://developers.cloudflare.com/cf/) for new projects. Wrangler is still supported. The project will pick one when the code is started, and this page will then use that tool only.
+The project uses Cloudflare's [`cf` command-line tool](https://developers.cloudflare.com/cf/), which `npm install` adds to the project. Cloudflare recommends it for new projects. The Worker is configured in `cloudflare.config.ts`.
 
 ## Repository settings
 
@@ -21,9 +21,28 @@ Cloudflare now recommends its newer [`cf` command-line tool](https://developers.
 
 ## Local development
 
+```sh
+npm install
+npm run dev
+```
+
+Open the address that `npm run dev` prints. No Cloudflare account is needed to run the site locally.
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Runs the site locally and reloads it when a file changes |
+| `npm run typecheck` | Checks types |
+| `npm run lint` | Checks types and code quality |
+| `npm test` | Runs the tests inside Cloudflare's local runtime |
+| `npm run format` | Formats the files |
+| `npm run check` | Checks formatting, types and code quality, then runs the tests |
+| `npm run build` | Builds the site without deploying it |
+
+Run `npm run check` before opening a pull request.
+
 Development uses a local D1 database, never the live one. Database changes are numbered SQL files in `migrations/`, applied locally first. Fill the local database with made-up communities only.
 
-Keep local keys in `.dev.vars` or `.env`. Both must be ignored by git before either is created.
+Keep local keys in `.dev.vars` or `.env`. Git ignores both, along with the local database.
 
 ## Deployment
 

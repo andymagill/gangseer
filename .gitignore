@@ -1,0 +1,17 @@
+node_modules/
+dist/
+
+# Generated types, builds and the local database
+.cloudflare/
+.wrangler/
+*.sqlite*
+*.db
+
+# Local keys
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+
+*.log
+.DS_Store

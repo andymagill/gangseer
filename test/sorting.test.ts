@@ -578,10 +578,10 @@ describe("saving a suggestion", () => {
 	it("keeps the suggestion with the decision, also after undoing and sorting again", async () => {
 		const sorting = await loadSorting(db);
 		await sortFetchedLead(db, sorting, 1, page);
-		await list(db, 1, "parked", details);
+		await list(db, [{ id: 1, details }], "parked");
 		await undoLatest();
 		await sortFetchedLead(db, { ...sorting, limits: undefined }, 1, page);
-		await list(db, 1, "approved", details);
+		await list(db, [{ id: 1, details }], "approved");
 		const { results } = await db
 			.prepare("SELECT decision, suggested FROM decisions ORDER BY id")
 			.all();
@@ -599,18 +599,18 @@ describe("saving a suggestion", () => {
 				(scope, index) => suggestedAs(index + 10, scope),
 			),
 		);
-		await list(db, 10, "approved", details);
-		await list(db, 11, "approved", details);
-		await list(db, 12, "parked", details);
-		await list(db, 13, "parked", details);
-		await list(db, 14, "approved", details);
-		await list(db, 15, "parked", details);
+		await list(db, [{ id: 10, details }], "approved");
+		await list(db, [{ id: 11, details }], "approved");
+		await list(db, [{ id: 12, details }], "parked");
+		await list(db, [{ id: 13, details }], "parked");
+		await list(db, [{ id: 14, details }], "approved");
+		await list(db, [{ id: 15, details }], "parked");
 		await turnDown(db, 16, "rejected");
 		await turnDown(db, 17, "adult");
-		await list(db, 18, "approved", details);
+		await list(db, [{ id: 18, details }], "approved");
 		await undoLatest();
 		// Never sorted, so there is nothing to compare.
-		await list(db, 1, "approved", details);
+		await list(db, [{ id: 1, details }], "approved");
 		expect(await countAgreement(db)).toEqual([
 			{ suggested: "multi", approved: 2, parked: 1 },
 			{ suggested: "single", approved: 1, parked: 1 },

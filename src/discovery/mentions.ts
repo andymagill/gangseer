@@ -59,18 +59,18 @@ export const canBeSecondHand = `(
 	)
 )`;
 
-/** Turns what is known about a find into the mentions of its listing. */
-export function copyMentions(db: D1Database, id: number): D1PreparedStatement {
+/** Turns what is known about some finds into the mentions of their listings. */
+export function copyMentions(db: D1Database, ids: Array<number>): D1PreparedStatement {
 	return db
 		.prepare(
 			`INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day)
 			SELECT find.community_id, mentioned_by, 'link', last_seen_day
 			FROM candidates AS find JOIN lead_mentions ON candidate_id = find.id
-			WHERE find.id = ? AND mentioned_by <> find.community_id AND ${isApproved("mentioned_by")}
+			WHERE find.id IN (SELECT value FROM json_each(?)) AND mentioned_by <> find.community_id AND ${isApproved("mentioned_by")}
 			ON CONFLICT DO UPDATE SET how = 'link', last_seen_day = excluded.last_seen_day, source_id = NULL
 			WHERE excluded.last_seen_day > mentions.last_seen_day`,
 		)
-		.bind(id);
+		.bind(JSON.stringify(ids));
 }
 
 export async function findLeadMentions(

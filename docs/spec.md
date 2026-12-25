@@ -166,10 +166,13 @@ Anyone can suggest a community at `/submit` and ask for a removal at `/remove`. 
 
 The owner decides about finds and removal requests at `/review`. There are no accounts: one private key opens it, and it is closed while no key is set.
 
+- The owner never has to look anything up. A prepared find comes with the kind, language, region and summary of its listing, a recommendation and the reason for it. What couldn't be worked out is left out. Finds that aren't prepared yet are listed apart, below the others.
+- One press decides about a find, with the details that the page shows, and one press approves all that are recommended. Changing the details first is possible, but never needed.
+- A recommendation decides nothing by itself, and is private.
 - Each find shows its address, where it came from and possible duplicates: listings, other finds and removals at the same site, and listings and finds with the same name.
 - A find that was sorted shows the suggestion and the reason for it. The suggestion decides nothing.
 - A find is approved, rejected, parked as single-game or marked as adult content. A community that asked to be removed can't be approved.
-- Finds that several approved communities link to come first, then the oldest. Each shows who links to it and when that was last seen.
+- Finds that are recommended for approval come first, then other prepared ones. Among each, those that several approved communities link to lead, then the oldest. Each shows who links to it and when that was last seen.
 - A find with an address becomes a measured listing. One that the crawler can't open can become a second-hand listing instead, if an approved community links to it. One known only by name is always second-hand, and needs a mention by another community.
 - Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
 - The page with decisions counts how often the reviewer agreed with the suggestions, so that their accuracy is known. Undone decisions, rejected finds and adult content don't count.
@@ -248,6 +251,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `lead_mentions` | Which approved communities link to a waiting find, and when that was last seen. Copied into `mentions` when it is approved or parked. |
 | `link_looks` | When the links of each community were last looked at |
 | `looks` | What the filter made of each find that was looked at: the verdict, the reason, and whether it left the queue or came back |
+| `prepared_finds` | What was worked out about a find before the owner sees it: the details of its listing, a recommendation and why |
 | `decisions` | What was decided in the review queue and when, undone decisions included, and what the sorting had suggested |
 | `discovery_sources` | How discovery reads a source: the reader, the address, the limits, whether its results may be kept, and the latest problem |
 | `lanes` | Each combination of source, search phrase and language that discovery can use, and how far it has got |

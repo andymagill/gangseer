@@ -4,8 +4,11 @@ import type { Unopened } from "../discovery/unopened.ts";
 import { isFiltered, isFilteredFind } from "../discovery/looks.ts";
 import type { Reason } from "../discovery/verdict.ts";
 import type { Scope } from "../sorting/scope.ts";
+import type { Obstacles } from "./decide.ts";
+import { findObstacles, isLatest } from "./decide.ts";
 import type { TypedDetails } from "./details.ts";
-import { isLatest } from "./decide.ts";
+import type { Advice } from "./prepared.ts";
+import { findPrepared } from "./prepared.ts";
 
 export const pageSize = 25;
 
@@ -44,10 +47,16 @@ export interface Find {
 	/** The approved communities that link to it. */
 	mentions: LeadMentions;
 	duplicates: Duplicates;
+	/** What stands in the way of listing it. */
+	obstacles: Obstacles;
+	/** What its listing would say, as far as we know. */
+	details: TypedDetails;
+	/** What to decide, and why. Empty when nobody worked it out yet. */
+	advice: Advice | null;
 }
 
 /** What the database says about a find by itself. */
-type PlainFind = Omit<Find, "duplicates" | "mentions">;
+export type PlainFind = Omit<Find, "duplicates" | "mentions" | "obstacles" | "details" | "advice">;
 
 /** Something we already know that could be the same community. */
 export interface Duplicate {
@@ -243,29 +252,42 @@ async function findDuplicates(
 }
 
 async function withDetails(db: D1Database, finds: Array<PlainFind>): Promise<Array<Find>> {
-	const [duplicates, mentions] =
-		finds.length === 0
+	if (finds.length === 0) {
+		return [];
+	}
+	const ids = finds.map(({ id }) => id);
+	const [duplicates, mentions, obstacles, prepared] = await Promise.all([
+		findDuplicates(db, finds),
+		findLeadMentions(db, ids),
+		findObstacles(db, ids),
+		findPrepared(db, ids),
+	]);
+	return finds.flatMap((find) => {
+		const inTheWay = obstacles.get(find.id);
+		const known = prepared.get(find.id);
+		return inTheWay === undefined || known === undefined
 			? []
-			: await Promise.all([
-					findDuplicates(db, finds),
-					findLeadMentions(
-						db,
-						finds.map(({ id }) => id),
-					),
-				]);
-	return finds.map((find) => ({
-		...find,
-		mentions: mentions?.get(find.id) ?? { shown: [], total: 0 },
-		duplicates: duplicates?.get(find.id) ?? { shown: [], more: false },
-	}));
+			: {
+					...find,
+					mentions: mentions.get(find.id) ?? { shown: [], total: 0 },
+					duplicates: duplicates.get(find.id) ?? { shown: [], more: false },
+					obstacles: inTheWay,
+					...known,
+				};
+	});
 }
 
-/** The finds that wait for a decision: those that several communities mention, then the oldest. */
+/**
+ * The finds that wait for a decision. Those to approve come first, then others that are prepared,
+ * and then the rest. Among each, those that several communities mention lead, then the oldest.
+ */
 export async function waitingFinds(db: D1Database, page: number): Promise<Array<Find>> {
 	const { results } = await db
 		.prepare(
 			`${findColumns} WHERE find.decision = 'pending' AND NOT ${isFilteredFind("find.id")}
-			ORDER BY ${mentionedBySeveral} DESC, find.found_at, find.id LIMIT ? OFFSET ?`,
+			ORDER BY (
+				SELECT iif(advice = 'approved', 2, 1) FROM prepared_finds WHERE candidate_id = find.id
+			) DESC, ${mentionedBySeveral} DESC, find.found_at, find.id LIMIT ? OFFSET ?`,
 		)
 		.bind(pageSize, (page - 1) * pageSize)
 		.all<PlainFind>();
@@ -279,30 +301,6 @@ export async function oneFind(db: D1Database, id: number): Promise<Find | undefi
 		.all<PlainFind>();
 	const [find] = await withDetails(db, results);
 	return find;
-}
-
-/**
- * What the form starts with: the details of the earlier listing, or what the find itself says.
- * A name from a source that may not be displayed is left out, so that the one typed is our own.
- */
-export async function knownDetails(db: D1Database, find: Find): Promise<TypedDetails> {
-	const earlier = await db
-		.prepare(
-			`SELECT iif(EXISTS (
-					SELECT 1 FROM detail_sources
-					WHERE community_id = id AND detail = 'name' AND withheld = 1
-				), '', name) AS name, summary, type, language, region
-			FROM communities WHERE id = ?`,
-		)
-		.bind(find.community_id)
-		.first<Record<keyof TypedDetails, string | null>>();
-	return {
-		name: earlier?.name ?? (find.can_display === 1 ? find.name : null) ?? "",
-		summary: earlier?.summary ?? "",
-		type: earlier?.type ?? "",
-		language: earlier?.language ?? "",
-		region: earlier?.region ?? "",
-	};
 }
 
 /** The removal requests that wait for a decision, oldest first. */

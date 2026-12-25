@@ -59,16 +59,21 @@ const mentionedBy = `(
 		AND NOT ${isLeftOut("find.found_from")}
 )`;
 
-export async function findObstacles(db: D1Database, id: number): Promise<Obstacles | null> {
-	return await db
+/** The same for several finds, by their number. A find that doesn't exist is left out. */
+export async function findObstacles(
+	db: D1Database,
+	ids: Array<number>,
+): Promise<Map<number, Obstacles>> {
+	const { results } = await db
 		.prepare(
-			`SELECT decision, url, ${mentionedBy} AS foundFrom, ${isRemoved} AS isRemoved,
+			`SELECT id, decision, url, ${mentionedBy} AS foundFrom, ${isRemoved} AS isRemoved,
 				${canBeSecondHand} AS canBeSecondHand,
 				${otherListing} AS listing
-			FROM candidates AS find WHERE id = ?`,
+			FROM candidates AS find WHERE id IN (SELECT value FROM json_each(?))`,
 		)
-		.bind(id)
-		.first<Obstacles>();
+		.bind(JSON.stringify(ids))
+		.all<Obstacles & { id: number }>();
+	return new Map(results.map(({ id, ...obstacles }) => [id, obstacles]));
 }
 
 /** What sorting suggested, kept with the decision. Empty when the find was never sorted. */
@@ -76,68 +81,82 @@ const suggested = `(
 	SELECT scope FROM candidates WHERE id = ?1 AND scope_reason IS NOT NULL
 )`;
 
+/** A find to list, with the details of its listing. */
+export interface Item {
+	id: number;
+	details: Details;
+}
+
 /**
- * Approves a find, or parks it as single-game. Its listing is new, or the one it had before an
- * earlier decision was undone, which keeps its number and history.
+ * Approves finds, or parks them as single-game: all of them, or none if one can't be. The listing
+ * of each is new, or the one it had before an earlier decision was undone, which keeps its number
+ * and history.
  *
- * A find without an address is always second-hand. `secondHand` is for one that has an address.
+ * A find without an address is always second-hand, and has to be on its own here. `secondHand` is
+ * for finds that have an address.
  *
  * This never adds a row to `checks`: that is a separate decision, to let the crawler visit.
  */
 export function list(
 	db: D1Database,
-	id: number,
+	finds: Array<Item>,
 	decision: "approved" | "parked",
-	details: Details,
 	secondHand = false,
 ): Promise<boolean> {
 	const approved = decision === "approved";
+	const ids = finds.map(({ id }) => id);
+	const items = JSON.stringify(finds.map(({ id, details }) => ({ id, address: null, ...details })));
 	return decide(db, [
 		// A group known only by name needs a mention, which is all the evidence there is for it.
 		db
 			.prepare(
-				`INSERT INTO decisions (candidate_id, decision, suggested) VALUES ((
-					SELECT id FROM candidates AS find
-					WHERE id = ?1 AND decision = 'pending' AND NOT ${isRemoved} AND ${otherListing} IS NULL
+				`INSERT INTO decisions (candidate_id, decision, suggested)
+				SELECT find.id, ?2, iif(find.scope_reason IS NULL, NULL, find.scope)
+				FROM json_each(?1) AS item LEFT JOIN candidates AS find
+					ON find.id = item.value AND decision = 'pending' AND NOT ${isRemoved}
+						AND ${otherListing} IS NULL
 						AND (?2 = 'parked' OR url IS NOT NULL OR ${mentionedBy} IS NOT NULL)
-						AND (?3 = 0 OR ${canBeSecondHand})
-				), ?2, ${suggested})`,
+						AND (?3 = 0 OR ${canBeSecondHand})`,
 			)
-			.bind(id, decision, Number(secondHand)),
+			.bind(JSON.stringify(ids), decision, Number(secondHand)),
 		db
 			.prepare(
 				`INSERT INTO communities (url, url_key, name, evidence)
-				SELECT url, url_key, ?2, iif(url IS NULL OR ?3, 'second-hand', 'measured')
-				FROM candidates WHERE id = ?1 AND community_id IS NULL`,
+				SELECT url, url_key, item.value ->> 'name', iif(url IS NULL OR ?2, 'second-hand', 'measured')
+				FROM json_each(?1) AS item JOIN candidates ON candidates.id = item.value ->> 'id'
+				WHERE community_id IS NULL`,
 			)
-			.bind(id, details.name, Number(secondHand)),
+			.bind(items, Number(secondHand)),
+		// Without an address, it is the only new listing, so it has the latest number.
 		db
 			.prepare(
 				`UPDATE candidates SET decision = ?2, decided_at = unixepoch(),
-					community_id = coalesce(community_id, last_insert_rowid())
-				WHERE id = ?1`,
+					community_id = coalesce(
+						community_id,
+						(SELECT id FROM communities WHERE communities.url_key = candidates.url_key),
+						last_insert_rowid()
+					)
+				WHERE id IN (SELECT value FROM json_each(?1))`,
 			)
-			.bind(id, decision),
+			.bind(JSON.stringify(ids), decision),
 		// Before the details change, because this compares them with what was typed.
-		...recordSources(db, id, details),
+		...recordSources(db, items),
 		db
 			.prepare(
 				`UPDATE communities
-				SET name = ?2, summary = ?3, type = ?4, language = ?5, region = ?6, scope = ?7, status = ?8,
+				SET name = item.value ->> 'name', summary = item.value ->> 'summary',
+					type = item.value ->> 'type', language = item.value ->> 'language',
+					region = item.value ->> 'region', scope = ?2, status = ?3,
 					evidence = CASE
-						WHEN ?9 THEN 'second-hand'
-						WHEN (SELECT url FROM candidates WHERE id = ?1) IS NOT NULL THEN 'measured'
-						ELSE evidence
+						WHEN ?4 THEN 'second-hand'
+						WHEN find.url IS NOT NULL THEN 'measured'
+						ELSE communities.evidence
 					END
-				WHERE id = (SELECT community_id FROM candidates WHERE id = ?1)`,
+				FROM json_each(?1) AS item JOIN candidates AS find ON find.id = item.value ->> 'id'
+				WHERE communities.id = find.community_id`,
 			)
 			.bind(
-				id,
-				details.name,
-				details.summary,
-				details.type,
-				details.language,
-				details.region,
+				items,
 				approved ? "multi" : "single",
 				approved ? "listed" : "parked",
 				Number(secondHand),
@@ -146,11 +165,12 @@ export function list(
 			.prepare(
 				`INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day, source_id)
 				SELECT community_id, found_from, 'name', found_at / 86400, source_id FROM candidates
-				WHERE id = ? AND url IS NULL AND found_from IS NOT NULL AND NOT ${isLeftOut("found_from")}
+				WHERE id IN (SELECT value FROM json_each(?)) AND url IS NULL
+					AND found_from IS NOT NULL AND NOT ${isLeftOut("found_from")}
 				ON CONFLICT DO NOTHING`,
 			)
-			.bind(id),
-		copyMentions(db, id),
+			.bind(JSON.stringify(ids)),
+		copyMentions(db, ids),
 	]);
 }
 

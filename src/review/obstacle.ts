@@ -1,0 +1,34 @@
+import { webHost } from "../communities/format.ts";
+import type { Obstacles } from "./decide.ts";
+
+/** How a find is called after each decision. */
+export const findStatuses: Record<string, string> = {
+	pending: "waiting",
+	filtered: "filtered out",
+	approved: "approved",
+	parked: "parked as single-game",
+	rejected: "rejected",
+	adult: "marked as adult content",
+};
+
+/** Why a find can't be approved, or nothing when it can. */
+export function obstacle(obstacles: Obstacles): string | undefined {
+	const { decision, url, listing } = obstacles;
+	if (decision !== "pending") {
+		return `Someone decided this already: it is ${findStatuses[decision] ?? decision}. You can undo that under Decisions.`;
+	}
+	if (url !== null && webHost(url) === null) {
+		return "Its address is not a web address, so it can't be listed.";
+	}
+	if (obstacles.isRemoved === 1) {
+		return "Someone asked us to leave this community out, so it can't be listed. If that request was a prank, reject the request first.";
+	}
+	return listing === null
+		? undefined
+		: "Another listing already has this address, so it can't be listed again. You can reject this find.";
+}
+
+/** Without an address, a mention is all the evidence there can be. */
+export function hasEvidence({ url, foundFrom }: Obstacles): boolean {
+	return url !== null || foundFrom !== null;
+}

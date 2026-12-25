@@ -1021,6 +1021,18 @@ h3:has(+ .topics) {
 	margin-top: 6px;
 }
 
+.review-facts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 18px;
+}
+
+.review-more {
+	display: grid;
+	gap: 8px;
+	margin-top: 8px;
+}
+
 .review-item h3.other-script,
 #find h3.other-script {
 	font-family: var(--other-script-font);

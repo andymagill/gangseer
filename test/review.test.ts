@@ -96,6 +96,7 @@ beforeAll(async () => {
 beforeEach(async () => {
 	const tables = [
 		"looks",
+		"prepared_finds",
 		"decisions",
 		"lead_mentions",
 		"removals",
@@ -878,6 +879,203 @@ async function ask(key: string, hid: boolean, note: string | null = "See the abo
 function decide(decision: string, key = "harbor.example"): Promise<Response> {
 	return post("/review/removals", { key, requested: "1700000000", decision });
 }
+
+/** Prepares a find, the way docs/setup.md explains. */
+async function prepare(id: number, fields: Row = {}): Promise<void> {
+	const prepared = {
+		candidate_id: id,
+		advice: "approved",
+		reason: "Several games, and a post today.",
+		name: null,
+		summary: "Lamps & games.",
+		type: "retro",
+		language: "de",
+		region: "AT",
+		prepared_at: 1000,
+		...fields,
+	};
+	const names = Object.keys(prepared);
+	await run(
+		`INSERT INTO prepared_finds (${names.join()}) VALUES (${names.map(() => "?").join()})`,
+		...Object.values(prepared),
+	);
+}
+
+const listingOf = (find: number): Promise<Row | null> =>
+	row("communities", `id = (SELECT community_id FROM candidates WHERE id = ${find})`);
+
+/** Presses a button of a find in the queue, with nothing but what the page put in its form. */
+async function press(id: number, decision: string): Promise<Response> {
+	const body = await (await get("/review")).text();
+	const form = body.split(`action="/review/finds/${id}"`)[1]?.split("</form>")[0] ?? "";
+	expect(form).toContain(`value="${decision}"`);
+	const fields = [...form.matchAll(/type="hidden" name="(\w+)" value="([^"]*)"/g)].map(
+		([, name = "", value = ""]) => [name, value.replaceAll("&amp;", "&")],
+	);
+	return post(`/review/finds/${id}`, { ...Object.fromEntries(fields), decision });
+}
+
+describe("a prepared find", () => {
+	it("shows its details, a recommendation and the reason, and is approved with one press", async () => {
+		await prepare(1);
+		const body = (await (await get("/review")).text()).replaceAll(/\s+/g, " ");
+		expect(body).toContain("Recommended: approve.</strong>");
+		expect(body).toContain("Several games, and a post today.");
+		for (const text of ["Retro", "German", "Austria", "Lamps &amp; games."]) {
+			expect(body).toContain(text);
+		}
+		expect((await press(1, "approved")).headers.get("Location")).toBe("/review?done=approved#main");
+		expect(await listingOf(1)).toMatchObject({
+			name: "Tin Lantern",
+			summary: "Lamps & games.",
+			type: "retro",
+			language: "de",
+			region: "AT",
+			status: "listed",
+		});
+		expect(await count("checks")).toBe(0);
+	});
+
+	it("leaves out what isn't known, and never asks for it", async () => {
+		await run("UPDATE candidates SET name = NULL WHERE id = 1");
+		await prepare(1, { summary: null, type: null, language: null, region: null });
+		const body = await (await get("/review")).text();
+		expect(body).not.toContain("review-facts");
+		expect(body).not.toContain("Unknown");
+		expect((await press(1, "approved")).status).toBe(303);
+		expect(await listingOf(1)).toMatchObject({ name: "tin.example", summary: null, type: null });
+	});
+
+	it("starts the form with the same details, which can be changed", async () => {
+		await prepare(1, { name: "Better name" });
+		const form = await (await get("/review/finds/1")).text();
+		expect(form).toContain('value="Better name"');
+		expect(form).toContain("Lamps &amp; games.");
+		await approve(1, { summary: "Mine" });
+		expect(await listingOf(1)).toMatchObject({ summary: "Mine" });
+	});
+
+	it("goes by the earlier listing once there was one", async () => {
+		await prepare(1);
+		await approve(1, { region: "" });
+		await undoLatest();
+		await press(1, "approved");
+		expect(await listingOf(1)).toMatchObject({ language: "pt-BR", region: null });
+	});
+
+	it.each([
+		["parked", "park as single-game"],
+		["rejected", "reject"],
+		["adult", "mark as adult content"],
+	])("can have another recommendation: %s", async (advice, text) => {
+		await prepare(1, { advice });
+		const body = await (await get("/review")).text();
+		expect(body).toContain(`Recommended: ${text}.`);
+		expect(body).not.toContain("/review/recommended");
+		expect(body).toMatch(
+			new RegExp(`class="button main-button"\\s+name="decision"\\s+value="${advice}"`),
+		);
+		await press(1, advice);
+		expect(await row("candidates", "id = 1")).toMatchObject({ decision: advice });
+	});
+
+	it("comes before those that aren't prepared", async () => {
+		await prepare(2);
+		const body = await (await get("/review")).text();
+		expect(body.indexOf("Whisper Den")).toBeLessThan(body.indexOf("Not prepared yet"));
+		expect(body.indexOf("Not prepared yet")).toBeLessThan(body.indexOf("Tin Lantern"));
+	});
+
+	it("offers no approval that would be refused", async () => {
+		await prepare(1);
+		await run("INSERT INTO removals (url_key) VALUES ('tin.example')");
+		const body = await (await get("/review")).text();
+		expect(body).toContain("Someone asked us to leave this community out");
+		expect(body).not.toContain("/review/recommended");
+		expect(body.split("Not prepared yet")[0]).not.toContain('value="approved"');
+	});
+});
+
+const approveAll = (until = "1000"): Promise<Response> => post("/review/recommended", { until });
+
+describe("approving all that is recommended", () => {
+	beforeEach(async () => {
+		await run(`INSERT INTO candidates (id, url, url_key, name, source_id) VALUES
+			(11, 'https://copper.example/', 'copper.example', 'Copper Kettle', 1),
+			(12, 'https://pewter.example/', 'pewter.example', 'Pewter Spoon', 1),
+			(13, 'https://brass.example/', 'brass.example', 'Brass Band', 1)`);
+		await prepare(1);
+		await prepare(11, { language: "fr", region: null });
+		await prepare(12, { advice: "rejected" });
+	});
+
+	it("takes one press, and leaves the others", async () => {
+		const body = (await (await get("/review")).text()).replaceAll(/\s+/g, " ");
+		expect(body).toContain("2 finds are recommended for approval");
+		expect(body).toContain("Approve all 2 <");
+		expect((await approveAll()).headers.get("Location")).toBe("/review?done=recommended#main");
+		expect(await listingOf(1)).toMatchObject({ name: "Tin Lantern", language: "de", region: "AT" });
+		expect(await listingOf(11)).toMatchObject({
+			url: "https://copper.example/",
+			name: "Copper Kettle",
+			language: "fr",
+			region: null,
+			evidence: "measured",
+			status: "listed",
+		});
+		const { results } = await db
+			.prepare("SELECT id FROM candidates WHERE decision = 'pending' ORDER BY id")
+			.all<Row>();
+		expect(results.map(({ id }) => id)).toEqual([2, 3, 12, 13]);
+		expect(await count("decisions")).toBe(2);
+		expect(await count("checks")).toBe(0);
+		expect(await publicPages()).toContain("Copper Kettle");
+	});
+
+	it("can be undone one by one", async () => {
+		await approveAll();
+		await undoLatest();
+		expect(await listingOf(11)).toMatchObject({ status: "hidden" });
+		expect(await listingOf(1)).toMatchObject({ status: "listed" });
+		// It can be approved again, among others that are new.
+		await run("UPDATE candidates SET name = 'Changed' WHERE id = 11");
+		await prepare(13);
+		await approveAll();
+		expect(await listingOf(11)).toMatchObject({ name: "Copper Kettle", status: "listed" });
+		expect(await listingOf(13)).toMatchObject({ name: "Brass Band" });
+		expect(await count("communities")).toBe(4);
+	});
+
+	it("leaves out what was prepared after the page was opened", async () => {
+		await run("UPDATE prepared_finds SET prepared_at = 1001 WHERE candidate_id = 11");
+		await approveAll();
+		expect(await listingOf(1)).not.toBeNull();
+		expect(await listingOf(11)).toBeNull();
+	});
+
+	it("leaves out what can't be listed", async () => {
+		await run("INSERT INTO removals (url_key) VALUES ('tin.example')");
+		await run("UPDATE communities SET url_key = 'copper.example' WHERE id = 1");
+		await prepare(13, { type: "guild" });
+		await prepare(2);
+		expect(await (await get("/review")).text()).not.toContain("recommended for approval");
+		expect((await approveAll()).status).toBe(409);
+		expect(await count("communities")).toBe(1);
+	});
+
+	it("happens once after a double click", async () => {
+		const responses = await Promise.all([approveAll(), approveAll()]);
+		expect(responses.map(({ status }) => status).toSorted((a, b) => a - b)).toEqual([303, 409]);
+		expect(await count("decisions")).toBe(2);
+		expect(await count("communities")).toBe(3);
+	});
+
+	it("needs to know what was on the page", async () => {
+		expect((await post("/review/recommended")).status).toBe(400);
+		expect((await post("/review/recommended", { until: "1000" }, { Cookie: "" })).status).toBe(403);
+		expect(await count("decisions")).toBe(0);
+	});
+});
 
 describe("a removal request", () => {
 	it("shows its note and what it did", async () => {

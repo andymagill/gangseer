@@ -155,6 +155,7 @@ function kindLinks(filters: Filters): Html {
 		return html`<li>
 			<a
 				href="${listAddress({ ...filters, type, page: 1 })}"
+				${type !== undefined && html` data-kind="${type}"`}
 				${selected && html` aria-current="true"`}
 				>${
 					selected && html`<img class="pointer" src="${pointer}" alt="" width="32" height="32" />`

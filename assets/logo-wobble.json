@@ -1,0 +1,22 @@
+{
+  "name": "logo-wobble",
+  "frameWidth": 372,
+  "frameHeight": 96,
+  "frames": 12,
+  "durations_ms": [
+    83,
+    83,
+    83,
+    83,
+    83,
+    83,
+    83,
+    83,
+    83,
+    83,
+    83,
+    83
+  ],
+  "layout": "one row, left to right",
+  "image": "logo-wobble.png"
+}

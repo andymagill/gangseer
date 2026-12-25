@@ -21,6 +21,8 @@ The code is public and the data is not. Community data, source lists, scoring we
 
 - [Specification](docs/spec.md): what Gangseer does and how it is built
 - [Setup](docs/setup.md): accounts, repository settings and local development
+- [Style guide](docs/style-guide.md): how Gangseer looks, with the street art and how to rebuild it
+- [Credits](CREDITS.md): who made the art, and its terms
 
 ## License
 

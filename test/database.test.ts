@@ -96,6 +96,7 @@ describe("migrations", () => {
 			"lanes",
 			"lead_mentions",
 			"link_looks",
+			"looks",
 			"mentions",
 			"removals",
 			"settings",

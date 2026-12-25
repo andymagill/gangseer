@@ -1,4 +1,5 @@
 import { canBeSecondHand, copyMentions, isLeftOut } from "../discovery/mentions.ts";
+import { keepForPerson } from "../discovery/looks.ts";
 import type { Details } from "./details.ts";
 import { recordSources } from "./sources.ts";
 
@@ -245,6 +246,7 @@ function undoFind(db: D1Database, made: number, id: number): Promise<boolean> {
 		db
 			.prepare("UPDATE candidates SET decision = 'pending', decided_at = NULL WHERE id = ?")
 			.bind(id),
+		keepForPerson(db, id),
 		db
 			.prepare(
 				`UPDATE communities SET status = 'hidden'

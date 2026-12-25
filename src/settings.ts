@@ -122,6 +122,42 @@ export async function readStatusSettings(db: D1Database): Promise<StatusSettings
 	}
 }
 
+/** What the filter calls too little activity. src/discovery/verdict.ts applies it. */
+const filterRules = {
+	filter_active_within_days: { min: 1 },
+	filter_min_active: { min: 1 },
+	filter_event_within_days: { min: 1 },
+	// At least 1, because some of what is filtered always has to go to a person.
+	filter_check_percent: { min: 1, max: 100 },
+} satisfies Record<string, Rule>;
+
+export type FilterSettings = Record<keyof typeof filterRules, number> & {
+	/** Whether finds may leave the queue. Without it, verdicts are only recorded. */
+	isOn: boolean;
+};
+
+/** Nothing when a threshold is missing or makes no sense. Then no find is judged or filtered. */
+export async function readFilterSettings(db: D1Database): Promise<FilterSettings | undefined> {
+	const values = await readAll(db);
+	const read = (name: keyof typeof filterRules): number =>
+		check(name, filterRules[name], values.get(name));
+	try {
+		return {
+			filter_active_within_days: read("filter_active_within_days"),
+			filter_min_active: read("filter_min_active"),
+			filter_event_within_days: read("filter_event_within_days"),
+			filter_check_percent: read("filter_check_percent"),
+			isOn: values.get("filter_enabled") === 1,
+		};
+	} catch (error) {
+		if (!(error instanceof SettingsError)) {
+			throw error;
+		}
+		console.error(error.message);
+		return undefined;
+	}
+}
+
 /** Limits that protect the forms from floods. These are private too. */
 type FormLimit = "submissions_waiting" | "removals_per_day";
 

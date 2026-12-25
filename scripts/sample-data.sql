@@ -9,6 +9,7 @@ DELETE FROM mentions;
 DELETE FROM lead_mentions;
 DELETE FROM link_looks;
 DELETE FROM community_links;
+DELETE FROM looks;
 DELETE FROM decisions;
 DELETE FROM candidates;
 DELETE FROM detail_status;

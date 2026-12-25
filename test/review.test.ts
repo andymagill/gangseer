@@ -95,6 +95,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
 	const tables = [
+		"looks",
 		"decisions",
 		"lead_mentions",
 		"removals",

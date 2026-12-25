@@ -94,6 +94,16 @@ Anyone can suggest a community at `/submit` and ask for a removal at `/remove`. 
 - A removal request can include a note on how to check it. The database refuses to keep that note once the request is decided.
 - Both forms refuse messages sent from other sites and have a hidden field that catches simple bots. Private limits keep a flood from filling the queue or hiding many listings.
 
+## Review queue
+
+The owner decides about finds and removal requests at `/review`. There are no accounts: one private key opens it, and it is closed while no key is set.
+
+- Each find shows its address, where it came from and possible duplicates: listings, other finds and removals at the same site, and listings and finds with the same name.
+- A find is approved, rejected, parked as single-game or marked as adult content. A community that asked to be removed can't be approved.
+- A find with an address becomes a measured listing. One known only by name becomes a second-hand listing, and needs a mention by another community.
+- Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
+- Approving a community doesn't let the crawler visit it. That is a separate decision.
+
 ## Calculated signals
 
 | Signal | Meaning |
@@ -148,6 +158,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `community_tags` | Short labels for a community, such as "turn-based" |
 | `history` | One small row of whole numbers per reading |
 | `candidates` | Finds waiting for review, where each came from, which lane found it, and the decision |
+| `decisions` | What was decided in the review queue and when, undone decisions included |
 | `lanes` | Each combination of source, search phrase and language that discovery can use |
 | `lane_weeks` | What each lane cost and produced, in one row per week |
 | `detail_status` | When each detail of a community was last looked for and confirmed, and whether a person corrected it. Never written at an activity reading. |
@@ -181,7 +192,8 @@ Private settings live in D1. Keys live in Cloudflare, never in GitHub.
 Safeguards:
 
 - Secret scanning and push protection stay on.
-- A check fails the build when a data file, database or export is added.
+- A check fails the build when a data file, database or export is added, when a migration adds rows, or when a test uses an address on a real domain.
+- Security problems are reported privately, as [SECURITY.md](../SECURITY.md) explains.
 - Actions never reads the live data, because workflow logs here are public.
 - Changes from outside contributors are tested without access to keys.
 - Only the main branch can deploy.
@@ -197,7 +209,9 @@ Scraping can be slowed but not fully prevented, so the site limits what is open 
 | Submission and removal pages | Leaderboards |
 
 - The same rule applies to every crawler, search engines included.
-- `robots.txt` states the rule, and the site map lists only open pages.
+- `robots.txt` states the rule, and the site map lists only open pages. Both come from the table in `src/open/pages.ts`.
+- A search engine can still show the bare address of a closed page that others link to, but none of its contents. Addresses of community pages hold a number and no name.
+- Open pages never read the database.
 - Open pages hold no community names, counts or rankings. People and crawlers see the same page at the same address.
 - Closed pages have bot checks and rate limits. The settings are private.
 - There is no public data file and no open data API.

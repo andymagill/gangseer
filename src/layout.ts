@@ -14,6 +14,15 @@ interface Page {
 	content: Html;
 }
 
+/** At the bottom of every page. */
+const siteLinks = [
+	{ path: "/about", label: "About" },
+	{ path: "/method", label: "How it works" },
+	{ path: "/crawler", label: "Our crawler" },
+	{ path: "/submit", label: "Suggest a community" },
+	{ path: "/remove", label: "Remove a community" },
+];
+
 export function layout(page: Page): string {
 	return html`<!DOCTYPE html>
 		<html lang="en">
@@ -46,6 +55,13 @@ export function layout(page: Page): string {
 					</nav>
 				</header>
 				<main id="main">${page.content}</main>
+				<footer>
+					<nav aria-label="About this site">
+						<ul class="site-links">
+							${siteLinks.map(({ path, label }) => html`<li><a href="${path}">${label}</a></li>`)}
+						</ul>
+					</nav>
+				</footer>
 			</body>
 		</html> `.toString();
 }

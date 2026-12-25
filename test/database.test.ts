@@ -79,6 +79,7 @@ describe("migrations", () => {
 			"community_tags",
 			"crawl_days",
 			"d1_migrations",
+			"decisions",
 			"detail_status",
 			"games",
 			"history",

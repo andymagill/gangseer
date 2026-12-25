@@ -35,6 +35,10 @@ export function homePage(): string {
 						>
 					</li>
 				</ul>
+				<p class="more">
+					New to this? Read about the <a href="/types">types of community</a>,
+					<a href="/genres">genres</a> and <a href="/languages">languages</a>.
+				</p>
 			</nav>`,
 	});
 }

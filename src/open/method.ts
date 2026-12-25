@@ -88,6 +88,50 @@ export function methodPage(): string {
 				from and how old it is.
 			</p>
 
+			<h2 id="signals">Signals and status</h2>
+			<p>
+				Signals say how a community is doing, not how big it is. Most are worked out from its post
+				totals.
+			</p>
+			<dl class="terms">
+				<dt>Trend</dt>
+				<dd>Posts in the latest four weeks, compared with the four weeks before.</dd>
+				<dt>Steadiness</dt>
+				<dd>
+					In how many of the last eight full weeks there were new posts. "At least" and "up to" mean
+					that our readings were too far apart to be sure about every week.
+				</dd>
+				<dt>Intensity</dt>
+				<dd>
+					Posts a month for every 100 members. A small group that talks a lot scores higher than a
+					large one that rarely does.
+				</dd>
+				<dt>Reach</dt>
+				<dd>How many communities listed here link to it, as far as we have seen.</dd>
+			</dl>
+			<p>The trend, the steadiness and the last post lead to a status, in one word:</p>
+			<dl class="terms">
+				<dt>Growing</dt>
+				<dd>Clearly more posts in the latest four weeks than in the four before.</dd>
+				<dt>Steady</dt>
+				<dd>
+					New posts in enough of the last eight weeks, without clear growth. There can be fewer
+					posts than before.
+				</dd>
+				<dt>Quiet</dt>
+				<dd>Still in use, with new posts in fewer weeks than that.</dd>
+				<dt>Dormant</dt>
+				<dd>No new post for a long time.</dd>
+				<dt>Archived</dt>
+				<dd>No new post for so long that it is probably only there to read.</dd>
+			</dl>
+			<p>
+				A signal or a status is "not yet known" until we have enough readings, which takes about
+				nine weeks for most of them. It is also not known when our last visit was too long ago, when
+				posts were deleted, or when the readings fit more than one answer. The exact limits between
+				one status and the next are private, so that they are harder to game.
+			</p>
+
 			<h2 id="unknown">Why a number can be unknown</h2>
 			<p>
 				Unknown never means zero. It means that the site doesn't show the number, shows it only
@@ -104,9 +148,9 @@ export function methodPage(): string {
 				ourselves.
 			</p>
 			<p>
-				A second-hand listing says who mentioned the group and when. It never shows members or
-				activity, because we have no way to check them. It disappears when no listed community has
-				mentioned the group for a long time. You can
+				A second-hand listing says who mentioned the group and when. It never shows members,
+				activity or a status, because we have no way to check them. It disappears when no listed
+				community has mentioned the group for a long time. You can
 				<a href="/communities?evidence=second-hand">see second-hand groups on their own</a>.
 			</p>
 

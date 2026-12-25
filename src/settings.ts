@@ -36,6 +36,19 @@ type SettingName = keyof typeof crawlerRules;
 export type Settings = Record<SettingName, number>;
 export type VisitorSettings = Record<keyof typeof visitorRules, number>;
 
+/** What tells one status from another. The crawler works without these. */
+const statusRules = {
+	status_checked_within_days: { min: 1 },
+	status_dormant_after_days: { min: 1 },
+	status_archived_after_days: { min: 2 },
+	status_growing_percent: { min: 1 },
+	status_growing_posts: { min: 1 },
+	// The signals cover eight weeks.
+	status_steady_weeks: { min: 1, max: 8 },
+} satisfies Record<string, Rule>;
+
+export type StatusSettings = Record<keyof typeof statusRules, number>;
+
 /** Names the setting that is wrong, but never a value, because error messages can end up in public. */
 export class SettingsError extends Error {
 	override name = "SettingsError";
@@ -117,6 +130,35 @@ export async function readVisitorSettings(db: D1Database): Promise<VisitorSettin
 		}
 	}
 	return settings;
+}
+
+/** Nothing when a setting is missing or makes no sense. Then no status is known. */
+export async function readStatusSettings(db: D1Database): Promise<StatusSettings | undefined> {
+	const values = await readAll(db);
+	const read = (name: keyof StatusSettings): number =>
+		check(name, statusRules[name], values.get(name));
+	try {
+		const settings = {
+			status_checked_within_days: read("status_checked_within_days"),
+			status_dormant_after_days: read("status_dormant_after_days"),
+			status_archived_after_days: read("status_archived_after_days"),
+			status_growing_percent: read("status_growing_percent"),
+			status_growing_posts: read("status_growing_posts"),
+			status_steady_weeks: read("status_steady_weeks"),
+		};
+		if (settings.status_archived_after_days <= settings.status_dormant_after_days) {
+			throw new SettingsError(
+				"The setting status_archived_after_days must be more than status_dormant_after_days",
+			);
+		}
+		return settings;
+	} catch (error) {
+		if (!(error instanceof SettingsError)) {
+			throw error;
+		}
+		console.error(error.message);
+		return undefined;
+	}
 }
 
 /** Limits that protect the forms from floods. These are private too. */

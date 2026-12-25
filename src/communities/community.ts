@@ -1,33 +1,21 @@
-import type { Average, Community } from "./query.ts";
-import { averageDays, averagePosts, shown } from "./query.ts";
+import { readStatusSettings } from "../settings.ts";
+import { findReadings } from "./history.ts";
+import type { Community } from "./query.ts";
+import { shown } from "./query.ts";
+import type { Average, Week } from "./readings.ts";
+import { recentAverage, totalHeldUntil, weeklyPosts } from "./readings.ts";
 import type { SecondHandGroup } from "./second-hand.ts";
 import { findMentionedBy } from "./second-hand.ts";
+import type { Signals } from "./signals.ts";
+import { calculateSignals, findStatus } from "./signals.ts";
 import type { Topics } from "./topics.ts";
 import { findTopics } from "./topics.ts";
-
-/** How many weeks the chart covers. */
-const chartWeeks = 8;
-
-/** Between totals further apart than this, new posts can't be placed in one week or another. */
-const longestGap = 14;
 
 export interface Link {
 	url: string;
 	kind: "site" | "forum" | "wiki" | "chat" | "other";
 	/** The credit its source asks for. */
 	credit: string | null;
-}
-
-export interface Reading {
-	day: number;
-	posts_total: number;
-}
-
-export interface Week {
-	/** The last day of the week. */
-	day: number;
-	/** Null when the readings can't show it. */
-	postsPerDay: number | null;
 }
 
 export interface CommunityDetails extends Omit<Community, "postsPerDay">, Topics {
@@ -39,45 +27,21 @@ export interface CommunityDetails extends Omit<Community, "postsPerDay">, Topics
 	mentioned: Array<SecondHandGroup>;
 	average: Average | null;
 	weeks: Array<Week>;
+	signals: Signals;
+	/** How many listed communities link to it. */
+	reach: number;
 }
 
-/** The post total on a day, assuming an even pace between the readings around it. */
-function totalOn(day: number, readings: Array<Reading>): number | null {
-	const after = readings.findIndex((reading) => reading.day >= day);
-	const next = readings[after];
-	if (next === undefined) {
-		return null;
-	}
-	if (next.day === day) {
-		return next.posts_total;
-	}
-	const previous = readings[after - 1];
-	const posts = previous === undefined ? null : next.posts_total - previous.posts_total;
-	// Checks that find the same total add no reading, so a gap between equal totals is a quiet time.
-	if (previous === undefined || (posts !== 0 && next.day - previous.day > longestGap)) {
-		return null;
-	}
-	const share = (day - previous.day) / (next.day - previous.day);
-	return previous.posts_total + share * (next.posts_total - previous.posts_total);
-}
-
-/** Average posts a day for each of the last eight weeks, counted back from the latest check. */
-export function weeklyPosts(found: Array<Reading>, checkedAt: number | null): Array<Week> {
-	const last = found.at(-1);
-	if (last === undefined) {
-		return [];
-	}
-	// The latest check found the same total as the last reading.
-	const latest = { ...last, day: Math.max(last.day, Math.floor((checkedAt ?? 0) / 86_400)) };
-	const readings = latest.day > last.day ? [...found, latest] : found;
-	return Array.from({ length: chartWeeks }, (_, index) => {
-		const day = latest.day - 7 * (chartWeeks - 1 - index);
-		const start = totalOn(day - 7, readings);
-		const end = totalOn(day, readings);
-		// A falling total means posts were deleted.
-		const known = start !== null && end !== null && end >= start;
-		return { day, postsPerDay: known ? (end - start) / 7 : null };
-	});
+/** Reach: how many listed communities link to this one. A mention by name alone is no link. */
+async function countLinkingTo(db: D1Database, id: number): Promise<number> {
+	const count = await db
+		.prepare(
+			`SELECT count(*) AS n FROM mentions JOIN communities ON communities.id = mentioned_by
+			WHERE community_id = ? AND how = 'link' AND ${shown}`,
+		)
+		.bind(id)
+		.first<number>("n");
+	return count ?? 0;
 }
 
 /** Finds a measured community that the site may show. */
@@ -93,12 +57,17 @@ export async function findCommunity(
 			FROM communities WHERE id = ? AND ${shown}`,
 		)
 		.bind(id)
-		.first<Omit<CommunityDetails, keyof Topics | "links" | "mentioned" | "average" | "weeks">>();
+		.first<
+			Omit<
+				CommunityDetails,
+				keyof Topics | "links" | "mentioned" | "average" | "weeks" | "signals" | "reach" | "status"
+			>
+		>();
 	if (community === null) {
 		return null;
 	}
 
-	const [links, topics, mentioned, history] = await Promise.all([
+	const [links, topics, mentioned, history, reach, settings] = await Promise.all([
 		db
 			.prepare(
 				`SELECT url, kind, credit_text AS credit FROM community_links
@@ -110,29 +79,24 @@ export async function findCommunity(
 			.all<Link>(),
 		findTopics(db, id),
 		findMentionedBy(db, id, today),
-		db
-			.prepare(
-				`SELECT day, posts_total FROM history
-				WHERE community_id = ?1 AND posts_total IS NOT NULL AND day >= coalesce((
-					SELECT max(day) FROM history
-					WHERE community_id = ?1 AND day <= ?2 AND posts_total IS NOT NULL
-				), ?2)
-				ORDER BY day`,
-			)
-			.bind(id, today - 7 * chartWeeks - longestGap)
-			.all<Reading>(),
+		findReadings(db, [id], today),
+		countLinkingTo(db, id),
+		readStatusSettings(db),
 	]);
 
-	const readings = history.results;
-	// When the latest check found no total, the last one can't be taken to hold until then.
-	const checkedAt = community.posts_total === null ? null : community.last_checked_at;
-	const start = readings.findLastIndex(({ day }) => day <= today - averageDays);
+	const readings = history.get(id) ?? [];
+	const heldUntil = totalHeldUntil(community);
+	const average = recentAverage(readings, heldUntil, today);
+	const signals = calculateSignals(community, readings, average);
 	return {
 		...community,
 		links: links.results,
 		...topics,
 		mentioned,
-		average: averagePosts(readings.slice(Math.max(start, 0)), checkedAt),
-		weeks: weeklyPosts(readings, checkedAt),
+		average,
+		weeks: weeklyPosts(readings, heldUntil),
+		signals,
+		reach,
+		status: findStatus(signals, community.last_checked_at, today, settings),
 	};
 }

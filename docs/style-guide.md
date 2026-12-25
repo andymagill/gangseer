@@ -77,6 +77,8 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 
 **Stat.** A sunken box with a label, the number, and a line that says where the number came from and how old it is. When a number is unknown, the line says why.
 
+**Status.** The word, such as "Status: Steady", after a small square lamp: full and lime for growing, full and amber for steady, half full for quiet, and empty for dormant and archived. An unknown status says "Not yet known" and has no lamp.
+
 **Community row.** An icon for the kind of group, the name, one sentence, then the kind, language and region. The activity bar sits on the right, or below on a phone.
 
 **Poster.** Second-hand groups appear as paper posters on a brick wall, under the heading "Word on the street". The section always says "Second-hand: we have not seen these groups ourselves." A poster names who mentioned the group and when. It never has a bar, a number or a status.

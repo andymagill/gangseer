@@ -134,7 +134,15 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-	const tables = ["crawl_days", "history", "checks", "community_links", "removals", "communities"];
+	const tables = [
+		"crawl_days",
+		"history",
+		"checks",
+		"detail_status",
+		"community_links",
+		"removals",
+		"communities",
+	];
 	await db.batch(tables.map((table) => db.prepare(`DELETE FROM ${table}`)));
 	await saveSettings(madeUpSettings);
 	vi.useFakeTimers({ toFake: ["Date"], now: start });
@@ -254,6 +262,30 @@ describe("a check", () => {
 				.bind(today + 2)
 				.first(),
 		).toEqual({ rows_written: 1 });
+	});
+
+	it("leaves the status of details alone", async () => {
+		await crawl();
+		expect((await db.prepare("SELECT * FROM detail_status").all()).results).toEqual([]);
+		// Even when the last look for a detail failed long ago, and the numbers are new.
+		await run(
+			`INSERT INTO detail_status (community_id, detail, tried_day, failures)
+			VALUES (1, 'activity', 20000, 3)`,
+		);
+		await run("UPDATE communities SET posts_total = 1, members = 1");
+		goToDay(today + 2);
+		await crawl();
+		expect(await community(1)).toMatchObject({ posts_total: 54_321, members: 65 });
+		expect((await db.prepare("SELECT * FROM detail_status").all()).results).toEqual([
+			{
+				community_id: 1,
+				detail: "activity",
+				confirmed_day: null,
+				tried_day: 20_000,
+				failures: 3,
+				corrected: 0,
+			},
+		]);
 	});
 
 	it("happens less often as a community falls silent", async () => {

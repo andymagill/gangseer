@@ -27,6 +27,15 @@ function addCommunity(id: number, urlKey: string): Promise<D1Result> {
 	);
 }
 
+function detailStatus(detail: string): Promise<Record<string, number | null> | null> {
+	return db
+		.prepare(
+			"SELECT confirmed_day, tried_day, failures, corrected FROM detail_status WHERE detail = ?",
+		)
+		.bind(detail)
+		.first();
+}
+
 beforeAll(async () => {
 	await applyD1Migrations(db, inject("migrations"));
 });
@@ -36,6 +45,9 @@ beforeEach(async () => {
 	const tables = [
 		"removals",
 		"candidates",
+		"lane_weeks",
+		"lanes",
+		"detail_status",
 		"history",
 		"checks",
 		"community_tags",
@@ -68,8 +80,11 @@ describe("migrations", () => {
 			"crawl_days",
 			"d1_migrations",
 			"decisions",
+			"detail_status",
 			"games",
 			"history",
+			"lane_weeks",
+			"lanes",
 			"mentions",
 			"removals",
 			"settings",
@@ -182,6 +197,166 @@ describe("candidates", () => {
 	it("need an address or a name", async () => {
 		await run("INSERT INTO candidates (name, source_id) VALUES ('Moonlit Raiders', 1)");
 		await expect(run("INSERT INTO candidates (source_id) VALUES (1)")).rejects.toThrow("CHECK");
+	});
+});
+
+describe("lanes", () => {
+	const add = "INSERT INTO lanes (id, source_id, phrase, language) VALUES (?, 1, ?, ?)";
+	// Adds to the week's row, or starts it.
+	const save = `INSERT INTO lane_weeks (lane_id, week, requests, found) VALUES (?, ?, ?, ?)
+		ON CONFLICT DO UPDATE SET requests = requests + excluded.requests, found = found + excluded.found`;
+
+	beforeEach(async () => {
+		await run("INSERT INTO sources (id, name) VALUES (1, 'Made-up directory')");
+		await run(add, 1, "made-up phrase", "en");
+	});
+
+	it("exist once for each source, phrase and language", async () => {
+		await run(add, 2, "made-up phrase", "fr");
+		await run(add, 3, "another made-up phrase", "en");
+		await expect(run(add, 4, "made-up phrase", "en")).rejects.toThrow("UNIQUE");
+		await expect(run(add, 4, " made-up phrase", "en")).rejects.toThrow("CHECK");
+	});
+
+	it("can do without a phrase and a language, but only once for each source", async () => {
+		const addPlain = "INSERT INTO lanes (source_id) VALUES (1)";
+		await run(addPlain);
+		await expect(run(addPlain)).rejects.toThrow("UNIQUE");
+	});
+
+	it("add up their results in one row a week", async () => {
+		await run(save, 1, 2857, 4, 3);
+		const again = await run(save, 1, 2857, 2, 0);
+		expect(again.meta.rows_written).toBe(1);
+		await run(save, 1, 2858, 5, 1);
+		const { results } = await db.prepare("SELECT * FROM lane_weeks ORDER BY week").all();
+		expect(results).toEqual([
+			{ lane_id: 1, week: 2857, requests: 6, found: 3, approved: 0, second_hand: 0 },
+			{ lane_id: 1, week: 2858, requests: 5, found: 1, approved: 0, second_hand: 0 },
+		]);
+	});
+
+	it("refuse part of a week, and an unknown lane", async () => {
+		await expect(run(save, 1, 20_000 / 7, 1, 0)).rejects.toThrow("INTEGER");
+		await expect(run(save, 9, 2857, 1, 0)).rejects.toThrow("FOREIGN KEY");
+	});
+
+	it("can't have more approvals than finds, or fewer than none", async () => {
+		await run(save, 1, 2857, 4, 2);
+		await run("UPDATE lane_weeks SET approved = 1, second_hand = 1");
+		await expect(run("UPDATE lane_weeks SET approved = 2")).rejects.toThrow("CHECK");
+		await expect(run("UPDATE lane_weeks SET second_hand = -1")).rejects.toThrow("CHECK");
+	});
+
+	it("get credit for an approved candidate in the week it was found", async () => {
+		await run(save, 1, 2857, 4, 1);
+		await run(save, 1, 2860, 4, 0);
+		await run(
+			`INSERT INTO candidates (id, url, url_key, source_id, lane_id, found_at)
+			VALUES (1, 'https://dice-lantern.example', 'dice-lantern.example', 1, 1, ?)`,
+			20_000 * 86_400,
+		);
+		await run(
+			`UPDATE lane_weeks SET approved = approved + 1 WHERE (lane_id, week) =
+				(SELECT lane_id, found_at / 604800 FROM candidates WHERE id = 1)`,
+		);
+		const { results } = await db
+			.prepare("SELECT week, approved FROM lane_weeks ORDER BY week")
+			.all();
+		expect(results).toEqual([
+			{ week: 2857, approved: 1 },
+			{ week: 2860, approved: 0 },
+		]);
+	});
+
+	it("are optional for a candidate, but must exist", async () => {
+		const addCandidate = "INSERT INTO candidates (name, source_id, lane_id) VALUES ('Moon', 1, ?)";
+		await run(addCandidate, null);
+		await expect(run(addCandidate, 9)).rejects.toThrow("FOREIGN KEY");
+	});
+});
+
+describe("detail status", () => {
+	// Neither of these touches a detail that a person corrected.
+	const found = `INSERT INTO detail_status (community_id, detail, confirmed_day, tried_day)
+		VALUES (1, ?1, ?2, ?2)
+		ON CONFLICT DO UPDATE SET confirmed_day = excluded.confirmed_day,
+			tried_day = excluded.tried_day, failures = 0 WHERE corrected = 0`;
+	const notFound = `INSERT INTO detail_status (community_id, detail, tried_day, failures)
+		VALUES (1, ?1, ?2, 1)
+		ON CONFLICT DO UPDATE SET tried_day = excluded.tried_day, failures = failures + 1
+			WHERE corrected = 0`;
+	const correct = `INSERT INTO detail_status (community_id, detail, confirmed_day, tried_day, corrected)
+		VALUES (1, ?1, ?2, ?2, 1)
+		ON CONFLICT DO UPDATE SET confirmed_day = excluded.confirmed_day,
+			tried_day = excluded.tried_day, failures = 0, corrected = 1`;
+
+	beforeEach(async () => {
+		await addCommunity(1, "pixel-harbor.example");
+	});
+
+	it("counts failed tries until the detail is found", async () => {
+		await run(notFound, "region", 20_000);
+		await run(notFound, "region", 20_010);
+		expect(await detailStatus("region")).toEqual({
+			confirmed_day: null,
+			tried_day: 20_010,
+			failures: 2,
+			corrected: 0,
+		});
+		const { meta } = await run(found, "region", 20_020);
+		expect(meta.rows_written).toBe(1);
+		expect(await detailStatus("region")).toEqual({
+			confirmed_day: 20_020,
+			tried_day: 20_020,
+			failures: 0,
+			corrected: 0,
+		});
+	});
+
+	it("remembers when a detail was last right, so that it can go out of date", async () => {
+		await run(found, "summary", 20_000);
+		await run(notFound, "summary", 20_100);
+		expect(await detailStatus("summary")).toMatchObject({
+			confirmed_day: 20_000,
+			tried_day: 20_100,
+			failures: 1,
+		});
+	});
+
+	it("keeps what a person corrected", async () => {
+		await run(notFound, "founded", 20_000);
+		await run(correct, "founded", 20_001);
+		for (const sql of [found, notFound]) {
+			const { meta } = await run(sql, "founded", 20_100);
+			expect(meta.rows_written).toBe(0);
+		}
+		expect(await detailStatus("founded")).toEqual({
+			confirmed_day: 20_001,
+			tried_day: 20_001,
+			failures: 0,
+			corrected: 1,
+		});
+	});
+
+	it("refuses unknown details and states that make no sense", async () => {
+		await expect(run(found, "shoe size", 20_000)).rejects.toThrow("CHECK");
+		await run(found, "type", 20_000);
+		for (const change of [
+			"confirmed_day = NULL",
+			"confirmed_day = 20001",
+			"tried_day = 20001",
+			"failures = -1",
+			"corrected = 1, failures = 1",
+			"corrected = 2",
+		]) {
+			await expect(run(`UPDATE detail_status SET ${change}`)).rejects.toThrow("CHECK");
+		}
+	});
+
+	it("needs an existing community", async () => {
+		await run("DELETE FROM communities");
+		await expect(run(found, "type", 20_000)).rejects.toThrow("FOREIGN KEY");
 	});
 });
 

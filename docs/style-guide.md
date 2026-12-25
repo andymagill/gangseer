@@ -95,10 +95,10 @@ The header is a small city that runs on its own. The full behavior is in [#40](h
 
 - Each of the eight storefronts stands for one kind of group.
 - The header is about 350 pixels tall on a laptop. Keep the sky short.
-- The clock is part of the city, on the pizza shop's roof. The status label sits at the bottom left, as white text with a dark outline and no box. Pause and mute sit at the bottom right.
+- The clock is part of the city, on the pizza shop's roof. The status label sits at the bottom left, as white text with a dark outline and no box. Pause and sound sit at the bottom right.
 - On narrow screens the menu moves below the street, so that it does not cover the clock and the billboard.
 - Clicking a storefront follows the page's own link to that kind of group, so the street never does anything that the links can't.
-- The city's hour, weather, view and pause button carry over from page to page during a visit. Switching between day and night moves the city to that time.
+- The city's hour, weather, view, pause button and sound carry over from page to page during a visit. Switching between day and night moves the city to that time.
 - The header shows a still picture of the street until the moving one is ready, or if it can't run.
 - New characters come from an established sprite artist, with a license that allows reuse. Do not draw them for the project.
 
@@ -122,7 +122,9 @@ The code is in `src/street`:
 | `shops.ts` | Opening hours, doors and signs |
 | `city.ts` | Moves the people, vehicles, shops and weather. It draws nothing, so the tests can run it. |
 | `painter.ts`, `clock.ts` | Draw the city on a canvas |
-| `main.ts` | Starts the city in the page and handles the pause button, dragging and clicks |
+| `hearing.ts` | Decides when the street may be heard, and how loud and how far left or right. The tests can run it too. |
+| `sound.ts` | Makes the sound with Web Audio |
+| `main.ts` | Starts the city in the page and handles the pause and sound buttons, dragging and clicks |
 
 To change the art, edit a script and run it again. The scripts need Python 3.9 or later with Pillow and NumPy:
 
@@ -137,7 +139,13 @@ python3 art/icons.py
 
 - Nothing moves for people who ask their device for less motion, until they press play.
 - Pause stops all movement and sound.
-- Sound is off on every visit until someone turns it on.
+- Sound is off on every visit until someone turns it on. One press turns it on and one press turns it off.
+- Sound goes on when the visitor follows a link to the next page, unless the browser asks for a new press. Coming back to the site after more than a minute counts as a new visit.
+- The sound button shows waves and "Turn the sound off" only when the city can be heard. It shows a cross and "Turn the sound on" otherwise. While the city is paused the button can't be pressed, and it is hidden in browsers that can't make the sound.
+- Sound also stops when the street is scrolled away or the tab is hidden.
+- Sound is quiet background: vehicles, a horn now and then, shop bells, shutters, bus doors, rain and the arcade. Everything fades in and out, and a limiter holds back the loudest moments. A sound comes from where it happens on the screen.
+- Sound never says anything that the page doesn't also show or write.
+- The sound is made in the browser from noise and simple tones, so there are no recordings to license. If one is ever added, list it in the [credits](../CREDITS.md).
 - Nothing flashes more than three times a second. There is no lightning.
 
 ## Words

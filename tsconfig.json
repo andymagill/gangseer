@@ -13,6 +13,6 @@
 		"skipLibCheck": true
 	},
 	"include": ["src", "test", "cloudflare.config.ts", ".cloudflare/types"],
-	"exclude": ["src/street/main.ts", "src/street/painter.ts"],
+	"exclude": ["src/street/main.ts", "src/street/painter.ts", "src/street/sound.ts"],
 	"references": [{ "path": "src/street" }]
 }

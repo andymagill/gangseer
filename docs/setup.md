@@ -131,7 +131,7 @@ It only visits communities that have a row in the `checks` table, so adding that
 The [specification](spec.md#visitor-check) says how it works. To switch it on:
 
 1. In the Cloudflare dashboard, open Turnstile and add a widget in **Managed** mode, with the site's host name.
-2. Open Workers & Pages, `gangseer`, Settings, Variables and Secrets. Add the widget's two keys as secrets named `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
+2. Open Workers & Pages, `gangseer`, Settings, Variables and Secrets. Add the widget's two keys with the type **Secret**, named `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. Don't use **Build variables and secrets**, which the site can't read.
 3. Add the `visitor_` settings, with `visitor_checks_enabled` last.
 
 Changes to the settings take up to a minute to apply. If the check causes trouble, set `visitor_checks_enabled` to 0. A new secret key ends every pass. After a change of host name, add the new one to the widget.
@@ -195,7 +195,7 @@ To set the key, or change it:
 1. Make a long random key, with a password manager or with `openssl rand -base64 32`. It needs at least 32 characters.
 2. Save it in your password manager. Cloudflare never shows it again.
 3. In the Cloudflare dashboard, open Workers & Pages, `gangseer`, Settings, Variables and Secrets, and choose **Add**.
-4. Choose the type **Secret**, enter `REVIEW_KEY` as the name and the key as the value, then choose **Deploy**. A plain text variable would be visible in the dashboard, and the next deployment would delete it.
+4. Choose the type **Secret**, enter `REVIEW_KEY` as the name and the key as the value, then choose **Deploy**. A plain text variable would be visible in the dashboard, and the next deployment would delete it. Don't use **Build variables and secrets**, further down under Build: only the build can read those, not the site.
 5. Open `/review` on the site and sign in with the key.
 
 Without the key, or with a shorter one, the queue is closed to everyone. Signing in lasts a week. Signing out only clears that browser. If a key or a device is lost, set a new key, which signs everyone out. Locally, the key is the made-up one in `cloudflare.config.ts`.

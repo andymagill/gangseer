@@ -42,7 +42,8 @@ function languageCode(typed: string): string | undefined {
 	}
 }
 
-function regionCode(typed: string): string | undefined {
+/** The code in capitals, or nothing when there is no such country or region. */
+export function regionCode(typed: string): string | undefined {
 	const code = typed.toUpperCase();
 	return /^[A-Z]{2}$/.test(code) && code !== "ZZ" && regions.of(code) !== undefined
 		? code

@@ -8,6 +8,8 @@ export interface Outline {
 	description: string;
 	/** The names of its forums. A page without any gives its menu and headings instead. */
 	sections: Array<string>;
+	/** Whether those really are the names of forums. */
+	hasForums: boolean;
 }
 
 /** Longer texts are sentences, or the rest of a page with a broken link in it. */
@@ -113,6 +115,7 @@ export async function readOutline(page: Pick<Page, "url" | "text">): Promise<Out
 		// A drawing can have a title too, but the page's own comes first.
 		titles: [short(title.texts[0] ?? ""), short(siteName)],
 		description: short(description),
+		hasForums: sections.length > 0,
 		sections: sections.length > 0 ? sections : names([...menu.texts, ...headings.texts]),
 	};
 }

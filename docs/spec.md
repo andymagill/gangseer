@@ -70,11 +70,23 @@ Finds come from open directories, repeated searches, owner submissions and links
 
 Discovery is automated and improves with use. One loop looks for new groups and favors the kinds of search that have led to approved finds, while keeping some effort for untried ones. A second loop fills in missing or outdated details, guided by a completeness score. A person approves every find that passes the filters at first. Clear cases may be approved automatically later, once the sorting has proved accurate. The filters have not been tested yet, and will be checked against leads reviewed by hand before they are switched on.
 
+### Missing details
+
+The standard details are address, type, language, region, activity, summary, games, links and founding year. The completeness score is the share of points that a listing has for them. An outdated detail counts as missing. The points and time limits are private.
+
+- The least complete listings go first. A second-hand listing is scored only on what its page can show: address, type, language, region, summary and games.
+- Only the front page of a listed community is opened, under the crawler rules, and only if a person has approved it for the crawler.
+- A detail is taken when the page states it clearly, and is left missing otherwise. A language needs both the page's own label and its text. The type and games come from the same reading of forum sections as the scope suggestion.
+- A detail that repeatedly can't be found is left alone for a while.
+- Summaries are put together from fixed sentences and known details. No text from a page is used.
+- What a person set or corrected is never overwritten. The database checks this at the moment of writing.
+- Activity comes from the regular readings, and is never looked for separately.
+
 ### Sources and credits
 
 Every fact can be traced to its source, and each source has rules that pages follow by themselves.
 
-- A name, address, summary, type, language, region, list of games or list of tags has its source recorded beside it. Links and mentions have theirs too. Numbers have none, because the crawler reads them from the community's own site.
+- A name, address, summary, type, language, region, list of games or list of tags has its source recorded beside it. Links, mentions and the founding year have theirs too. Numbers have none, because the crawler reads them from the community's own site.
 - What came with a find keeps the find's source. What the owner types in the review queue is the owner's.
 - A detail from before sources were recorded counts as "source not recorded". It is shown without a credit.
 - A page or list shows the credit that a source asks for, once for each source, below the facts.
@@ -181,7 +193,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 
 | Table | Holds |
 | --- | --- |
-| `communities` | One row per listing: address, name, summary, type, language, region, status, evidence (measured or second-hand) and current numbers |
+| `communities` | One row per listing: address, name, summary, type, language, region, founding year, status, evidence (measured or second-hand) and current numbers |
 | `community_links` | Forum, wiki, chat and other addresses for a community |
 | `mentions` | Which community mentioned a group, how, and when. The only evidence for a second-hand listing. |
 | `games`, `community_games` | Which games a community covers |

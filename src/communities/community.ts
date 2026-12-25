@@ -21,6 +21,8 @@ export interface Link {
 export interface CommunityDetails extends Omit<Community, "postsPerDay">, Topics {
 	posts_total: number | null;
 	online: number | null;
+	/** The year it says it began. */
+	founded_year: number | null;
 	last_checked_at: number | null;
 	links: Array<Link>;
 	/** Second-hand groups that it mentioned. */
@@ -54,7 +56,12 @@ export async function findCommunity(
 	const community = await db
 		.prepare(
 			`SELECT id, url, name, summary, type, language, region, members, posts_total, online,
-				last_post_day, last_checked_at
+				last_post_day, last_checked_at,
+				iif(
+					founded_source_id IS NULL
+						OR founded_source_id IN (SELECT id FROM sources WHERE can_display = 1),
+					founded_year, NULL
+				) AS founded_year
 			FROM communities WHERE id = ? AND ${shown}`,
 		)
 		.bind(id)

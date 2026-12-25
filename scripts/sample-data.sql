@@ -9,6 +9,7 @@ DELETE FROM mentions;
 DELETE FROM community_links;
 DELETE FROM decisions;
 DELETE FROM candidates;
+DELETE FROM detail_status;
 DELETE FROM communities;
 
 INSERT INTO communities

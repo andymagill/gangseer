@@ -66,6 +66,15 @@ npx cf auth login
 npm run db:migrate:live
 ```
 
+`community_search` is the full-text index. Triggers keep it in step with every change to a name, summary, game or tag, also when you make the change in the console. They belong to the tables they watch, so a migration that drops and rebuilds one of those tables has to create its triggers again. To fill the index again from scratch:
+
+```sql
+DELETE FROM community_search;
+INSERT INTO community_search (rowid, name, summary, games, tags) SELECT * FROM community_search_text;
+```
+
+Because of this index, a normal D1 export of the database fails. `wrangler d1 export` can still make a copy with `--compatibility sqlite3_cli_only`, but only the SQLite command-line tool can read that copy, not D1. For a copy that D1 can import, drop `community_search`, export, then create it again as in `migrations/0011_search.sql` and fill it. Until it is back, searches and changes to names, summaries, games and tags fail. [Cloudflare's guide](https://developers.cloudflare.com/d1/best-practices/import-export-data/) has the details. Time Travel isn't affected.
+
 The site that is already running has to work with the changed tables, so add columns and tables first, and remove old ones in a later pull request.
 
 ### Private settings

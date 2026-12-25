@@ -99,6 +99,7 @@ describe("visitor check", () => {
 		"/communities/1",
 		"/communities/999",
 		"/communities?sort=name",
+		"/communities?q=teapot",
 		"/communities?evidence=second-hand",
 	])("comes before %s and shows no community data", async (path) => {
 		const response = await open(path);

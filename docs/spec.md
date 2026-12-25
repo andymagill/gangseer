@@ -44,7 +44,7 @@ A community counts as multi-game when either is true:
 - **Purpose:** it is about a genre, platform, publisher, language, region, audience or play style.
 - **Content:** its sections cover several unrelated games, and no single game dominates.
 
-A series counts as one game. Unclear cases go to a person. Single-game finds are stored as "parked", so they can be shown later without being found again.
+A series counts as one game. Each find gets a suggestion, multi-game, single-game or unclear, from the title, description and section names of its forum index or front page. The words for genres, platforms and so on are public, and the thresholds are private. A single sign is not enough: when little can be read, when nothing on the page is known, or when the signs disagree, the answer is unclear. Unclear cases go to a person. Single-game finds are stored as "parked", so they can be shown later without being found again.
 
 Adult-content communities are left out of the first release.
 
@@ -103,9 +103,11 @@ Anyone can suggest a community at `/submit` and ask for a removal at `/remove`. 
 The owner decides about finds and removal requests at `/review`. There are no accounts: one private key opens it, and it is closed while no key is set.
 
 - Each find shows its address, where it came from and possible duplicates: listings, other finds and removals at the same site, and listings and finds with the same name.
+- A find that was sorted shows the suggestion and the reason for it. The suggestion decides nothing.
 - A find is approved, rejected, parked as single-game or marked as adult content. A community that asked to be removed can't be approved.
 - A find with an address becomes a measured listing. One known only by name becomes a second-hand listing, and needs a mention by another community.
 - Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
+- The page with decisions counts how often the reviewer agreed with the suggestions, so that their accuracy is known. Undone decisions, rejected finds and adult content don't count.
 - Approving a community doesn't let the crawler visit it. That is a separate decision.
 
 ## Calculated signals
@@ -162,8 +164,8 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `community_tags` | Short labels for a community, such as "turn-based" |
 | `community_search` | The full-text index of names, summaries, games and tags |
 | `history` | One small row of whole numbers per reading |
-| `candidates` | Finds waiting for review, where each came from, which lane found it, and the decision |
-| `decisions` | What was decided in the review queue and when, undone decisions included |
+| `candidates` | Finds waiting for review, where each came from, which lane found it, the suggested scope and why, and the decision |
+| `decisions` | What was decided in the review queue and when, undone decisions included, and what the sorting had suggested |
 | `lanes` | Each combination of source, search phrase and language that discovery can use |
 | `lane_weeks` | What each lane cost and produced, in one row per week |
 | `detail_status` | When each detail of a community was last looked for and confirmed, and whether a person corrected it. Never written at an activity reading. |

@@ -386,6 +386,25 @@ describe("the queue", () => {
 		expect(body).toMatch(/can take\s+ten\s+minutes/);
 	});
 
+	it("shows what sorting suggested and why, and later how often that was right", async () => {
+		await run(`UPDATE candidates SET scope = 'single',
+			scope_reason = '{"code":"named-after-game","game":"<Kettle> Quest"}' WHERE id = 1`);
+		for (const path of ["/review", "/review/finds/1"]) {
+			const body = await (await get(path)).text();
+			expect(body).toMatch(
+				/Suggestion: single-game\.<\/strong> It is named after one game or series, <bdi>&lt;Kettle&gt; Quest</,
+			);
+			// The other finds were never sorted.
+			expect(body.split("Suggestion:")).toHaveLength(2);
+		}
+		expect(await (await get("/review/decisions")).text()).toContain("No find that was sorted");
+		await approve(1, { decision: "parked" });
+		const body = await (await get("/review/decisions")).text();
+		expect(body).toContain("Suggested: single-game");
+		expect(body).toMatch(/Multi-game:<\/strong> 0\s+suggested, you agreed with 0/);
+		expect(body).toMatch(/Single-game:<\/strong> 1\s+suggested, you agreed with 1/);
+	});
+
 	it("has pages", async () => {
 		await db.batch(
 			Array.from({ length: 30 }, (_, index) =>

@@ -10,6 +10,8 @@ export const sizes = [
 ] as const;
 
 export const sorts = [
+	/** Only while searching. */
+	{ sort: "match", label: "Best match" },
 	{ sort: "latest", label: "Latest post" },
 	{ sort: "members", label: "Most members" },
 	{ sort: "newest", label: "Newly listed" },
@@ -22,6 +24,8 @@ export type Sort = (typeof sorts)[number]["sort"];
 export interface Filters {
 	/** Shows only the groups that we know from mentions, instead of the measured ones. */
 	evidence?: "second-hand";
+	/** The words to search for. */
+	q?: string;
 	type?: string;
 	game?: string;
 	language?: string;
@@ -32,10 +36,31 @@ export interface Filters {
 	page: number;
 }
 
-const maxTextLength = 100;
+export const maxTextLength = 100;
 
 function text(value: string | null): string | undefined {
 	return value?.trim().slice(0, maxTextLength).trim() || undefined;
+}
+
+/** Leaves out what can't be seen, and cuts between whole characters. */
+function searchText(value: string | null): string | undefined {
+	const words = value
+		?.toWellFormed()
+		.normalize("NFC")
+		.replaceAll(/\p{Co}/gu, "")
+		.replaceAll(/[\s\p{Cc}]+/gu, " ")
+		.trim();
+	return (
+		Array.from(words ?? "")
+			.slice(0, maxTextLength)
+			.join("")
+			.trim() || undefined
+	);
+}
+
+/** The order when the visitor hasn't picked one. */
+export function defaultSort(filters: Pick<Filters, "q">): Sort {
+	return filters.q === undefined ? "latest" : "match";
 }
 
 function matching(value: string | undefined, pattern: RegExp): string | undefined {
@@ -47,17 +72,21 @@ export function readFilters(params: URLSearchParams): Filters {
 	const secondHand = params.get("evidence") === "second-hand";
 	const type = params.get("type");
 	const size = params.get("size");
-	const sort = params.get("sort");
+	const q = searchText(params.get("q"));
+	const sort = sorts.find((item) => item.sort === params.get("sort"))?.sort;
+	// Second-hand groups have no numbers to sort by, and only a search has a best match.
+	const canSort = !secondHand && (sort !== "match" || q !== undefined);
 	return {
 		evidence: secondHand ? "second-hand" : undefined,
+		q,
 		type: kinds.find((kind) => kind.type === type)?.type,
 		game: text(params.get("game")),
 		language: matching(text(params.get("language"))?.toLowerCase(), /^[a-z]{2,3}$/),
 		region: matching(text(params.get("region"))?.toUpperCase(), /^[A-Z]{2}$/),
-		// Second-hand groups have no numbers to filter or sort by.
+		// Second-hand groups have no numbers to filter by either.
 		size: secondHand ? undefined : sizes.find((item) => item.size === size)?.size,
 		tag: text(params.get("tag"))?.toLowerCase(),
-		sort: (secondHand ? undefined : sorts.find((item) => item.sort === sort)?.sort) ?? "latest",
+		sort: (canSort ? sort : undefined) ?? defaultSort({ q }),
 		page: Number(matching(params.get("page") ?? undefined, /^[1-9]\d{0,3}$/) ?? 1),
 	};
 }
@@ -68,13 +97,23 @@ export function readFilters(params: URLSearchParams): Filters {
  */
 export function listAddress(filters: Filters): string {
 	const params = new URLSearchParams();
-	for (const name of ["evidence", "type", "game", "language", "region", "size", "tag"] as const) {
+	for (const name of [
+		"evidence",
+		"q",
+		"type",
+		"game",
+		"language",
+		"region",
+		"size",
+		"tag",
+	] as const) {
 		const value = filters[name];
 		if (value !== undefined) {
 			params.set(name, value);
 		}
 	}
-	if (filters.sort !== "latest") {
+	const usual = [defaultSort(filters), "match"].includes(filters.sort);
+	if (filters.evidence === undefined && !usual) {
 		params.set("sort", filters.sort);
 	}
 	if (filters.page > 1) {

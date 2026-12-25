@@ -1,5 +1,6 @@
 import type { Filters, Sort } from "./filters.ts";
 import { sizes } from "./filters.ts";
+import { matches, matchOrder, matchValues, readSearch } from "./search.ts";
 
 export const pageSize = 25;
 
@@ -31,6 +32,7 @@ export const shown = "status = 'listed' AND evidence = 'measured'";
 
 // Ties are broken by ID, so that no community appears on two pages or is skipped.
 const orders: Record<Sort, string> = {
+	match: `${matchOrder}, id DESC`,
 	latest: "last_post_day DESC NULLS LAST, id DESC",
 	members: "members DESC NULLS LAST, id DESC",
 	newest: "created_at DESC, id DESC",
@@ -155,15 +157,26 @@ export async function findCommunities(
 	today: number,
 ): Promise<CommunityList> {
 	const { where, values } = conditions(filters, shown);
+	const search = filters.q === undefined ? undefined : readSearch(filters.q);
+	if (search === null) {
+		return { total: 0, communities: [] };
+	}
 	// Counting in the same query means the table is read once.
 	const { results } = await db
 		.prepare(
-			`SELECT id, url, name, summary, type, language, region, members, last_post_day,
+			`${search === undefined ? "" : `WITH ${matches}`}
+			SELECT id, url, name, summary, type, language, region, members, last_post_day,
 				last_checked_at, count(*) OVER () AS total
-			FROM communities WHERE ${where}
+			FROM communities ${search === undefined ? "" : "JOIN matches ON match_id = id"}
+			WHERE ${where}
 			ORDER BY ${orders[filters.sort]} LIMIT ? OFFSET ?`,
 		)
-		.bind(...values, pageSize, (filters.page - 1) * pageSize)
+		.bind(
+			...(search === undefined ? [] : matchValues(search)),
+			...values,
+			pageSize,
+			(filters.page - 1) * pageSize,
+		)
 		.all<Omit<Community, "postsPerDay"> & { last_checked_at: number | null; total: number }>();
 
 	const averages = await postsPerDay(db, results, today);

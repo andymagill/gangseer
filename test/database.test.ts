@@ -89,6 +89,7 @@ describe("migrations", () => {
 			"decisions",
 			"detail_sources",
 			"detail_status",
+			"discovery_sources",
 			"games",
 			"history",
 			"lane_weeks",

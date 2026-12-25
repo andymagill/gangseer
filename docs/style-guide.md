@@ -81,6 +81,10 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 
 **Poster.** Second-hand groups appear as paper posters on a brick wall, under the heading "Word on the street". The section always says "Second-hand: we have not seen these groups ourselves." A poster names who mentioned the group and when. It never has a bar, a number or a status.
 
+**Text page.** One panel with lines of at most 42 rem, for pages that people read from top to bottom, such as the one about the crawler.
+
+**Footer.** Plain links in white, directly on the page background, on every page.
+
 **Icon.** 16 by 16 pixels, shown at 32 or 48. There is one for each kind of group in [`assets/icons`](../assets/icons).
 
 ## The street

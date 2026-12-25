@@ -8,10 +8,10 @@ import { findFilterOptions } from "./communities/filter-options.ts";
 import { findCommunities, pageSize } from "./communities/query.ts";
 import { findSecondHandGroup, findSecondHandGroups, wallSize } from "./communities/second-hand.ts";
 import { secondHandPage } from "./communities/second-hand-page.ts";
-import { crawlerPage } from "./crawler/page.ts";
 import { readRemoval, remove, removePage } from "./forms/remove.ts";
 import { submit, submitPage } from "./forms/submit.ts";
-import { homePage } from "./home.ts";
+import { notFoundPage } from "./open/not-found.ts";
+import { canonical, openPage } from "./open/pages.ts";
 import { isReview, review } from "./review/review.ts";
 import { answerCheck, guard } from "./visitors/guard.ts";
 import { currentVisitorSettings } from "./visitors/settings.ts";
@@ -47,7 +47,8 @@ function page(body: string, headers?: Record<string, string>): Response {
 }
 
 function notFound(): Response {
-	return new Response("Page not found", { status: 404, headers: securityHeaders });
+	const { headers, body } = page(notFoundPage(), { "Cache-Control": "no-store" });
+	return new Response(body, { status: 404, headers });
 }
 
 function redirect(address: string): Response {
@@ -99,9 +100,9 @@ async function form(request: Request, url: URL, env: Env): Promise<Response> {
 		return removal
 			? page(
 					removePage(readRemoval(url.searchParams)),
-					url.search === "" ? {} : { "X-Robots-Tag": "noindex" },
+					url.search === "" ? canonical(url) : { "X-Robots-Tag": "noindex" },
 				)
-			: page(submitPage());
+			: page(submitPage(), canonical(url));
 	}
 	// Browsers always say which site a form was sent from.
 	if (request.headers.get("Origin") !== url.origin) {
@@ -184,9 +185,10 @@ export default {
 
 		// All pages with community data are at or below /communities, which is what the check guards.
 		const guarded = url.pathname === "/communities" || communityId(url) !== undefined;
+		const open = openPage(url);
 		const isForm = forms.has(url.pathname);
-		if (!["/", "/crawler"].includes(url.pathname) && !guarded && !isForm) {
-			return notFound();
+		if (open === undefined && !isForm && !guarded) {
+			return request.method === "HEAD" ? new Response(null, notFound()) : notFound();
 		}
 		if (guarded && request.method === "POST") {
 			const answer = await answerCheck(request, url, env, ctx);
@@ -201,12 +203,12 @@ export default {
 			});
 		}
 		let response: Response;
-		if (guarded) {
-			response = await guardedPage(request, url, env, ctx);
-		} else if (isForm) {
+		if (isForm) {
 			response = await form(request, url, env);
+		} else if (open === undefined) {
+			response = await guardedPage(request, url, env, ctx);
 		} else {
-			response = page(url.pathname === "/" ? homePage() : crawlerPage());
+			response = page(open.body, open.headers);
 		}
 		return request.method === "HEAD" ? new Response(null, response) : response;
 	},

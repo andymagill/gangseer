@@ -2,7 +2,7 @@
 
 Gangseer finds and tracks online gaming communities that the big platforms overlook: genre and retro forums, regional and language groups, web-game communities, clans and LAN groups. It will offer a free website where you can filter, sort and search them, with activity figures calculated from public counts.
 
-**Status:** early development. The site is [online](https://gangseer.andymagill.workers.dev), but no communities are listed yet. The crawler is built and switched off. To run it, see [Setup](docs/setup.md#local-development). The work is tracked in [milestones](https://github.com/andymagill/gangseer/milestones) and [issues](https://github.com/andymagill/gangseer/issues).
+**Status:** early development. The site is [online](https://gangseer.andymagill.workers.dev), but no communities are listed yet. The crawler is in a small trial. To run it, see [Setup](docs/setup.md#local-development). The work is tracked in [milestones](https://github.com/andymagill/gangseer/milestones) and [issues](https://github.com/andymagill/gangseer/issues).
 
 ## How it works
 

@@ -1,6 +1,7 @@
 import { applyD1Migrations, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vite-plus/test";
+import { openAddresses } from "../src/open/pages.ts";
 import { readVisitorSettings } from "../src/settings.ts";
 import { networkOf, passCookie, scrambledAddress } from "../src/visitors/passes.ts";
 import { madeUpVisitorSettings, saveSettings } from "./made-up.ts";
@@ -110,7 +111,7 @@ describe("visitor check", () => {
 		expect(text).not.toContain(secret);
 	});
 
-	it.each(["/", "/crawler", "/submit", "/remove"])("leaves %s open to everyone", async (path) => {
+	it.each([...openAddresses, "/robots.txt"])("leaves %s open to everyone", async (path) => {
 		const response = await open(path);
 		expect(response.status).toBe(200);
 		expect(await response.text()).not.toContain("Quick check");

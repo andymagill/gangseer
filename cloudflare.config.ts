@@ -5,6 +5,10 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 // The db:migrate and db:sample scripts in package.json use the same one.
 const localDatabaseId = "7d3a1c52-6f0e-4b8a-9c41-2e5b8f90a6d7";
 
+// An ID is not a key: reaching the database still needs access to the Cloudflare account.
+// The db:migrate:live script uses the same one.
+const liveDatabaseId = "285ddf3c-a716-467e-ab51-5dc0c69263aa";
+
 export default defineConfig(({ mode }) => ({
 	worker: {
 		name: "gangseer",
@@ -15,7 +19,7 @@ export default defineConfig(({ mode }) => ({
 		env: {
 			DB: bindings.d1({
 				name: "gangseer",
-				id: mode === "development" ? localDatabaseId : undefined,
+				id: mode === "development" ? localDatabaseId : liveDatabaseId,
 			}),
 		},
 	},

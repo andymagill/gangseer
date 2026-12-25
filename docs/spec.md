@@ -118,7 +118,8 @@ Gangseer is written in TypeScript and runs on Cloudflare.
 | Website | Workers | Builds pages from the database |
 | Crawler | Durable Objects with timers | Spaces out requests to each site and takes readings |
 | Database | D1 | Communities, readings and private configuration |
-| Build, test and deploy | GitHub Actions | Checks changes and deploys the main branch |
+| Test | GitHub Actions | Checks changes |
+| Build and deploy | Cloudflare Workers Builds | Deploys the main branch |
 
 The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#actions) limit Actions to work on the software itself.
 
@@ -157,7 +158,7 @@ Storage rules:
 | Tests with made-up communities | Spam and sorting rules, and traffic limits |
 | Build and deploy steps | Keys and passwords |
 
-Private settings live in D1. Keys live in Cloudflare's secret storage, or in GitHub's for deployment.
+Private settings live in D1. Keys live in Cloudflare, never in GitHub.
 
 Safeguards:
 

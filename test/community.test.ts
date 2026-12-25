@@ -1,0 +1,234 @@
+import { applyD1Migrations } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
+import { beforeAll, describe, expect, inject, it } from "vite-plus/test";
+import type { CommunityDetails } from "../src/communities/community.ts";
+import { findCommunity, weeklyPosts } from "../src/communities/community.ts";
+import { communityPage } from "../src/communities/community-page.ts";
+
+const db = env.DB;
+const now = Math.floor(Date.now() / 1000);
+const today = Math.floor(now / 86_400);
+
+function request(path: string, method = "GET"): Promise<Response> {
+	return exports.default.fetch(
+		new Request(`https://gangseer.example${path}`, { method, redirect: "manual" }),
+	);
+}
+
+beforeAll(async () => {
+	await applyD1Migrations(db, inject("migrations"));
+	const add = `INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES`;
+	await db.batch([
+		db
+			.prepare(
+				`INSERT INTO communities (id, url, url_key, name, summary, type, language, region,
+				evidence, status, members, posts_total, last_post_day, last_checked_at)
+			VALUES (1, 'https://harbor.example', 'harbor.example', 'Pixel Harbor', 'Old boats, old games.',
+				'retro', 'pt-BR', 'BR', 'measured', 'listed', 1234, 5600, ?, ?)`,
+			)
+			.bind(today - 3, now - 7300),
+		db.prepare(`${add} (2, 'https://a.example', 'a.example', 'Hidden', 'measured', 'hidden')`),
+		db.prepare(`${add} (3, NULL, NULL, 'Rumor', 'second-hand', 'listed')`),
+		db.prepare(`${add} (4, 'https://b.example', 'b.example', 'Removed', 'measured', 'removed')`),
+		db.prepare(`INSERT INTO sources (id, name, credit_text, can_display) VALUES
+			(1, 'Open list', 'Links from the Open list', 1), (2, 'Closed list', 'Never shown', 0)`),
+		db.prepare(`INSERT INTO community_links (community_id, url, kind, source_id) VALUES
+			(1, 'https://harbor.example', 'forum', NULL),
+			(1, 'https://wiki.harbor.example', 'wiki', 1),
+			(1, 'https://secret.harbor.example', 'chat', 2)`),
+		db.prepare("INSERT INTO games (id, name) VALUES (1, 'Mudlark')"),
+		db.prepare("INSERT INTO community_games VALUES (1, 1)"),
+		db.prepare("INSERT INTO community_tags VALUES (1, 'co-op')"),
+		db
+			.prepare(
+				"INSERT INTO history (community_id, day, posts_total) VALUES (1, ?, 5000), (1, ?, 5600)",
+			)
+			.bind(today - 20, today),
+	]);
+});
+
+describe("community address", () => {
+	it("shows a listed community, cached and kept out of search engines", async () => {
+		const response = await request("/communities/1");
+		expect(response.status).toBe(200);
+		expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+		expect(response.headers.get("Cache-Control")).toContain("s-maxage=");
+		expect(await response.text()).toContain("<bdi>Pixel Harbor</bdi>");
+	});
+
+	it.each([
+		["hidden", "2"],
+		["second-hand", "3"],
+		["removed", "4"],
+		["missing", "999"],
+		["misspelled", "01"],
+		["misspelled", "1x"],
+	])("isn't found for a %s one: %s", async (_, id) => {
+		const response = await request(`/communities/${id}`);
+		expect(response.status).toBe(404);
+		expect(await response.text()).toBe("Page not found");
+	});
+
+	it("drops anything after the ID", async () => {
+		const response = await request("/communities/1?utm_source=a");
+		expect(response.headers.get("Location")).toBe("/communities/1");
+	});
+
+	it("only allows reading", async () => {
+		expect((await request("/communities/1", "POST")).status).toBe(405);
+		const head = await request("/communities/1", "HEAD");
+		expect(head.status).toBe(200);
+		expect(await head.text()).toBe("");
+	});
+});
+
+describe("community details", () => {
+	it("averages the posts and says which days it used", async () => {
+		const community = await findCommunity(db, 1, today);
+		expect(community?.average).toEqual({ postsPerDay: 30, first: today - 20, last: today });
+	});
+
+	it("leaves out links whose source may not be shown", async () => {
+		const community = await findCommunity(db, 1, today);
+		expect(community?.links.map(({ url }) => url)).toEqual([
+			"https://harbor.example",
+			"https://wiki.harbor.example",
+		]);
+	});
+});
+
+describe("weekly posts", () => {
+	it("needs readings at most two weeks apart", () => {
+		const weeks = weeklyPosts(
+			[
+				{ day: 100, posts_total: 0 },
+				{ day: 130, posts_total: 900 },
+				{ day: 144, posts_total: 1040 },
+				{ day: 151, posts_total: 1180 },
+			],
+			null,
+		);
+		expect(weeks.map(({ day }) => day)).toEqual([102, 109, 116, 123, 130, 137, 144, 151]);
+		expect(weeks.map(({ postsPerDay }) => postsPerDay)).toEqual([
+			null,
+			null,
+			null,
+			null,
+			null,
+			10,
+			10,
+			20,
+		]);
+	});
+
+	it("are unknown when the total falls, and zero when it stays the same", () => {
+		const weeks = weeklyPosts(
+			[
+				{ day: 100, posts_total: 500 },
+				{ day: 107, posts_total: 400 },
+				{ day: 114, posts_total: 400 },
+			],
+			null,
+		);
+		expect(weeks.slice(-2).map(({ postsPerDay }) => postsPerDay)).toEqual([null, 0]);
+	});
+
+	it("count the time between equal totals and up to the latest check as quiet", () => {
+		const weeks = weeklyPosts(
+			[
+				{ day: 60, posts_total: 100 },
+				{ day: 130, posts_total: 100 },
+				{ day: 137, posts_total: 170 },
+			],
+			151 * 86_400,
+		);
+		expect(weeks.at(-1)?.day).toBe(151);
+		expect(weeks.map(({ postsPerDay }) => postsPerDay)).toEqual([0, 0, 0, 0, 0, 10, 0, 0]);
+	});
+
+	it("are empty without readings", () => {
+		expect(weeklyPosts([], null)).toEqual([]);
+	});
+});
+
+describe("community page", () => {
+	const community: CommunityDetails = {
+		id: 1,
+		url: "https://harbor.example",
+		name: "Pixel Harbor",
+		summary: null,
+		type: null,
+		language: null,
+		region: null,
+		members: null,
+		posts_total: null,
+		online: null,
+		last_post_day: null,
+		last_checked_at: null,
+		average: null,
+		links: [],
+		games: [],
+		tags: [],
+		weeks: [],
+	};
+
+	it("shows the source and age of every number", async () => {
+		const body = await (await request("/communities/1")).text();
+		expect(body).toContain(">1,234</strong>");
+		expect(body).toContain(">3 days ago</strong>");
+		// Last post, members and total posts.
+		expect(body.match(/Its own site, read 2 hours ago/g)).toHaveLength(3);
+		expect(body).toContain("Not found on its site, checked 2 hours ago");
+		expect(body).toContain("Our average from its post totals, ");
+		expect(body).toContain("Links from the Open list");
+	});
+
+	it("says when a number is unknown", () => {
+		const body = communityPage(community, now);
+		expect(body.match(/>Unknown<\/strong>/g)).toHaveLength(5);
+		expect(body).toContain("Kind unknown, Language unknown, Region unknown");
+		expect(body).toContain("There aren't enough readings for a weekly chart yet.");
+		expect(body).not.toContain("<svg");
+	});
+
+	it("marks weeks that the readings can't show", () => {
+		const weeks = [null, 0, 2000].map((postsPerDay, index) => ({ day: index * 7, postsPerDay }));
+		const body = communityPage({ ...community, weeks }, now);
+		expect(body).toContain('<span class="sr-only">Unknown</span>');
+		expect(body).toContain("<span>0</span>");
+		expect(body).toContain("<span>2K</span>");
+		expect(body.match(/<svg class="week-bar"/g)).toHaveLength(1);
+	});
+
+	it("shows zero as a number", () => {
+		const body = communityPage({ ...community, members: 0 }, now);
+		expect(body).toContain(">0</strong>");
+	});
+
+	it("links games and tags to the list", async () => {
+		const body = await (await request("/communities/1")).text();
+		expect(body).toContain('href="/communities?game=Mudlark"');
+		expect(body).toContain('href="/communities?tag=co-op"');
+	});
+
+	it("escapes text and only links to web addresses", () => {
+		const attack = '"><script>alert(1)</script>';
+		const url = "javascript:alert(1)";
+		const body = communityPage(
+			{
+				...community,
+				url,
+				name: attack,
+				summary: attack,
+				language: attack,
+				region: attack,
+				games: [attack],
+				tags: [attack],
+				links: [{ url, kind: "chat", credit: attack }],
+			},
+			now,
+		);
+		expect(body).not.toContain("<script>");
+		expect(body).not.toContain("javascript:");
+	});
+});

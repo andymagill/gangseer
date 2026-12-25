@@ -4,7 +4,7 @@ import { sizes } from "./filters.ts";
 export const pageSize = 25;
 
 /** Posts a day are averaged over readings from this many days. */
-const averageDays = 30;
+export const averageDays = 30;
 
 export interface Community {
 	id: number;
@@ -27,7 +27,7 @@ export interface CommunityList {
 }
 
 /** Second-hand groups are never mixed in with measured ones. */
-const shown = "status = 'listed' AND evidence = 'measured'";
+export const shown = "status = 'listed' AND evidence = 'measured'";
 
 // Ties are broken by ID, so that no community appears on two pages or is skipped.
 const orders: Record<Sort, string> = {
@@ -80,11 +80,38 @@ interface Reading {
 	posts_total: number;
 }
 
+/** Average posts a day, and the days it covers. */
+export interface Average {
+	postsPerDay: number;
+	first: number;
+	last: number;
+}
+
 /**
- * Average posts a day for each community that was checked at least twice.
+ * Average posts a day over some readings, oldest first. Null when they can't show it.
  *
- * A check that finds the same total adds no reading. So a total holds until the next reading or
- * the latest check, and the average starts from the total at the start of the period.
+ * A check that finds the same total adds no reading, so the last total holds until the latest check.
+ */
+export function averagePosts(
+	readings: Array<Pick<Reading, "day" | "posts_total">>,
+	checkedAt: number | null,
+): Average | null {
+	const start = readings[0];
+	const end = readings.at(-1);
+	if (start === undefined || end === undefined) {
+		return null;
+	}
+	const last = Math.max(end.day, Math.floor((checkedAt ?? 0) / 86_400));
+	const posts = end.posts_total - start.posts_total;
+	// A falling total means posts were deleted, which says nothing about how busy it is.
+	return last > start.day && posts >= 0
+		? { postsPerDay: posts / (last - start.day), first: start.day, last }
+		: null;
+}
+
+/**
+ * Average posts a day for each community that was checked at least twice. It starts from the total
+ * at the start of the period, which can come from an earlier reading.
  */
 async function postsPerDay(
 	db: D1Database,
@@ -108,24 +135,11 @@ async function postsPerDay(
 		.bind(JSON.stringify(communities.map(({ id }) => id)), today - averageDays)
 		.all<Reading>();
 
-	const first = new Map<number, Reading>();
-	const last = new Map<number, Reading>();
-	for (const reading of results) {
-		if (!first.has(reading.community_id)) {
-			first.set(reading.community_id, reading);
-		}
-		last.set(reading.community_id, reading);
-	}
+	const readings = Map.groupBy(results, (reading) => reading.community_id);
 	for (const { id, last_checked_at: checkedAt } of communities) {
-		const start = first.get(id);
-		const end = last.get(id);
-		if (start !== undefined && end !== undefined) {
-			const days = Math.max(end.day, Math.floor((checkedAt ?? 0) / 86_400)) - start.day;
-			const posts = end.posts_total - start.posts_total;
-			// A falling total means posts were deleted, which says nothing about how busy it is.
-			if (days > 0 && posts >= 0) {
-				averages.set(id, posts / days);
-			}
+		const average = averagePosts(readings.get(id) ?? [], checkedAt);
+		if (average !== null) {
+			averages.set(id, average.postsPerDay);
 		}
 	}
 	return averages;

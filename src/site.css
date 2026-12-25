@@ -474,6 +474,162 @@ h2 {
 	fill: #ffb01f;
 }
 
+/* Community page */
+
+.profile {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 16px 24px;
+	padding: 24px;
+}
+
+.profile .about {
+	flex: 1 1 320px;
+	min-width: 0;
+}
+
+.profile h1 {
+	font-size: clamp(20px, 3.2vw, 36px);
+	line-height: 1.3;
+	overflow-wrap: anywhere;
+}
+
+.profile h1.other-script {
+	font-family: var(--other-script-font);
+	font-size: clamp(28px, 4.5vw, 50px);
+	line-height: 1.2;
+}
+
+.profile .summary {
+	margin-top: 6px;
+	font-size: 19px;
+}
+
+.profile .button {
+	min-height: 58px;
+	font-size: 16px;
+}
+
+.pair {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+	gap: 28px;
+}
+
+#stats + p {
+	margin-top: 4px;
+}
+
+.stats {
+	display: grid;
+	/* One column on small phones, two beside the chart, four across the whole page. */
+	grid-template-columns: repeat(auto-fit, minmax(max(145px, min(40%, 240px)), 1fr));
+	gap: 10px;
+	margin: 12px 0 0;
+}
+
+.stat {
+	padding: 10px 12px;
+	border: 3px solid;
+	border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);
+	background: var(--slot);
+	font-size: 15px;
+}
+
+.stat:first-child {
+	grid-column: 1 / -1;
+}
+
+.stat dd {
+	margin: 0;
+}
+
+.stat .number {
+	font-size: 16px;
+	font-weight: 400;
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+}
+
+.stat .quiet {
+	line-height: 1.3;
+}
+
+.weeks {
+	display: grid;
+	grid-template-columns: repeat(8, minmax(0, 1fr));
+	align-items: end;
+	gap: clamp(4px, 1.4vw, 16px);
+	min-height: 232px;
+	margin: 16px 0 0;
+	padding: 0;
+	border-bottom: 3px solid var(--text);
+	list-style: none;
+}
+
+.weeks li {
+	display: grid;
+	justify-items: center;
+	gap: 6px;
+	font: 13px/1 var(--pixel-font);
+}
+
+.week-bar {
+	display: block;
+	width: 100%;
+	max-width: 54px;
+	border: 3px solid var(--outline);
+	border-bottom: 0;
+}
+
+.bar-side {
+	fill: #e8692a;
+}
+
+.week-names {
+	display: flex;
+	justify-content: space-between;
+	gap: 14px;
+	padding-top: 4px;
+	font-size: 15px;
+}
+
+.links {
+	margin-top: 6px;
+}
+
+.links li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 12px;
+}
+
+.links a,
+.topics a {
+	padding: 10px 0;
+}
+
+.links .quiet {
+	overflow-wrap: anywhere;
+}
+
+h3:has(+ .topics) {
+	margin-top: 14px;
+	font-size: 13px;
+}
+
+.topics {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 20px;
+}
+
+.topics a {
+	display: inline-block;
+}
+
 .pages {
 	display: flex;
 	flex-wrap: wrap;
@@ -546,5 +702,14 @@ h2 {
 
 	.activity {
 		grid-column: 1 / -1;
+	}
+
+	/* Pixel lettering is too wide for eight numbers side by side. */
+	.weeks li {
+		font: 500 15px/1 var(--read-font);
+	}
+
+	.profile .button {
+		width: 100%;
 	}
 }

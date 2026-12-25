@@ -66,6 +66,21 @@ SELECT id, unixepoch() / 86400 - 30,
 	members
 FROM communities WHERE id % 11 > 0;
 
+-- Weekly readings for some of the first few, so that their pages have a chart.
+INSERT INTO history (community_id, day, posts_total, members)
+SELECT communities.id, unixepoch() / 86400 - value,
+	posts_total - (20 + communities.id * 7919 % 1800) * value * (150 - value) / 3600, members
+FROM communities JOIN json_each('[7,14,21,28,35,42,49,56]')
+WHERE communities.id IN (10001, 10003, 10005, 10006);
+
+UPDATE communities SET last_checked_at = unixepoch() - 7200 - id % 40 * 3600;
+
+INSERT INTO community_links (community_id, url, kind) VALUES
+	(10001, 'https://sample-10001.example', 'forum'),
+	(10001, 'https://wiki.sample-10001.example', 'wiki'),
+	(10003, 'https://chat.sample-10003.example', 'chat'),
+	(10008, 'https://meets.sample-10008.example', 'other');
+
 INSERT INTO games (id, name) VALUES
 	(1, 'Lantern Keep'), (2, 'Star Ferry'), (3, 'Goblin Bakery'), (4, 'Hex Harbor'),
 	(5, 'Rocket Snails'), (6, 'The Ninth Elevator'), (7, 'Mudlark'), (8, 'Paper Kingdoms');

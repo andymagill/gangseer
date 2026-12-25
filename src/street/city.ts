@@ -119,13 +119,17 @@ export interface Vehicle {
 	boarded: boolean;
 }
 
-export type CityEvent = "customer" | "shutter" | "bus-doors";
+/** What happens in the city that can be heard. A customer rings the bell on the shop's door. */
+export type CityEvent = "customer" | "shutter" | "bus-doors" | "horn" | "arcade";
+
+/** Where it happened, and which vehicle it was. */
+type OnEvent = (event: CityEvent, x: number, vehicle?: Vehicle) => void;
 
 interface CityOptions {
 	hour: number;
 	weather: Weather;
 	random?: () => number;
-	onEvent?: (event: CityEvent, x: number) => void;
+	onEvent?: OnEvent;
 }
 
 function clamp(value: number, low: number, high: number): number {
@@ -159,11 +163,13 @@ export class City {
 	vehicles: Array<Vehicle> = [];
 
 	readonly #random: () => number;
-	readonly #onEvent: (event: CityEvent, x: number) => void;
+	readonly #onEvent: OnEvent;
 	#weatherLeft: number;
 	#nextPerson = 0;
 	#nextVehicle = { far: 0, near: 1.5 };
 	#nextBus = 12;
+	#nextHorn = 6;
+	#nextTune = 2;
 
 	constructor({ hour, weather, random = Math.random, onEvent = () => {} }: CityOptions) {
 		this.hour = hour;
@@ -188,6 +194,11 @@ export class City {
 
 	get darkness(): number {
 		return valueAt(darkness, this.hour);
+	}
+
+	/** How busy the road is, from 0 to 1. */
+	get traffic(): number {
+		return valueAt(traffic, this.hour);
 	}
 
 	get openShops(): number {
@@ -219,6 +230,8 @@ export class City {
 		}
 		this.#stepPeople(seconds);
 		this.#stepVehicles(seconds);
+		this.#stepHorns(seconds);
+		this.#stepArcade(seconds);
 	}
 
 	#between(low: number, high: number): number {
@@ -249,7 +262,7 @@ export class City {
 			let x = this.left + this.#between(60, 160);
 			while (x < this.right - 60) {
 				this.#addVehicle(lane, this.#randomVehicle(), x);
-				x += this.#between(110, 300) / (0.4 + valueAt(traffic, this.hour));
+				x += this.#between(110, 300) / (0.4 + this.traffic);
 			}
 		}
 	}
@@ -482,11 +495,38 @@ export class City {
 		for (const lane of ["far", "near"] as const) {
 			this.#nextVehicle[lane] -= seconds;
 			if (this.#nextVehicle[lane] <= 0) {
-				this.#nextVehicle[lane] = this.#between(1.6, 6) / (0.3 + valueAt(traffic, this.hour));
+				this.#nextVehicle[lane] = this.#between(1.6, 6) / (0.3 + this.traffic);
 				this.#sendVehicle(lane);
 			}
 		}
 		this.vehicles = this.vehicles.filter((vehicle) => this.#stepVehicle(vehicle, seconds));
+	}
+
+	/** Now and then someone honks, most likely a driver who is held up. Bus drivers don't. */
+	#stepHorns(seconds: number): void {
+		this.#nextHorn -= seconds;
+		if (this.#nextHorn > 0) {
+			return;
+		}
+		const drivers = this.vehicles.filter(
+			({ kind, x, width }) => kind !== "bus" && x + width > this.left && x < this.right,
+		);
+		const heldUp = drivers.filter(({ speed, topSpeed }) => speed < topSpeed * 0.7);
+		const vehicle = this.#pick(heldUp.length > 0 ? heldUp : drivers);
+		if (vehicle !== undefined) {
+			this.#nextHorn = this.#between(9, 24) / (0.4 + this.traffic);
+			this.#onEvent("horn", vehicle.x + vehicle.width / 2, vehicle);
+		}
+	}
+
+	/** While the arcade is open, its machines play a few notes every now and then. */
+	#stepArcade(seconds: number): void {
+		this.#nextTune -= seconds;
+		const arcade = this.shops.find(({ name }) => name === "Arcade");
+		if (this.#nextTune <= 0 && arcade?.shutter === 1) {
+			this.#nextTune = this.#between(2, 6);
+			this.#onEvent("arcade", arcade.door);
+		}
 	}
 
 	#sendVehicle(lane: Vehicle["lane"]): void {

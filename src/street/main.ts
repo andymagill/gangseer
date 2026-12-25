@@ -1,12 +1,15 @@
 import type { Weather } from "./city.ts";
 import { blockWidth, City } from "./city.ts";
+import type { LeftSound, View } from "./hearing.ts";
+import { carriesOver, SoundSwitch } from "./hearing.ts";
 import { Painter } from "./painter.ts";
+import { canPlaySound, StreetSpeaker } from "./sound.ts";
 
 // Runs the street in the page header. The page works without it: the header then shows a
 // still picture, and the links to each kind of group do the same as the storefronts.
 
 /** What a visit remembers from page to page, so that the city doesn't start over. */
-interface Saved {
+interface Saved extends LeftSound {
 	hour?: number;
 	weather?: Weather;
 	/** The middle of the view, on screens that show only a part of the street. */
@@ -68,12 +71,18 @@ async function start(): Promise<void> {
 	const canvas = find<HTMLCanvasElement>("#street canvas");
 	const status = find<HTMLElement>("#street-status");
 	const button = find<HTMLButtonElement>("#street-run");
+	// A page that Cloudflare kept from before this button has none.
+	const soundButton = document.querySelector<HTMLButtonElement>("#street-sound");
 	const painter = await Painter.create(canvas);
 
 	const saved = readSaved();
+	let speaker: StreetSpeaker | undefined;
 	const city = new City({
 		hour: saved.hour ?? startingHour[theme()],
 		weather: saved.weather ?? startingWeather[theme()],
+		onEvent: (event, x, vehicle) => {
+			speaker?.play(event, x, view(), vehicle);
+		},
 	});
 	// A narrow screen starts at the pizza shop, whose roof has the clock.
 	let look = saved.look ?? 226;
@@ -85,6 +94,7 @@ async function start(): Promise<void> {
 		const left = Math.round(look - canvas.width / 2);
 		return Math.max(city.left, Math.min(city.right - canvas.width, left));
 	};
+	const view = (): View => ({ left: viewLeft(), width: canvas.width });
 	const draw = (): void => {
 		painter.draw(city, viewLeft());
 		const text = `${weatherName(city)}, ${city.openShops} of ${city.shops.length} shops open`;
@@ -122,7 +132,25 @@ async function start(): Promise<void> {
 		city.step(Math.min(0.1, (now - last) / 1000));
 		last = now;
 		draw();
+		speaker?.update(city, view());
 	};
+	const showSound = (): void => {
+		if (soundButton === null) {
+			return;
+		}
+		// A paused city is silent, so there is nothing to turn on or off until it plays again.
+		const audible = sound.on && moving;
+		soundButton.disabled = !moving;
+		soundButton.dataset.sound = audible ? "on" : "off";
+		soundButton.setAttribute("aria-label", audible ? "Turn the sound off" : "Turn the sound on");
+	};
+	const sound = new SoundSwitch({
+		makeSpeaker: () => {
+			speaker = new StreetSpeaker();
+			return speaker;
+		},
+		onChange: showSound,
+	});
 	const update = (): void => {
 		const running = moving && onScreen && !document.hidden;
 		if (running && frame === 0) {
@@ -134,6 +162,8 @@ async function start(): Promise<void> {
 		}
 		street.dataset.state = moving ? "moving" : "paused";
 		button.setAttribute("aria-label", moving ? "Pause the city" : "Play the city");
+		showSound();
+		sound.setCityRuns(running);
 	};
 
 	const applyTheme = (): void => {
@@ -150,6 +180,15 @@ async function start(): Promise<void> {
 	update();
 	status.hidden = false;
 	button.hidden = false;
+	if (soundButton !== null && canPlaySound()) {
+		soundButton.hidden = false;
+		soundButton.addEventListener("click", () => {
+			sound.press();
+		});
+		if (carriesOver(saved, Date.now())) {
+			sound.carryOn();
+		}
+	}
 
 	button.addEventListener("click", () => {
 		moving = !moving;
@@ -172,7 +211,21 @@ async function start(): Promise<void> {
 	}).observe(street);
 	document.addEventListener("visibilitychange", update);
 	addEventListener("pagehide", () => {
-		save({ hour: city.hour, weather: city.weather, look, moving });
+		save({
+			hour: city.hour,
+			weather: city.weather,
+			look,
+			moving,
+			sound: sound.wanted,
+			leftAt: Date.now(),
+		});
+		// The browser may keep this page for the Back button, and must not keep its sound.
+		sound.turnOff();
+	});
+	addEventListener("pageshow", ({ persisted }) => {
+		if (persisted && carriesOver(readSaved(), Date.now())) {
+			sound.carryOn();
+		}
 	});
 
 	/** The page's own link for the storefront under the pointer. */

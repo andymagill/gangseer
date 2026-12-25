@@ -47,7 +47,10 @@ export function layout(page: Page): string {
 						></canvas>
 						<a class="logo" href="/"><span class="sr-only">Gangseer</span></a>
 						<p class="street-status" id="street-status" hidden></p>
-						<button class="button street-run" type="button" id="street-run" hidden></button>
+						<div class="street-buttons">
+							<button class="button street-run" type="button" id="street-run" hidden></button>
+							<button class="button street-sound" type="button" id="street-sound" hidden></button>
+						</div>
 					</div>
 					<nav class="menu" aria-label="Site">
 						<a class="button" href="/communities">Communities</a>

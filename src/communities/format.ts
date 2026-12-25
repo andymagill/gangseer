@@ -69,3 +69,9 @@ const monthAndDay = new Intl.DateTimeFormat("en", {
 export function dayName(day: number): string {
 	return monthAndDay.format(day * 86_400_000);
 }
+
+const dates = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+
+export function dayRange(first: number, last: number): string {
+	return dates.formatRange(first * 86_400_000, last * 86_400_000);
+}

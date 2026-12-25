@@ -77,6 +77,8 @@ Crawler rules:
 - Read only the pages needed for totals or recent threads.
 - Check lively communities more often than quiet ones.
 - Store counts and dates, never usernames.
+- Try again later when a site is down or busy, and leave a site that refuses alone for much longer.
+- Never follow a community to another site. Record the new address for a person to look at.
 
 Visiting the Gangseer website never triggers a request to a listed community. Submitting a link does, through the same crawler and rules.
 
@@ -118,7 +120,8 @@ Gangseer is written in TypeScript and runs on Cloudflare.
 | Website | Workers | Builds pages from the database |
 | Crawler | Durable Objects with timers | Spaces out requests to each site and takes readings |
 | Database | D1 | Communities, readings and private configuration |
-| Build, test and deploy | GitHub Actions | Checks changes and deploys the main branch |
+| Test | GitHub Actions | Checks changes |
+| Build and deploy | Cloudflare Workers Builds | Deploys the main branch |
 
 The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#actions) limit Actions to work on the software itself.
 
@@ -135,6 +138,9 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `candidates` | Finds waiting for review, where each came from, and the decision |
 | `lanes` | Results for each combination of source, search phrase and language |
 | `detail_status` | Which details of a community are missing or out of date |
+| `checks` | Which communities the crawler may visit, how often, and what went wrong last time |
+| `crawl_days` | How each day of crawling went |
+| `settings` | Private configuration |
 | `sources` | License and credit rules for each source of data |
 | `removals` | Opt-outs, so that removed communities are not added again |
 
@@ -144,7 +150,7 @@ Storage rules:
 - Summaries are at most 300 characters.
 - Trends are calculated from history when needed.
 - A unique index on the cleaned-up address prevents duplicates.
-- Values that change at every reading are not indexed, and nothing is written when nothing has changed.
+- Values that change at every reading are not indexed, and a check that finds nothing new only updates the time of the check.
 - Daily readings are thinned to weekly ones as they age.
 
 ## Open code, private data
@@ -157,7 +163,7 @@ Storage rules:
 | Tests with made-up communities | Spam and sorting rules, and traffic limits |
 | Build and deploy steps | Keys and passwords |
 
-Private settings live in D1. Keys live in Cloudflare's secret storage, or in GitHub's for deployment.
+Private settings live in D1. Keys live in Cloudflare, never in GitHub.
 
 Safeguards:
 
@@ -173,7 +179,7 @@ Scraping can be slowed but not fully prevented, so the site limits what is open 
 
 | Open to crawlers | Closed to crawlers |
 | --- | --- |
-| Home, about and method pages | Community pages |
+| Home, about, method and crawler pages | Community pages |
 | Introductions to each genre, type and language | The list, filters and search results |
 | Submission and removal pages | Leaderboards |
 

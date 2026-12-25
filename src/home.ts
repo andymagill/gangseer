@@ -23,7 +23,7 @@ export function homePage(): string {
 					${kinds.map(
 						(kind) =>
 							html`<li>
-								<a href="/communities?type=${kind.type}"
+								<a href="/communities?type=${kind.type}" data-kind="${kind.type}"
 									><img src="${kind.icon}" alt="" width="32" height="32" />${kind.label}</a
 								>
 							</li>`,

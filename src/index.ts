@@ -5,7 +5,10 @@ import { communityAddress, listAddress, readFilters } from "./communities/filter
 import { communityListPage } from "./communities/page.ts";
 import type { FilterOptions as Options } from "./communities/query.ts";
 import { findCommunities, findFilterOptions } from "./communities/query.ts";
+import { crawlerPage } from "./crawler/page.ts";
 import { homePage } from "./home.ts";
+
+export { Crawler } from "./crawler/crawler.ts";
 
 const securityHeaders = {
 	"Content-Security-Policy":
@@ -84,7 +87,7 @@ export default {
 		const url = new URL(request.url);
 
 		const id = /^\/communities\/([1-9]\d{0,14})$/.exec(url.pathname)?.[1];
-		if (url.pathname !== "/" && url.pathname !== "/communities" && id === undefined) {
+		if (!["/", "/communities", "/crawler"].includes(url.pathname) && id === undefined) {
 			return notFound();
 		}
 		if (request.method !== "GET" && request.method !== "HEAD") {
@@ -94,13 +97,17 @@ export default {
 			});
 		}
 		let response: Response;
-		if (url.pathname === "/") {
-			response = page(homePage());
-		} else if (id === undefined) {
+		if (id !== undefined) {
+			response = await community(Number(id), url, env);
+		} else if (url.pathname === "/communities") {
 			response = await communityList(url, env, ctx);
 		} else {
-			response = await community(Number(id), url, env);
+			response = page(url.pathname === "/" ? homePage() : crawlerPage());
 		}
 		return request.method === "HEAD" ? new Response(null, response) : response;
+	},
+
+	async scheduled(_controller, _env, ctx): Promise<void> {
+		await ctx.exports.Crawler.getByName("crawler").wake();
 	},
 } satisfies ExportedHandler<Env>;

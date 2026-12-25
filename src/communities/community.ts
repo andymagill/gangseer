@@ -1,10 +1,10 @@
-import type { Community } from "./query.ts";
+import type { Average, Community } from "./query.ts";
 import { averageDays, averagePosts, shown } from "./query.ts";
 
 /** How many weeks the chart covers. */
 const chartWeeks = 8;
 
-/** Between readings further apart than this, the posts can't be placed in one week or another. */
+/** Between totals further apart than this, new posts can't be placed in one week or another. */
 const longestGap = 14;
 
 export interface Link {
@@ -26,15 +26,14 @@ export interface Week {
 	postsPerDay: number | null;
 }
 
-export interface CommunityDetails extends Community {
+export interface CommunityDetails extends Omit<Community, "postsPerDay"> {
 	posts_total: number | null;
 	online: number | null;
 	last_checked_at: number | null;
 	links: Array<Link>;
 	games: Array<string>;
 	tags: Array<string>;
-	/** The first and last readings behind `postsPerDay`. */
-	averagedDays: { first: number; last: number } | null;
+	average: Average | null;
 	weeks: Array<Week>;
 }
 
@@ -49,19 +48,24 @@ function totalOn(day: number, readings: Array<Reading>): number | null {
 		return next.posts_total;
 	}
 	const previous = readings[after - 1];
-	if (previous === undefined || next.day - previous.day > longestGap) {
+	const posts = previous === undefined ? null : next.posts_total - previous.posts_total;
+	// Checks that find the same total add no reading, so a gap between equal totals is a quiet time.
+	if (previous === undefined || (posts !== 0 && next.day - previous.day > longestGap)) {
 		return null;
 	}
 	const share = (day - previous.day) / (next.day - previous.day);
 	return previous.posts_total + share * (next.posts_total - previous.posts_total);
 }
 
-/** Average posts a day for each of the last eight weeks, counted back from the latest reading. */
-export function weeklyPosts(readings: Array<Reading>): Array<Week> {
-	const latest = readings.at(-1);
-	if (latest === undefined) {
+/** Average posts a day for each of the last eight weeks, counted back from the latest check. */
+export function weeklyPosts(found: Array<Reading>, checkedAt: number | null): Array<Week> {
+	const last = found.at(-1);
+	if (last === undefined) {
 		return [];
 	}
+	// The latest check found the same total as the last reading.
+	const latest = { ...last, day: Math.max(last.day, Math.floor((checkedAt ?? 0) / 86_400)) };
+	const readings = latest.day > last.day ? [...found, latest] : found;
 	return Array.from({ length: chartWeeks }, (_, index) => {
 		const day = latest.day - 7 * (chartWeeks - 1 - index);
 		const start = totalOn(day - 7, readings);
@@ -85,9 +89,7 @@ export async function findCommunity(
 			FROM communities WHERE id = ? AND ${shown}`,
 		)
 		.bind(id)
-		.first<
-			Omit<CommunityDetails, "links" | "games" | "tags" | "postsPerDay" | "averagedDays" | "weeks">
-		>();
+		.first<Omit<CommunityDetails, "links" | "games" | "tags" | "average" | "weeks">>();
 	if (community === null) {
 		return null;
 	}
@@ -116,26 +118,26 @@ export async function findCommunity(
 		db
 			.prepare(
 				`SELECT day, posts_total FROM history
-				WHERE community_id = ? AND day >= ? AND posts_total IS NOT NULL ORDER BY day`,
+				WHERE community_id = ?1 AND posts_total IS NOT NULL AND day >= coalesce((
+					SELECT max(day) FROM history
+					WHERE community_id = ?1 AND day <= ?2 AND posts_total IS NOT NULL
+				), ?2)
+				ORDER BY day`,
 			)
-			.bind(id, today - 7 * chartWeeks - 2 * longestGap)
+			.bind(id, today - 7 * chartWeeks - longestGap)
 			.all<Reading>(),
 	]);
 
-	const recent = history.results.filter(({ day }) => day >= today - averageDays);
-	const postsPerDay = averagePosts(recent);
-	const first = recent[0];
-	const last = recent.at(-1);
+	const readings = history.results;
+	// When the latest check found no total, the last one can't be taken to hold until then.
+	const checkedAt = community.posts_total === null ? null : community.last_checked_at;
+	const start = readings.findLastIndex(({ day }) => day <= today - averageDays);
 	return {
 		...community,
 		links: links.results,
 		games: games.results.map(({ name }) => name),
 		tags: tags.results.map(({ tag }) => tag),
-		postsPerDay,
-		averagedDays:
-			postsPerDay === null || first === undefined || last === undefined
-				? null
-				: { first: first.day, last: last.day },
-		weeks: weeklyPosts(history.results),
+		average: averagePosts(readings.slice(Math.max(start, 0)), checkedAt),
+		weeks: weeklyPosts(readings, checkedAt),
 	};
 }

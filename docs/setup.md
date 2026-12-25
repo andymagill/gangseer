@@ -34,6 +34,7 @@ Open the address that `npm run dev` prints. No Cloudflare account is needed to r
 | --- | --- |
 | `npm run dev` | Runs the site locally and reloads it when a file changes |
 | `npm run db:migrate` | Creates the local database, or applies new changes to it |
+| `npm run db:migrate:live` | Applies new changes to the live database. See [Database changes](#database-changes) |
 | `npm run db:sample` | Replaces everything in the local database with 10,000 made-up communities |
 | `npm run typecheck` | Checks types |
 | `npm run lint` | Checks types and code quality |
@@ -50,7 +51,56 @@ Keep local keys in `.dev.vars` or `.env`. Git ignores both, along with the local
 
 ## Deployment
 
-GitHub Actions deploys the `main` branch. It needs a Cloudflare API token that is limited to this project, stored as a GitHub Actions secret that only the deploy job can read. Keys used by the running site go in Cloudflare's secret storage instead.
+Cloudflare is connected to this repository through [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/). Every merge to `main` builds and deploys the site to <https://gangseer.andymagill.workers.dev>. Cloudflare holds the key it deploys with, so GitHub stores none. Don't add a deploy job to GitHub Actions, because the two would deploy over each other.
+
+The settings are in the Cloudflare dashboard, under Workers & Pages, `gangseer`, Settings, Build. Keep **Enable Preview Builds** off: it builds every branch, drafts included, and the previews would use the live database. Keys used by the running site go in Cloudflare's secret storage.
+
+### Database changes
+
+Deploying doesn't change the live database. When a pull request adds a file to `migrations/`, apply it just before merging, from that branch:
+
+```sh
+npx cf auth login
+npm run db:migrate:live
+```
+
+The site that is already running has to work with the changed tables, so add columns and tables first, and remove old ones in a later pull request.
+
+### Private settings
+
+Tunable numbers are rows in the `settings` table of the live database, never in this repository. Each value is a whole number. A missing or invalid one stops the crawler with an error that names the setting but not its value.
+
+| Setting | What it sets |
+| --- | --- |
+| `crawler_enabled` | 1 switches the crawler on and 0 switches it off. Without this setting it is off. |
+| `crawler_checks_per_day` | The most communities it checks in a day |
+| `crawler_sites_at_once` | How many sites it contacts at the same time |
+| `crawler_site_gap_seconds` | Time between two requests to one site, at least 10 |
+| `crawler_timeout_seconds` | How long it waits for an answer |
+| `crawler_max_page_kilobytes` | The largest page it reads |
+| `crawler_lively_within_days`, `crawler_quiet_within_days` | How recent the latest post is for a lively community, and for a quiet one. Any other is dormant. |
+| `crawler_lively_every_days`, `crawler_quiet_every_days`, `crawler_dormant_every_days` | Days between checks for each |
+| `history_daily_for_days` | How long daily readings are kept before they are thinned to weekly ones |
+
+To set one, open the database in the Cloudflare dashboard, under Storage & Databases, D1, and run this in its console:
+
+```sql
+INSERT INTO settings VALUES ('setting_name', 1) ON CONFLICT DO UPDATE SET value = excluded.value;
+```
+
+### The crawler
+
+Cloudflare wakes the crawler every hour. While it is switched on, it plans the day's checks once and works through them. To stop it at any moment, set `crawler_enabled` to 0. It sends no new requests after that.
+
+It only visits communities that have a row in the `checks` table, so adding that row is what approves a site for visits. The same table shows what went wrong when a check failed. Each row of `crawl_days` shows how one day went, including how many of the checks that were due were finished.
+
+### Undo a bad deployment
+
+1. In the Cloudflare dashboard, open Workers & Pages, `gangseer`, Deployments.
+2. Open the menu beside the last good version and choose **Rollback**.
+3. Revert the pull request on GitHub. Otherwise the next merge deploys the same problem again.
+
+A rollback changes the code but not the database. If a database change caused the problem, fix it with a new migration file. To recover lost data, use [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/), which restores the whole database to an earlier moment and discards everything written since.
 
 ## Before you commit
 

@@ -6,6 +6,17 @@ export default defineConfig({
 	plugins: [cloudflare()],
 	// The content security policy blocks files that are written into the page or style sheet.
 	build: { assetsInlineLimit: 0 },
+	environments: {
+		// The street's script runs in the browser. Its address is in src/street/script.ts.
+		client: {
+			build: {
+				rollupOptions: {
+					input: { street: "src/street/main.ts" },
+					output: { entryFileNames: "[name].js" },
+				},
+			},
+		},
+	},
 	fmt: { useTabs: true, ignorePatterns: ["**/*.md", "assets/**"] },
 	lint: {
 		extends: [workersLint],

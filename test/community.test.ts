@@ -85,8 +85,7 @@ describe("community address", () => {
 describe("community details", () => {
 	it("averages the posts and says which days it used", async () => {
 		const community = await findCommunity(db, 1, today);
-		expect(community?.postsPerDay).toBe(30);
-		expect(community?.averagedDays).toEqual({ first: today - 20, last: today });
+		expect(community?.average).toEqual({ postsPerDay: 30, first: today - 20, last: today });
 	});
 
 	it("leaves out links whose source may not be shown", async () => {
@@ -100,12 +99,15 @@ describe("community details", () => {
 
 describe("weekly posts", () => {
 	it("needs readings at most two weeks apart", () => {
-		const weeks = weeklyPosts([
-			{ day: 100, posts_total: 0 },
-			{ day: 130, posts_total: 900 },
-			{ day: 144, posts_total: 1040 },
-			{ day: 151, posts_total: 1180 },
-		]);
+		const weeks = weeklyPosts(
+			[
+				{ day: 100, posts_total: 0 },
+				{ day: 130, posts_total: 900 },
+				{ day: 144, posts_total: 1040 },
+				{ day: 151, posts_total: 1180 },
+			],
+			null,
+		);
 		expect(weeks.map(({ day }) => day)).toEqual([102, 109, 116, 123, 130, 137, 144, 151]);
 		expect(weeks.map(({ postsPerDay }) => postsPerDay)).toEqual([
 			null,
@@ -120,16 +122,32 @@ describe("weekly posts", () => {
 	});
 
 	it("are unknown when the total falls, and zero when it stays the same", () => {
-		const weeks = weeklyPosts([
-			{ day: 100, posts_total: 500 },
-			{ day: 107, posts_total: 400 },
-			{ day: 114, posts_total: 400 },
-		]);
+		const weeks = weeklyPosts(
+			[
+				{ day: 100, posts_total: 500 },
+				{ day: 107, posts_total: 400 },
+				{ day: 114, posts_total: 400 },
+			],
+			null,
+		);
 		expect(weeks.slice(-2).map(({ postsPerDay }) => postsPerDay)).toEqual([null, 0]);
 	});
 
+	it("count the time between equal totals and up to the latest check as quiet", () => {
+		const weeks = weeklyPosts(
+			[
+				{ day: 60, posts_total: 100 },
+				{ day: 130, posts_total: 100 },
+				{ day: 137, posts_total: 170 },
+			],
+			151 * 86_400,
+		);
+		expect(weeks.at(-1)?.day).toBe(151);
+		expect(weeks.map(({ postsPerDay }) => postsPerDay)).toEqual([0, 0, 0, 0, 0, 10, 0, 0]);
+	});
+
 	it("are empty without readings", () => {
-		expect(weeklyPosts([])).toEqual([]);
+		expect(weeklyPosts([], null)).toEqual([]);
 	});
 });
 
@@ -147,8 +165,7 @@ describe("community page", () => {
 		online: null,
 		last_post_day: null,
 		last_checked_at: null,
-		postsPerDay: null,
-		averagedDays: null,
+		average: null,
 		links: [],
 		games: [],
 		tags: [],

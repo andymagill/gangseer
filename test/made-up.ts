@@ -1,0 +1,59 @@
+import { env } from "cloudflare:workers";
+import type { Settings } from "../src/settings.ts";
+
+/** Obviously made up. The real values are private and must never be copied here. */
+export const madeUpSettings: Settings = {
+	crawler_enabled: 1,
+	crawler_checks_per_day: 111,
+	crawler_sites_at_once: 2,
+	crawler_site_gap_seconds: 77,
+	crawler_timeout_seconds: 5,
+	crawler_max_page_kilobytes: 22,
+	crawler_lively_within_days: 3,
+	crawler_quiet_within_days: 33,
+	crawler_lively_every_days: 2,
+	crawler_quiet_every_days: 11,
+	crawler_dormant_every_days: 44,
+	history_daily_for_days: 55,
+};
+
+export async function saveSettings(settings: Settings): Promise<void> {
+	await env.DB.batch(
+		Object.entries(settings).map(([name, value]) =>
+			env.DB.prepare(
+				"INSERT INTO settings VALUES (?1, ?2) ON CONFLICT DO UPDATE SET value = ?2",
+			).bind(name, value),
+		),
+	);
+}
+
+export const phpbbPage = (statistics: string, extra = ""): string => `<!DOCTYPE html>
+<html lang="en-gb"><head><title>Tin Lantern Boards</title>
+<link rel="alternate" type="application/atom+xml" href="/app.php/feed?sid=1">
+<link rel="alternate" type="application/atom+xml" href="/app.php/feed/topics">
+</head><body id="phpbb" class="section-index">
+<a href="./viewforum.php?f=2">Old consoles</a> ${extra}
+<div class="stat-block online-list"><h3>Who is online</h3>
+<p>In total there are <strong>7</strong> users online<br>Registered users: <strong>MoonlitOtter</strong></p></div>
+${statistics}
+<footer>Powered by phpBB® Forum Software © phpBB Limited</footer></body></html>`;
+
+export const phpbbStatistics = `<div class="stat-block statistics"><h3>Statistics</h3>
+<p>Total posts <strong>54321</strong> &bull; Total topics <strong>987</strong> &bull; Total members <strong>65</strong>
+&bull; Our newest member <strong><a href="./memberlist.php">CopperBadger</a></strong></p></div>`;
+
+export const smfPage = (line: string): string => `<!DOCTYPE html>
+<html><head><title>Kettle Quest Club</title>
+<script>var smf_theme_url = "https://kettle.example/Themes"; var smf_scripturl = "https://kettle.example/index.php";</script>
+<link rel="alternate" type="application/rss+xml" href="https://kettle.example/index.php?action=.xml;type=rss2">
+</head><body><div id="info_center"><p class="inline">${line}</p>
+<p class="inline">Online: 12 Guests, 3 Users: VelvetTurnip</p></div></body></html>`;
+
+export const xenforoPage = (statistics: string): string => `<!DOCTYPE html>
+<html id="XF" lang="de-DE" data-xf="2.3"><head><title>Marmor Parade</title>
+<link rel="alternate" type="application/rss+xml" href="/forums/-/index.rss"></head>
+<body><time class="u-dt" datetime="2027-05-03T10:00:00+0200">Montag</time>${statistics}</body></html>`;
+
+export const discoursePage = `<!DOCTYPE html><html lang="en"><head><title>Foggy Compass</title>
+<meta name="generator" content="Discourse 3.9.0 - https://github.com/discourse/discourse version 0f0f">
+</head><body></body></html>`;

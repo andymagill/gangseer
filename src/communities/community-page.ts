@@ -8,6 +8,7 @@ import type { Filters } from "./filters.ts";
 import { listAddress } from "./filters.ts";
 import {
 	dayName,
+	dayRange,
 	daysAgo,
 	languageNames,
 	nameOf,
@@ -51,7 +52,7 @@ function stat(label: string, value: string | null, note: string, extra?: Html | 
 }
 
 function stats(community: CommunityDetails, now: number, charted: boolean): Html {
-	const { postsPerDay, averagedDays, last_post_day: lastPostDay } = community;
+	const { average, last_post_day: lastPostDay } = community;
 	const checkedAt = community.last_checked_at;
 	/** Where a number came from and how old it is, or why it is missing. */
 	const note = (value: number | null): string => {
@@ -73,11 +74,11 @@ function stats(community: CommunityDetails, now: number, charted: boolean): Html
 		<dl class="stats">
 			${stat(
 				"Posts a day",
-				postsPerDay === null ? null : rate(postsPerDay),
-				averagedDays === null
+				average === null ? null : rate(average.postsPerDay),
+				average === null
 					? "Our readings can't show this yet"
-					: `Our average from its post totals, ${dayName(averagedDays.first)} to ${dayName(averagedDays.last)}`,
-				postsPerDay !== null && activityBar(postsPerDay),
+					: `Our average from its post totals, ${dayRange(average.first, average.last)}`,
+				average !== null && activityBar(average.postsPerDay),
 			)}
 			${stat(
 				"Last post",

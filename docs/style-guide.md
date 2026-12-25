@@ -88,8 +88,11 @@ The header is a small city that runs on its own. The full behavior is in [#40](h
 
 - Each of the eight storefronts stands for one kind of group.
 - The header is about 350 pixels tall on a laptop. Keep the sky short.
-- The clock is part of the city, on the pizza shop's roof. The status label sits at the bottom left. Pause and mute sit at the bottom right.
+- The clock is part of the city, on the pizza shop's roof. The status label sits at the bottom left, as white text with a dark outline and no box. Pause and mute sit at the bottom right.
 - On narrow screens the menu moves below the street, so that it does not cover the clock and the billboard.
+- Clicking a storefront follows the page's own link to that kind of group, so the street never does anything that the links can't.
+- The city's hour, weather, view and pause button carry over from page to page during a visit. Switching between day and night moves the city to that time.
+- The header shows a still picture of the street until the moving one is ready, or if it can't run.
 - New characters come from an established sprite artist, with a license that allows reuse. Do not draw them for the project.
 
 ### Files
@@ -104,6 +107,15 @@ The header is a small city that runs on its own. The full behavior is in [#40](h
 | `map.json` | Where the windows, shops, signs and clouds are |
 
 To open one shop, draw the shut street and copy that shop's part of the open street over it.
+
+The code is in `src/street`:
+
+| File | What it does |
+| --- | --- |
+| `shops.ts` | Opening hours, doors and signs |
+| `city.ts` | Moves the people, vehicles, shops and weather. It draws nothing, so the tests can run it. |
+| `painter.ts`, `clock.ts` | Draw the city on a canvas |
+| `main.ts` | Starts the city in the page and handles the pause button, dragging and clicks |
 
 To change the art, edit a script and run it again. The scripts need Python 3.9 or later with Pillow and NumPy:
 

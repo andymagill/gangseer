@@ -126,31 +126,52 @@ a:hover {
 /* The street */
 
 .street {
-	display: flex;
-	justify-content: space-between;
-	align-items: flex-start;
-	gap: 8px 20px;
+	position: relative;
+	overflow: hidden;
 	height: 350px;
 	padding: 14px max(20px, calc(50% - 580px));
-	/* Pixel art is shown at exactly twice its size. */
+	/* A still picture, for when the moving one doesn't start. Pixel art is shown at exactly
+	   twice its size. */
 	background:
 		var(--street-art) 50% 100% / 1280px 312px repeat-x,
 		var(--sky-art) 50% 0 / auto 350px repeat-x;
 	image-rendering: pixelated;
 }
 
+.street canvas {
+	position: absolute;
+	bottom: 0;
+	left: 0;
+	image-rendering: pixelated;
+	touch-action: pan-y;
+}
+
 .logo {
-	flex: 0 1 372px;
+	position: relative;
+	display: block;
+	width: 372px;
+	max-width: 100%;
+	/* The frame has 14 empty rows above the lettering. This puts the lettering level with the
+	   menu, and keeps it clear of the rooftops. */
+	margin-top: -15px;
 	aspect-ratio: 372 / 96;
 	background: url("../assets/logo-wobble.png") 0 0 / 1200% 100%;
 	image-rendering: pixelated;
 }
 
-/* It stops within five seconds, because there is no pause button yet. */
+/* Without the pause button, it stops within five seconds. */
 @media (prefers-reduced-motion: no-preference) {
 	.logo {
 		animation: wobble 996ms steps(12, jump-none) 4;
 	}
+}
+
+[data-state="moving"] .logo {
+	animation: wobble 996ms steps(12, jump-none) infinite;
+}
+
+[data-state="paused"] .logo {
+	animation: none;
 }
 
 @keyframes wobble {
@@ -159,7 +180,54 @@ a:hover {
 	}
 }
 
+.street-status {
+	position: absolute;
+	bottom: 12px;
+	left: 14px;
+	color: #fff;
+	font-size: 16px;
+	font-weight: 600;
+	/* A 2 pixel outline, so the words read over any part of the street without a box. */
+	text-shadow:
+		-2px -2px 0 #140f18,
+		0 -2px 0 #140f18,
+		2px -2px 0 #140f18,
+		-2px 0 0 #140f18,
+		2px 0 0 #140f18,
+		-2px 2px 0 #140f18,
+		0 2px 0 #140f18,
+		2px 2px 0 #140f18;
+}
+
+.button.street-run {
+	position: absolute;
+	right: 14px;
+	bottom: 12px;
+	width: 46px;
+	padding: 0;
+}
+
+/* The pause and play signs, drawn on a grid of 14 by 14. */
+.street-run::before {
+	width: 28px;
+	height: 28px;
+	background: currentcolor;
+	clip-path: path("M4 2h8v24H4zM16 2h8v24h-8z");
+	content: "";
+}
+
+[data-state="paused"] .street-run::before {
+	clip-path: path("M6 2h4v2h4v2h4v4h4v2h2v4h-2v2h-4v4h-4v2h-4v2H6z");
+}
+
+header {
+	position: relative;
+}
+
 .menu {
+	position: absolute;
+	top: 14px;
+	right: max(20px, calc(50% - 580px));
 	display: flex;
 	gap: 10px;
 }
@@ -199,8 +267,8 @@ a:hover {
 	cursor: pointer;
 }
 
-.button[hidden] {
-	display: none;
+[hidden] {
+	display: none !important;
 }
 
 .button:hover {
@@ -571,23 +639,34 @@ h3:has(+ .topics) {
 	color: #fff;
 }
 
+@media (min-width: 1700px) {
+	.street {
+		height: 480px;
+		background-size:
+			1920px 468px,
+			auto 480px;
+	}
+}
+
+/* Starts at the same place as the moving street, so that nothing jumps when that takes over. */
+@media (max-width: 1279px) {
+	.street {
+		background-position:
+			min(0px, 50vw - 452px) 100%,
+			50% 0;
+	}
+}
+
 @media (max-width: 860px) {
 	.street {
-		flex-wrap: wrap;
-		align-content: flex-start;
-		height: auto;
-		padding: 14px 14px 0;
-		background-position:
-			50% 38px,
-			50% 0;
+		padding: 14px;
 	}
 
 	/* The menu sits below the street, so that it doesn't cover the shops. */
 	.menu {
-		width: calc(100% + 28px);
-		margin: 240px -14px 0;
+		position: static;
+		flex-wrap: wrap;
 		padding: 14px 14px 0;
-		background: var(--page);
 	}
 
 	.columns {

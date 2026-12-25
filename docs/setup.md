@@ -38,7 +38,7 @@ Open the address that `npm run dev` prints. No Cloudflare account is needed to r
 | `npm run check` | Checks formatting, types and code quality, then runs the tests |
 | `npm run build` | Builds the site without deploying it |
 
-Run `npm run check` before opening a pull request.
+Run `npm run check` before opening a pull request. GitHub Actions runs it again on each pull request, along with the build, and uses no keys or live data.
 
 Development uses a local D1 database, never the live one. Database changes are numbered SQL files in `migrations/`, applied locally first. Fill the local database with made-up communities only.
 

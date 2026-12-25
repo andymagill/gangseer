@@ -1,3 +1,6 @@
+import type { LeadMentions } from "../discovery/mentions.ts";
+import { findLeadMentions, isLeftOut, mentionedBySeveral } from "../discovery/mentions.ts";
+import type { Unopened } from "../discovery/unopened.ts";
 import type { Scope } from "../sorting/scope.ts";
 import type { TypedDetails } from "./details.ts";
 import { isLatest } from "./decide.ts";
@@ -32,8 +35,15 @@ export interface Find {
 	from_name: string | null;
 	from_language: string | null;
 	from_status: string | null;
+	/** Why the crawler can't open it, which makes it a possible second-hand listing. */
+	unopened: Unopened | null;
+	/** The approved communities that link to it. */
+	mentions: LeadMentions;
 	duplicates: Duplicates;
 }
+
+/** What the database says about a find by itself. */
+type PlainFind = Omit<Find, "duplicates" | "mentions">;
 
 /** Something we already know that could be the same community. */
 export interface Duplicate {
@@ -90,11 +100,12 @@ export async function countWaiting(db: D1Database): Promise<Waiting> {
 }
 
 const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.scope, find.scope_reason,
-		find.found_at, find.decision, find.community_id, sources.name AS source, sources.can_display,
+		find.found_at, find.decision, find.community_id, find.unopened, sources.name AS source, sources.can_display,
 		origin.id AS from_id,
 		origin.name AS from_name, origin.language AS from_language, origin.status AS from_status
 	FROM candidates AS find JOIN sources ON sources.id = find.source_id
-	LEFT JOIN communities AS origin ON origin.id = find.found_from`;
+	LEFT JOIN communities AS origin ON origin.id = find.found_from
+		AND NOT ${isLeftOut("find.found_from")}`;
 
 /**
  * Spellings of a name to look for. The database ignores case in A to Z only, so other alphabets
@@ -142,7 +153,7 @@ type Match = Omit<Duplicate, "kind" | "why"> & { find: number; exact: number };
 
 async function findDuplicates(
 	db: D1Database,
-	finds: Array<Omit<Find, "duplicates">>,
+	finds: Array<PlainFind>,
 ): Promise<Map<number, Duplicates>> {
 	const sites = finds.flatMap(({ id, url_key: key, community_id: own }) =>
 		key === null ? [] : [{ find: id, own, key, text: /^[^/?]*/.exec(key)?.[0] }],
@@ -217,35 +228,42 @@ async function findDuplicates(
 	);
 }
 
-async function withDuplicates(
-	db: D1Database,
-	finds: Array<Omit<Find, "duplicates">>,
-): Promise<Array<Find>> {
-	const duplicates = finds.length === 0 ? undefined : await findDuplicates(db, finds);
+async function withDetails(db: D1Database, finds: Array<PlainFind>): Promise<Array<Find>> {
+	const [duplicates, mentions] =
+		finds.length === 0
+			? []
+			: await Promise.all([
+					findDuplicates(db, finds),
+					findLeadMentions(
+						db,
+						finds.map(({ id }) => id),
+					),
+				]);
 	return finds.map((find) => ({
 		...find,
+		mentions: mentions?.get(find.id) ?? { shown: [], total: 0 },
 		duplicates: duplicates?.get(find.id) ?? { shown: [], more: false },
 	}));
 }
 
-/** The finds that wait for a decision, oldest first. */
+/** The finds that wait for a decision: those that several communities mention, then the oldest. */
 export async function waitingFinds(db: D1Database, page: number): Promise<Array<Find>> {
 	const { results } = await db
 		.prepare(
 			`${findColumns} WHERE find.decision = 'pending'
-			ORDER BY find.found_at, find.id LIMIT ? OFFSET ?`,
+			ORDER BY ${mentionedBySeveral} DESC, find.found_at, find.id LIMIT ? OFFSET ?`,
 		)
 		.bind(pageSize, (page - 1) * pageSize)
-		.all<Omit<Find, "duplicates">>();
-	return withDuplicates(db, results);
+		.all<PlainFind>();
+	return withDetails(db, results);
 }
 
 export async function oneFind(db: D1Database, id: number): Promise<Find | undefined> {
 	const { results } = await db
 		.prepare(`${findColumns} WHERE find.id = ?`)
 		.bind(id)
-		.all<Omit<Find, "duplicates">>();
-	const [find] = await withDuplicates(db, results);
+		.all<PlainFind>();
+	const [find] = await withDetails(db, results);
 	return find;
 }
 

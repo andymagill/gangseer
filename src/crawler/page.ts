@@ -34,6 +34,11 @@ export function crawlerPage(): string {
 					topics. It checks a community once a day at most.
 				</li>
 				<li>
+					Now and then it opens the front page of a listed community once more, to see which other
+					gaming communities it links to. It keeps their addresses and names for a person to review,
+					and shows your own chat or wiki on your listing.
+				</li>
+				<li>
 					If your front page redirects to another site, it follows that once, under the other site's
 					own rules, and notes the new address for a person to look at. It takes no numbers there.
 				</li>

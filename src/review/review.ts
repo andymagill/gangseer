@@ -92,9 +92,12 @@ function wholeNumber(text: string | null): number | undefined {
 }
 
 async function decideFind(env: ReviewEnv, id: number, values: URLSearchParams): Promise<Response> {
-	const decision = (["approved", "parked", "rejected", "adult"] satisfies Array<FindDecision>).find(
-		(known) => known === values.get("decision"),
-	);
+	const secondHand = values.get("decision") === "second-hand";
+	const decision = secondHand
+		? "approved"
+		: (["approved", "parked", "rejected", "adult"] satisfies Array<FindDecision>).find(
+				(known) => known === values.get("decision"),
+			);
 	if (decision === undefined) {
 		return invalid();
 	}
@@ -109,8 +112,10 @@ async function decideFind(env: ReviewEnv, id: number, values: URLSearchParams): 
 	const typed = readDetails(values);
 	const { details, problems } = checkDetails(typed);
 	const mayList =
-		obstacle(obstacles) === undefined && (decision === "parked" || hasEvidence(obstacles));
-	if (mayList && details !== undefined && (await list(env.DB, id, decision, details))) {
+		obstacle(obstacles) === undefined &&
+		(decision === "parked" || hasEvidence(obstacles)) &&
+		(!secondHand || obstacles.canBeSecondHand === 1);
+	if (mayList && details !== undefined && (await list(env.DB, id, decision, details, secondHand))) {
 		return goToNotice("/review", decision);
 	}
 	// Reads it again, because something else may have been decided a moment ago.

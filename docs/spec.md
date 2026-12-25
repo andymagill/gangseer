@@ -81,6 +81,17 @@ The crawler reads directories and repeated searches under the same rules as any 
 - A source that fails is left alone for a while, and one that refuses for much longer. Nothing is opened on another site that it leads to, because nobody has read the terms there.
 - No general web search provider is chosen. One can be added only if its terms allow the results to be kept.
 
+### Links from approved communities
+
+On a slow schedule, the crawler opens the front pages of approved communities to see where they link to. Only listed, measured communities without a removal request count, and only those that a person lets the crawler visit. Leads are never followed themselves, so spam can't spread.
+
+- A link to the community's own chat, wiki or group is attached to its listing. It has to be clear that it is theirs: a wiki on their own domain, or the only invitation on the page that doesn't name someone else. Links that a person corrected are never changed.
+- Shops, share buttons, social networks, makers of forum software, paid links and links that members posted are left out.
+- The rest become leads, one for each site. Each lead remembers every approved community that links to it, and the latest day.
+- Chat servers and other closed platforms are never opened. A lead there, or one that refuses the crawler, is marked as a possible second-hand listing, and a person decides.
+- A link to a group that already has a listing counts as a mention, which keeps a second-hand group on the site.
+- Nothing is saved about, or shown from, a community that is removed or asked for it.
+
 ### Sources and credits
 
 Every fact can be traced to its source, and each source has rules that pages follow by themselves.
@@ -127,7 +138,8 @@ The owner decides about finds and removal requests at `/review`. There are no ac
 - Each find shows its address, where it came from and possible duplicates: listings, other finds and removals at the same site, and listings and finds with the same name.
 - A find that was sorted shows the suggestion and the reason for it. The suggestion decides nothing.
 - A find is approved, rejected, parked as single-game or marked as adult content. A community that asked to be removed can't be approved.
-- A find with an address becomes a measured listing. One known only by name becomes a second-hand listing, and needs a mention by another community.
+- Finds that several approved communities link to come first, then the oldest. Each shows who links to it and when that was last seen.
+- A find with an address becomes a measured listing. One that the crawler can't open can become a second-hand listing instead, if an approved community links to it. One known only by name is always second-hand, and needs a mention by another community.
 - Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
 - The page with decisions counts how often the reviewer agreed with the suggestions, so that their accuracy is known. Undone decisions, rejected finds and adult content don't count.
 - Approving a community doesn't let the crawler visit it. That is a separate decision.
@@ -199,7 +211,9 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `community_tags` | Short labels for a community, such as "turn-based" |
 | `community_search` | The full-text index of names, summaries, games and tags |
 | `history` | One small row of whole numbers per reading |
-| `candidates` | Finds waiting for review, where each came from, which lane found it, the suggested scope and why, and the decision |
+| `candidates` | Finds waiting for review, where each came from, which lane found it, the suggested scope and why, why it couldn't be opened, and the decision |
+| `lead_mentions` | Which approved communities link to a waiting find, and when that was last seen. Copied into `mentions` when it is approved or parked. |
+| `link_looks` | When the links of each community were last looked at |
 | `decisions` | What was decided in the review queue and when, undone decisions included, and what the sorting had suggested |
 | `discovery_sources` | How discovery reads a source: the reader, the address, the limits, whether its results may be kept, and the latest problem |
 | `lanes` | Each combination of source, search phrase and language that discovery can use, and how far it has got |

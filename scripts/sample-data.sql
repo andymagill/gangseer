@@ -75,6 +75,36 @@ WHERE communities.id IN (10001, 10003, 10005, 10006);
 
 UPDATE communities SET last_checked_at = unixepoch() - 7200 - id % 40 * 3600;
 
+-- Second-hand groups, known only from mentions. The first few are written by hand.
+INSERT INTO communities
+	(id, url, url_key, name, summary, type, scope, evidence, status, language, region)
+SELECT column1, 'https://' || column2, column2, column3, column4, column5, 'multi', 'second-hand',
+	'listed', column6, column7
+FROM (VALUES
+	(20001, 'chat.midnight-browser.example', 'Midnight Browser Club', 'Weekly browser-game races.', 'web-games', 'en', NULL),
+	(20002, NULL, 'Oficina do Fliperama', 'Arcade repairs, one cabinet at a time.', 'retro', 'pt-BR', 'BR'),
+	(20003, 'paper-and-dice.example', '紙とサイコロ', '紙とペンで遊ぶ人たちの集まり。', 'genre', 'ja', 'JP'),
+	(20004, NULL, 'The Extraordinarily Long-Winded Lantern Society', NULL, NULL, NULL, NULL)
+);
+WITH RECURSIVE numbers (n) AS (SELECT 5 UNION ALL SELECT n + 1 FROM numbers WHERE n < 60)
+INSERT INTO communities (id, name, summary, type, scope, evidence, status, language, region)
+SELECT 20000 + n, 'Rumored Crew ' || n, 'Someone said they play on weekends.', type, 'multi',
+	'second-hand', 'listed', language, region
+FROM numbers JOIN communities ON id = n;
+
+-- The last one was mentioned too long ago to be shown.
+INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day)
+SELECT id, 10001 + id % 7, iif(url IS NULL, 'name', 'link'),
+	unixepoch() / 86400 - iif(id = 20060, 5000, (id - 20000) * 3)
+FROM communities WHERE evidence = 'second-hand';
+INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day)
+SELECT id, 10009, 'name', unixepoch() / 86400 - 200 FROM communities
+WHERE evidence = 'second-hand' AND id % 3 = 0 AND id < 20060;
+
+-- Made up, like everything here. The live value is private.
+INSERT INTO settings VALUES ('second_hand_shown_for_days', 1000)
+ON CONFLICT DO UPDATE SET value = excluded.value;
+
 INSERT INTO community_links (community_id, url, kind) VALUES
 	(10001, 'https://sample-10001.example', 'forum'),
 	(10001, 'https://wiki.sample-10001.example', 'wiki'),

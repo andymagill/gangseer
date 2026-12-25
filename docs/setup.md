@@ -81,6 +81,7 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `crawler_lively_within_days`, `crawler_quiet_within_days` | How recent the latest post is for a lively community, and for a quiet one. Any other is dormant. |
 | `crawler_lively_every_days`, `crawler_quiet_every_days`, `crawler_dormant_every_days` | Days between checks for each |
 | `history_daily_for_days` | How long daily readings are kept before they are thinned to weekly ones |
+| `second_hand_shown_for_days` | How long a second-hand group is shown after its latest mention. Without this setting, none are shown. The crawler doesn't need it. |
 
 To set one, open the database in the Cloudflare dashboard, under Storage & Databases, D1, and run this in its console:
 
@@ -93,6 +94,18 @@ INSERT INTO settings VALUES ('setting_name', 1) ON CONFLICT DO UPDATE SET value 
 Cloudflare wakes the crawler every hour. While it is switched on, it plans the day's checks once and works through them. To stop it at any moment, set `crawler_enabled` to 0. It sends no new requests after that.
 
 It only visits communities that have a row in the `checks` table, so adding that row is what approves a site for visits. The same table shows what went wrong when a check failed. Each row of `crawl_days` shows how one day went, including how many of the checks that were due were finished.
+
+### Second-hand groups
+
+A second-hand group is a row in `communities` with `evidence` set to `second-hand`, and a row in `mentions` for each community that mentions it. It is shown while a listed community has mentioned it recently enough.
+
+Once a person has seen the group itself, change the row instead of adding a new one, so that its page keeps its address:
+
+```sql
+UPDATE communities SET evidence = 'measured', url = 'https://forum.example/', url_key = 'forum.example' WHERE id = 123;
+```
+
+`url_key` is the address as `addressKey` in `src/address.ts` writes it. If the change is refused because that key is taken, the group already has a listing, so set the second-hand row's `status` to `hidden`. Numbers appear after the crawler has checked it, which needs a row in `checks`.
 
 ### Undo a bad deployment
 

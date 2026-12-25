@@ -1,5 +1,5 @@
 import { html } from "./html.ts";
-import { kinds } from "./kinds.ts";
+import { kinds, secondHand } from "./kinds.ts";
 import { layout } from "./layout.ts";
 
 /** Open to crawlers, so it must never show community names, counts or rankings. */
@@ -28,6 +28,11 @@ export function homePage(): string {
 								>
 							</li>`,
 					)}
+					<li>
+						<a href="${secondHand.address}" data-kind="second-hand"
+							><img src="${secondHand.icon}" alt="" width="32" height="32" />${secondHand.label}</a
+						>
+					</li>
 				</ul>
 			</nav>`,
 	});

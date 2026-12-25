@@ -351,13 +351,13 @@ function findTexts(find: Find): Array<string | null> {
 function recommendedPanel({ items, until }: Recommended): Html | false {
 	return (
 		items.length > 0 &&
-		html`<section class="panel" aria-labelledby="recommended">
+		html`<section class="panel intro" aria-labelledby="recommended">
 			<h2 id="recommended">
 				${plural(items.length, "find is", "finds are")} recommended for approval
 			</h2>
 			<p>
-				This lists ${items.length === 1 ? "it" : "all of them"} with the details shown below. You
-				can undo each one under Decisions.
+				This lists ${items.length === 1 ? "it" : "all of them"} with the details shown here. You can
+				undo each one under Decisions.
 			</p>
 			<form class="review-actions" method="post" action="/review/recommended">
 				<input type="hidden" name="until" value="${until}" />

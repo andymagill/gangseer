@@ -13,7 +13,8 @@ This is the public specification. It describes the product and the method. Tunab
 
 ### Later
 
-- Leaderboards, status labels and owner claiming, once enough readings have built up
+- Leaderboards and status labels, once enough readings have built up
+- Owners claiming a community. At first they can only submit one or ask for its removal.
 - Single-game communities, which are saved when found but not shown
 - An interface in languages other than English
 
@@ -55,7 +56,7 @@ Some groups are known only because other communities mention them, such as priva
 - It shows the name, the link if there is one, the topic and language as described, who mentioned it and when.
 - It never shows members, activity, a status or a rank.
 - It is hidden when no approved community has mentioned it for a long time.
-- It becomes a normal listing if its owner claims it or the site becomes readable.
+- It becomes a normal listing if the site becomes readable.
 
 ## Finding communities
 
@@ -104,7 +105,6 @@ Leaderboards rank activity, not raw size, so small, lively groups can do well. P
 | Submission | Duplicates and dead links are rejected with a reason |
 | Review queue | Nothing submitted or discovered appears before it is reviewed |
 | Removal | A listing is hidden within 24 hours of an owner's request and is not added again by discovery |
-| Claiming | An owner proves control with a code on the site, then can edit tags, language and region |
 | Leaderboards | Each rank links to an explanation of what the board measures |
 
 Pages are built on the server and meet WCAG 2.2 AA.
@@ -135,7 +135,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `lanes` | Results for each combination of source, search phrase and language |
 | `detail_status` | Which details of a community are missing or out of date |
 | `sources` | License and credit rules for each source of data |
-| `owners`, `claims`, `removals` | Ownership and opt-out |
+| `removals` | Opt-outs, so that removed communities are not added again |
 
 Storage rules:
 

@@ -5,6 +5,7 @@
 	"scripts": {
 		"dev": "cf dev",
 		"build": "cf build",
+		"db:migrate": "cf d1 migrations apply 7d3a1c52-6f0e-4b8a-9c41-2e5b8f90a6d7 --local",
 		"typecheck": "cf workers types && vp check --no-fmt --no-lint",
 		"lint": "cf workers types && vp check --no-fmt",
 		"format": "vp fmt",

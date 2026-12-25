@@ -13,7 +13,7 @@ This is the public specification. It describes the product and the method. Tunab
 
 ### Later
 
-- Leaderboards and status labels, once enough readings have built up
+- Leaderboards, once enough readings have built up
 - Owners claiming a community. At first they can only submit one or ask for its removal.
 - Single-game communities, which are saved when found but not shown
 - An interface in languages other than English
@@ -115,11 +115,24 @@ The owner decides about finds and removal requests at `/review`. There are no ac
 | Posts per day | How busy it is |
 | Freshness | Time since the latest post |
 | Intensity | Posts compared with the number of members |
-| Steadiness | How regularly there are new posts |
-| Trend | Recent activity compared with the period before |
+| Steadiness | In how many of the last eight full weeks there were new posts |
+| Trend | Posts in the latest four weeks compared with the four before |
 | Reach | How many listed communities link to it |
 
-A status label sums these up: growing, steady, quiet, dormant or archived.
+A status label sums these up:
+
+| Status | Meaning |
+| --- | --- |
+| Growing | Clearly more posts in the latest four weeks than in the four before |
+| Steady | Not growing, with new posts in enough of the last eight weeks |
+| Quiet | New posts in fewer weeks than that |
+| Dormant | No new post for a long time |
+| Archived | No new post for so long that it is probably only there to read |
+
+- A signal is not yet known until there are enough readings, close enough together, to show it. Nor is it known when deleted posts made the total fall during the time it covers.
+- A status is not yet known when the readings fit more than one, when the latest check is too old, or when a private threshold is missing.
+- The latest visible post isn't trusted when the total rose after it, because the total also counts hidden sections.
+- Signals are worked out when a page is built. The code that does so is in `src/communities/signals.ts` and doesn't read the database.
 
 Leaderboards rank activity, not raw size, so small, lively groups can do well. Planned boards are liveliness, hidden gems, growing and longest running. The website explains what each board measures. Exact weights stay private to make the boards harder to game.
 

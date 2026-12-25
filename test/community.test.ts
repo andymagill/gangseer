@@ -2,8 +2,10 @@ import { applyD1Migrations } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, inject, it } from "vite-plus/test";
 import type { CommunityDetails } from "../src/communities/community.ts";
-import { findCommunity, weeklyPosts } from "../src/communities/community.ts";
+import { findCommunity } from "../src/communities/community.ts";
 import { communityPage } from "../src/communities/community-page.ts";
+import { weeklyPosts } from "../src/communities/readings.ts";
+import { calculateSignals } from "../src/communities/signals.ts";
 
 const db = env.DB;
 const now = Math.floor(Date.now() / 1000);
@@ -174,6 +176,13 @@ describe("community page", () => {
 		tags: [],
 		mentioned: [],
 		weeks: [],
+		signals: calculateSignals(
+			{ members: null, posts_total: null, last_post_day: null, last_checked_at: null },
+			[],
+			null,
+		),
+		reach: 0,
+		status: null,
 	};
 
 	it("shows the source and age of every number", async () => {

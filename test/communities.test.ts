@@ -1,0 +1,237 @@
+import { applyD1Migrations } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
+import { beforeAll, describe, expect, inject, it } from "vite-plus/test";
+import sampleData from "../scripts/sample-data.sql?raw";
+import { listAddress, readFilters } from "../src/communities/filters.ts";
+import { communityListPage, daysAgo } from "../src/communities/page.ts";
+import type { Community } from "../src/communities/query.ts";
+import { findCommunities, findFilterOptions, pageSize } from "../src/communities/query.ts";
+
+const db = env.DB;
+const today = Math.floor(Date.now() / 86_400_000);
+
+function filters(query: string): ReturnType<typeof readFilters> {
+	return readFilters(new URLSearchParams(query));
+}
+
+function find(query: string): ReturnType<typeof findCommunities> {
+	return findCommunities(db, filters(query), today);
+}
+
+function request(path: string): Promise<Response> {
+	return exports.default.fetch(
+		new Request(`https://gangseer.example${path}`, { redirect: "manual" }),
+	);
+}
+
+async function expectCount(query: string, where: string): Promise<void> {
+	const expected = await db
+		.prepare(`SELECT count(*) AS n FROM communities WHERE ${where}`)
+		.first("n");
+	expect(expected).toBeGreaterThan(0);
+	expect((await find(query)).total).toBe(expected);
+}
+
+beforeAll(async () => {
+	await applyD1Migrations(db, inject("migrations"));
+	const statements = sampleData
+		.replaceAll(/^--.*$/gm, "")
+		.split(/;\n/)
+		.filter((sql) => sql.trim() !== "");
+	await db.batch(statements.map((sql) => db.prepare(sql)));
+});
+
+describe("list address", () => {
+	it("keeps every filter, the sorting and the page", () => {
+		const address =
+			"/communities?type=retro&game=Mudlark&language=pt&region=BR&size=small&tag=co-op&sort=name&page=2";
+		expect(listAddress(filters(address.split("?")[1] ?? ""))).toBe(address);
+	});
+
+	it("leaves out empty, unknown and default choices", () => {
+		const query = "type=nope&game=+&language=x&region=&size=&tag=&sort=latest&page=0&utm_source=a";
+		expect(listAddress(filters(query))).toBe("/communities");
+	});
+
+	it("is the only spelling that isn't redirected", async () => {
+		const response = await request("/communities?tag=Co-op&type=&sort=latest");
+		expect(response.status).toBe(302);
+		expect(response.headers.get("Location")).toBe("/communities?tag=co-op");
+		expect((await request("/communities?tag=co-op")).status).toBe(200);
+	});
+});
+
+describe("filters", () => {
+	it.each([
+		["", "1"],
+		["type=clan", "type = 'clan'"],
+		["language=en", "language IN ('en', 'en-GB')"],
+		["region=BR", "region = 'BR'"],
+		["size=small", "members < 100"],
+		["size=large", "members BETWEEN 1000 AND 9999"],
+		["size=unknown", "members IS NULL"],
+		["game=lantern+keep", "id IN (SELECT community_id FROM community_games WHERE game_id = 1)"],
+		["tag=co-op", "id IN (SELECT community_id FROM community_tags WHERE tag = 'co-op')"],
+		[
+			"type=retro&language=en&region=US&size=medium&game=Mudlark&tag=modding",
+			`type = 'retro' AND language LIKE 'en%' AND region = 'US' AND members BETWEEN 100 AND 999
+			AND id IN (SELECT community_id FROM community_games WHERE game_id = 7)
+			AND id IN (SELECT community_id FROM community_tags WHERE tag = 'modding')`,
+		],
+	])("find the right communities for '%s'", expectCount);
+
+	it("never show hidden or second-hand groups", async () => {
+		await db.batch([
+			db.prepare("UPDATE communities SET status = 'hidden' WHERE id = 10001"),
+			db.prepare(
+				"INSERT INTO communities (id, name, evidence, status) VALUES (20000, 'Moonlit Raiders', 'second-hand', 'listed')",
+			),
+		]);
+		try {
+			const { total, communities } = await find("");
+			expect(total).toBe(9999);
+			expect(communities.map(({ id }) => id)).not.toContain(10_001);
+		} finally {
+			await db.batch([
+				db.prepare("UPDATE communities SET status = 'listed' WHERE id = 10001"),
+				db.prepare("DELETE FROM communities WHERE id = 20000"),
+			]);
+		}
+	});
+
+	it("offer the languages, regions, games and tags in use", async () => {
+		const options = await findFilterOptions(db);
+		expect(options.languages).toContain("pt");
+		expect(options.languages).not.toContain("pt-BR");
+		expect(options.regions).toContain("KR");
+		expect(options.games).toHaveLength(8);
+		expect(options.tags).toContain("turn-based");
+	});
+});
+
+describe("sorting", () => {
+	it("puts the most members first and unknown last", async () => {
+		const { communities, total } = await find("sort=members");
+		const members = communities.map((community) => community.members ?? -1);
+		expect(members).toEqual(members.toSorted((a, b) => b - a));
+		expect(members[0]).toBeGreaterThan(10_000);
+
+		const last = await find(`sort=members&page=${Math.ceil(total / pageSize)}`);
+		expect(last.communities.at(-1)?.members).toBeNull();
+	});
+
+	it("shows each community once across pages", async () => {
+		const pages = await Promise.all([1, 2, 3].map((page) => find(`page=${page}`)));
+		const ids = pages.flatMap(({ communities }) => communities.map(({ id }) => id));
+		expect(new Set(ids).size).toBe(3 * pageSize);
+	});
+
+	it("goes back to the first page when there is no such page", async () => {
+		const response = await request("/communities?type=lan&page=9999");
+		expect(response.headers.get("Location")).toBe("/communities?type=lan");
+	});
+});
+
+describe("posts a day", () => {
+	it("compares readings from the last 30 days", async () => {
+		const { communities } = await find("");
+		const history = await db
+			.prepare(
+				"SELECT max(posts_total) - min(posts_total) AS posts FROM history WHERE community_id = 10009",
+			)
+			.first<number>("posts");
+		const community = communities.find(({ id }) => id === 10_009);
+		expect(community?.postsPerDay).toBeCloseTo((history ?? 0) / 30);
+		expect(community?.postsPerDay).toBeGreaterThan(0);
+	});
+
+	it("is unknown without totals", async () => {
+		const { communities } = await find("");
+		expect(communities.find(({ id }) => id === 10_008)?.postsPerDay).toBeNull();
+	});
+});
+
+describe("list page", () => {
+	const community: Community = {
+		id: 1,
+		url: "https://pixel-harbor.example",
+		name: "Pixel Harbor",
+		summary: null,
+		type: "retro",
+		language: "pt-BR",
+		region: "BR",
+		members: null,
+		last_post_day: null,
+		postsPerDay: null,
+	};
+	const options = { languages: [], regions: [], games: [], tags: [] };
+
+	function page(changes: Partial<Community>, query = ""): string {
+		const communities = [{ ...community, ...changes }];
+		return communityListPage(filters(query), { total: 1, communities }, options, today);
+	}
+
+	it("says when a number is unknown", () => {
+		const body = page({});
+		expect(body).toContain("Members unknown");
+		expect(body).toContain("Posts a day: <strong>Unknown</strong>");
+		expect(body).toContain("Last post: Unknown");
+		expect(body).not.toContain("<svg");
+	});
+
+	it("marks the language of a name", () => {
+		expect(page({})).toContain('<h3 lang="pt-BR"><a');
+		expect(page({ name: "골목 오락실" })).toContain('<h3 class="other-script"');
+	});
+
+	it("escapes text from communities and visitors", () => {
+		const attack = '"><script>alert(1)</script>';
+		const body = page(
+			{ name: attack, summary: attack, language: attack, region: attack },
+			`game=${encodeURIComponent(attack)}&tag=${encodeURIComponent(attack)}`,
+		);
+		expect(body).not.toContain("<script>");
+	});
+
+	it("only links to web addresses", () => {
+		expect(page({ url: "javascript:alert(1)" })).not.toContain("javascript:");
+	});
+
+	it("keeps the filters when changing the kind of group", () => {
+		expect(page({}, "language=de&sort=name&page=3")).toContain(
+			'href="/communities?type=clan&amp;language=de&amp;sort=name"',
+		);
+	});
+
+	it("describes days in words", () => {
+		expect([0, 1, 12, 61, 800].map((days) => daysAgo(days))).toEqual([
+			"today",
+			"yesterday",
+			"12 days ago",
+			"2 months ago",
+			"2 years ago",
+		]);
+	});
+});
+
+describe("list response", () => {
+	it("is cached by Cloudflare and kept out of search engines", async () => {
+		const response = await request("/communities");
+		expect(response.headers.get("Cache-Control")).toContain("s-maxage=");
+		expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+	});
+
+	it.each([
+		"/communities",
+		"/communities?sort=name&page=300",
+		"/communities?sort=members",
+		"/communities?type=retro&language=en&size=medium&tag=co-op",
+		"/communities?game=Mudlark",
+	])("takes under 500 ms with 10,000 communities: %s", async (path) => {
+		const start = Date.now();
+		const response = await request(path);
+		await response.text();
+		expect(response.status).toBe(200);
+		expect(Date.now() - start).toBeLessThan(500);
+	});
+});

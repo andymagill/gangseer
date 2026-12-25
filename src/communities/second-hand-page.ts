@@ -1,0 +1,62 @@
+import { html } from "../html.ts";
+import { secondHand } from "../kinds.ts";
+import { layout } from "../layout.ts";
+import { topics, webHost } from "./community-page.ts";
+import { daysAgo, describe, needsMoreFonts } from "./format.ts";
+import { nameLink } from "./posters.ts";
+import type { SecondHandDetails } from "./second-hand.ts";
+
+/** The page of a group that we only know from mentions. It never shows numbers or a status. */
+export function secondHandPage(group: SecondHandDetails, today: number): string {
+	const { name, summary, language, url, mentions } = group;
+	const host = url === null ? null : webHost(url);
+	const names = mentions.map((mention) => mention.name);
+	return layout({
+		title: `${name} - Gangseer`,
+		moreFonts: needsMoreFonts([name, summary, ...names, ...group.games, ...group.tags].join("")),
+		content: html`<div class="wall">
+				<section class="poster profile">
+					<img src="${secondHand.icon}" alt="" width="96" height="96" />
+					<div class="about">
+						<h1
+							${needsMoreFonts(name) && html` class="other-script"`}
+							${language !== null && html` lang="${language}"`}
+						>
+							<bdi>${name}</bdi>
+						</h1>
+						<p><strong>Second-hand: we have not seen this group ourselves</strong></p>
+						${summary !== null && html`<p class="summary" dir="auto">${summary}</p>`}
+						<p>${describe(group).join(", ")}</p>
+						${host === null && html`<p>We don't have a link to it.</p>`}
+					</div>
+					${
+						host !== null &&
+						html`<div>
+							<a class="button main-button" href="${url}" rel="nofollow noopener"
+								>Visit community</a
+							>
+							<p class="host">${host}</p>
+						</div>`
+					}
+				</section>
+			</div>
+			<div class="pair">
+				<section class="panel" aria-labelledby="mentions">
+					<h2 id="mentions">Who mentioned it</h2>
+					<ul class="links">
+						${mentions.map(
+							(mention) =>
+								html`<li>
+									${nameLink(mention)}
+									<span class="quiet"
+										>${mention.how === "link" ? "Linked to it" : "Named it"}, last seen
+										${daysAgo(today - mention.day)}</span
+									>
+								</li>`,
+						)}
+					</ul>
+				</section>
+				${topics(group)}
+			</div>`,
+	});
+}

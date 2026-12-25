@@ -37,6 +37,7 @@ The site has a night theme and a day theme.
 | Main button, with white text | `--action` | `#c92a35` | `#b01f2c` |
 | Selected filter | `--selected` | `#5a2030` | `#ffd257` |
 | Brick wall | `--brick` | `#4a1f27` | `#9a4636` |
+| Joints between the bricks | `--mortar` | `#331419` | `#6f3027` |
 
 These are the same in both themes:
 

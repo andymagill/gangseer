@@ -37,8 +37,12 @@ const orders: Record<Sort, string> = {
 	name: "name COLLATE NOCASE, id",
 };
 
-function conditions(filters: Filters): { where: string; values: Array<string | number> } {
-	const where = [shown];
+/** The filters as SQL, added to a condition that says which listings can be shown. */
+export function conditions(
+	filters: Filters,
+	listed: string,
+): { where: string; values: Array<string | number> } {
+	const where = [listed];
 	const values: Array<string | number> = [];
 	const add = (sql: string, ...bound: Array<string | number>): void => {
 		where.push(sql);
@@ -150,7 +154,7 @@ export async function findCommunities(
 	filters: Filters,
 	today: number,
 ): Promise<CommunityList> {
-	const { where, values } = conditions(filters);
+	const { where, values } = conditions(filters, shown);
 	// Counting in the same query means the table is read once.
 	const { results } = await db
 		.prepare(
@@ -170,37 +174,4 @@ export async function findCommunities(
 			postsPerDay: averages.get(community.id) ?? null,
 		})),
 	};
-}
-
-export interface FilterOptions {
-	languages: Array<string>;
-	regions: Array<string>;
-	/** The most common ones only. Visitors can type any other. */
-	games: Array<string>;
-	tags: Array<string>;
-}
-
-export async function findFilterOptions(db: D1Database): Promise<FilterOptions> {
-	const code = (column: string): string =>
-		`SELECT DISTINCT substr(${column}, 1, instr(${column} || '-', '-') - 1) AS value
-		FROM communities WHERE ${shown} AND ${column} IS NOT NULL`;
-	const results = await db.batch<{ value: string }>([
-		db.prepare(code("language")),
-		db.prepare(code("region")),
-		db.prepare(
-			`SELECT games.name AS value FROM community_games
-			JOIN communities ON communities.id = community_id AND ${shown}
-			JOIN games ON games.id = game_id
-			GROUP BY games.name ORDER BY count(*) DESC, value LIMIT 100`,
-		),
-		db.prepare(
-			`SELECT tag AS value FROM community_tags
-			JOIN communities ON communities.id = community_id AND ${shown}
-			GROUP BY tag ORDER BY count(*) DESC, value LIMIT 100`,
-		),
-	]);
-	const [languages = [], regions = [], games = [], tags = []] = results.map((result) =>
-		result.results.map(({ value }) => value),
-	);
-	return { languages, regions, games, tags };
 }

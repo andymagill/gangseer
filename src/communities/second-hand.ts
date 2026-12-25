@@ -1,0 +1,181 @@
+import type { Filters } from "./filters.ts";
+import { conditions, pageSize, shown } from "./query.ts";
+import type { Topics } from "./topics.ts";
+import { findTopics } from "./topics.ts";
+
+/** How many posters fit under a list of measured communities. */
+export const wallSize = 6;
+
+export interface Mention {
+	id: number;
+	name: string;
+	language: string | null;
+	how: "link" | "name";
+	day: number;
+}
+
+/** A group that we only know about because listed communities mention it. */
+export interface SecondHandGroup {
+	id: number;
+	url: string | null;
+	name: string;
+	summary: string | null;
+	type: string | null;
+	language: string | null;
+	region: string | null;
+	/** The latest mention. */
+	heard: Omit<Mention, "how">;
+	/** Whether other listed communities mention it too. */
+	heardFromOthers: boolean;
+}
+
+export interface SecondHandList {
+	/** How many groups match, on all pages. */
+	total: number;
+	groups: Array<SecondHandGroup>;
+}
+
+export interface SecondHandDetails
+	extends Omit<SecondHandGroup, "heard" | "heardFromOthers">, Topics {
+	mentions: Array<Mention>;
+}
+
+const secondHand = "status = 'listed' AND evidence = 'second-hand'";
+
+/**
+ * The groups with a recent enough mention, and the latest one. Only listed communities count.
+ * The parameter is today. Without the private setting, no group is recent enough.
+ */
+function recentlyHeard(where = "true"): string {
+	// SQLite takes heard_from from the row that has the latest day.
+	return `SELECT community_id AS group_id, mentioned_by AS heard_from,
+			max(last_seen_day) AS heard_day, count(*) AS mentions
+		FROM mentions JOIN communities ON communities.id = mentioned_by
+		WHERE ${shown} AND ${where}
+		GROUP BY community_id
+		HAVING heard_day >= ? - (SELECT value FROM settings WHERE name = 'second_hand_shown_for_days')`;
+}
+
+/** Everything that a list can show, measured or not. The parameter is today. */
+export const shownAnywhere = `(${shown} OR ${secondHand} AND communities.id IN (
+	SELECT group_id FROM (${recentlyHeard()})))`;
+
+interface Row extends Omit<SecondHandGroup, "heard" | "heardFromOthers"> {
+	heard_day: number;
+	heard_from: number;
+	heard_name: string;
+	heard_language: string | null;
+	mentions: number;
+	total: number;
+}
+
+async function find(
+	db: D1Database,
+	heard: { sql: string; values: Array<number> },
+	filters: { where: string; values: Array<string | number> },
+	limit: number,
+	offset: number,
+): Promise<SecondHandList> {
+	const { results } = await db
+		.prepare(
+			`WITH heard AS (${heard.sql}),
+			found AS (
+				SELECT id, url, name, summary, type, language, region, heard_day, heard_from, mentions,
+					count(*) OVER () AS total
+				FROM heard CROSS JOIN communities ON id = group_id
+				WHERE ${filters.where}
+				ORDER BY heard_day DESC, id DESC LIMIT ? OFFSET ?
+			)
+			SELECT found.*, source.name AS heard_name, source.language AS heard_language
+			FROM found JOIN communities AS source ON source.id = heard_from
+			ORDER BY heard_day DESC, found.id DESC`,
+		)
+		.bind(...heard.values, ...filters.values, limit, offset)
+		.all<Row>();
+	return {
+		total: results[0]?.total ?? 0,
+		groups: results.map((row) => ({
+			id: row.id,
+			url: row.url,
+			name: row.name,
+			summary: row.summary,
+			type: row.type,
+			language: row.language,
+			region: row.region,
+			heard: {
+				id: row.heard_from,
+				name: row.heard_name,
+				language: row.heard_language,
+				day: row.heard_day,
+			},
+			heardFromOthers: row.mentions > 1,
+		})),
+	};
+}
+
+/** The groups that match the filters, latest mention first. */
+export async function findSecondHandGroups(
+	db: D1Database,
+	filters: Filters,
+	today: number,
+	limit: number,
+	offset = 0,
+): Promise<SecondHandList> {
+	// We don't know how big any of them are.
+	return filters.size === undefined
+		? find(
+				db,
+				{ sql: recentlyHeard(), values: [today] },
+				conditions(filters, secondHand),
+				limit,
+				offset,
+			)
+		: { total: 0, groups: [] };
+}
+
+/** The groups that one community mentioned recently. */
+export async function findMentionedBy(
+	db: D1Database,
+	id: number,
+	today: number,
+): Promise<Array<SecondHandGroup>> {
+	const { groups } = await find(
+		db,
+		{ sql: recentlyHeard("mentioned_by = ?"), values: [id, today] },
+		{ where: secondHand, values: [] },
+		pageSize,
+		0,
+	);
+	return groups;
+}
+
+export async function findSecondHandGroup(
+	db: D1Database,
+	id: number,
+	today: number,
+): Promise<SecondHandDetails | null> {
+	const group = await db
+		.prepare(
+			`SELECT id, url, name, summary, type, language, region FROM communities
+			WHERE id = ? AND ${secondHand}
+				AND id IN (SELECT group_id FROM (${recentlyHeard("community_id = ?")}))`,
+		)
+		.bind(id, id, today)
+		.first<Omit<SecondHandDetails, "mentions" | keyof Topics>>();
+	if (group === null) {
+		return null;
+	}
+	const [mentions, topics] = await Promise.all([
+		db
+			.prepare(
+				`SELECT id, name, language, how, last_seen_day AS day
+				FROM mentions JOIN communities ON communities.id = mentioned_by
+				WHERE community_id = ? AND ${shown}
+				ORDER BY last_seen_day DESC, name COLLATE NOCASE`,
+			)
+			.bind(id)
+			.all<Mention>(),
+		findTopics(db, id),
+	]);
+	return { ...group, mentions: mentions.results, ...topics };
+}

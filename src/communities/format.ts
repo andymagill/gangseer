@@ -1,3 +1,5 @@
+import { kinds } from "../kinds.ts";
+
 export const languageNames = new Intl.DisplayNames("en", { type: "language" });
 export const regionNames = new Intl.DisplayNames("en", { type: "region" });
 export const wholeNumber = new Intl.NumberFormat("en");
@@ -9,6 +11,19 @@ export function nameOf(names: Intl.DisplayNames, code: string): string {
 	} catch {
 		return code; // Not a valid code.
 	}
+}
+
+/** The kind, language and region of a group, in words. */
+export function describe(group: {
+	type: string | null;
+	language: string | null;
+	region: string | null;
+}): Array<string> {
+	return [
+		kinds.find(({ type }) => type === group.type)?.label ?? "Kind unknown",
+		group.language === null ? "Language unknown" : nameOf(languageNames, group.language),
+		group.region === null ? "Region unknown" : nameOf(regionNames, group.region),
+	];
 }
 
 /** Press Start 2P covers Latin, Greek and Cyrillic, and common punctuation. */
@@ -27,7 +42,7 @@ export function daysAgo(days: number): string {
 	if (days === 1) {
 		return "yesterday";
 	}
-	if (days < 60) {
+	if (days < 61) {
 		return `${days} days ago`;
 	}
 	if (days < 730) {

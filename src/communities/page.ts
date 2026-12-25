@@ -205,6 +205,7 @@ export function communityListPage(
 						}
 					</section>
 					${pageLinks(filters, list.total)}
+					<p class="panel">Is one missing? <a href="/submit">Suggest a community</a>.</p>
 				</div>
 			</div>`,
 	});

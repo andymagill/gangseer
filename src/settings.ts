@@ -80,3 +80,19 @@ export async function readCrawlerSettings(db: D1Database): Promise<Settings | un
 	const values = await readAll(db);
 	return (values.get("crawler_enabled") ?? 0) === 0 ? undefined : checkAll(values);
 }
+
+/** Limits that protect the forms from floods. These are private too. */
+type FormLimit = "submissions_waiting" | "removals_per_day";
+
+/** Zero when the limit is missing or makes no sense, which is the careful choice for both forms. */
+export async function readFormLimit(db: D1Database, name: FormLimit): Promise<number> {
+	const value = await db
+		.prepare("SELECT value FROM settings WHERE name = ?")
+		.bind(name)
+		.first<number>("value");
+	if (value === null || !Number.isInteger(value) || value < 0) {
+		console.error(`The setting ${name} must be a whole number of at least 0`);
+		return 0;
+	}
+	return value;
+}

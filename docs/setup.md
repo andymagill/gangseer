@@ -68,7 +68,7 @@ The site that is already running has to work with the changed tables, so add col
 
 ### Private settings
 
-Tunable numbers are rows in the `settings` table of the live database, never in this repository. Each value is a whole number. A missing or invalid one stops the crawler with an error that names the setting but not its value.
+Tunable numbers are rows in the `settings` table of the live database, never in this repository. Each value is a whole number. A missing or invalid crawler setting stops the crawler with an error that names the setting but not its value.
 
 | Setting | What it sets |
 | --- | --- |
@@ -81,6 +81,8 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `crawler_lively_within_days`, `crawler_quiet_within_days` | How recent the latest post is for a lively community, and for a quiet one. Any other is dormant. |
 | `crawler_lively_every_days`, `crawler_quiet_every_days`, `crawler_dormant_every_days` | Days between checks for each |
 | `history_daily_for_days` | How long daily readings are kept before they are thinned to weekly ones |
+| `submissions_waiting` | How many suggestions can wait for review before the form takes no more. Without it, the form takes none. |
+| `removals_per_day` | How many removal requests in 24 hours can hide a listing by themselves. Without it, every listing stays up until a person decides. |
 
 To set one, open the database in the Cloudflare dashboard, under Storage & Databases, D1, and run this in its console:
 
@@ -93,6 +95,30 @@ INSERT INTO settings VALUES ('setting_name', 1) ON CONFLICT DO UPDATE SET value 
 Cloudflare wakes the crawler every hour. While it is switched on, it plans the day's checks once and works through them. To stop it at any moment, set `crawler_enabled` to 0. It sends no new requests after that.
 
 It only visits communities that have a row in the `checks` table, so adding that row is what approves a site for visits. The same table shows what went wrong when a check failed. Each row of `crawl_days` shows how one day went, including how many of the checks that were due were finished.
+
+### Suggestions and removal requests
+
+Until the [review queue](https://github.com/andymagill/gangseer/issues/15) is built, look at them in the database's console:
+
+```sql
+SELECT id, url, name, datetime(found_at, 'unixepoch') FROM candidates WHERE decision = 'pending';
+SELECT url_key, note, hid_listing, datetime(requested_at, 'unixepoch') FROM removals WHERE status = 'pending';
+```
+
+To accept a removal request:
+
+```sql
+UPDATE communities SET status = 'removed' WHERE url_key = 'forum.example';
+UPDATE removals SET status = 'approved', decided_at = unixepoch(), note = NULL WHERE url_key = 'forum.example';
+```
+
+To reject one and show the listing again if the request had hidden it:
+
+```sql
+UPDATE communities SET status = 'listed' WHERE status = 'hidden'
+	AND url_key = (SELECT url_key FROM removals WHERE url_key = 'forum.example' AND hid_listing = 1);
+UPDATE removals SET status = 'rejected', decided_at = unixepoch(), note = NULL, hid_listing = 0 WHERE url_key = 'forum.example';
+```
 
 ### Undo a bad deployment
 

@@ -68,7 +68,7 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 
 **Button.** Built like a panel, at least 44 pixels tall. The edge flips when it is pressed. Use one red main button per page.
 
-**Field.** Built like a panel, with the edge reversed so that it looks sunken. Its label is always visible above it.
+**Field.** Built like a panel, with the edge reversed so that it looks sunken. Its label is always visible above it. When something is wrong, the reason sits between the label and the field and starts with "Not sent."
 
 **Activity bar.** A fighting game health bar that shows posts a day. The number sits above it and the time of the last post below it. The scale is logarithmic, so small groups still show a bar. Hide the bar from screen readers, because the number already says it.
 

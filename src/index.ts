@@ -6,6 +6,8 @@ import { communityListPage } from "./communities/page.ts";
 import type { FilterOptions as Options } from "./communities/query.ts";
 import { findCommunities, findFilterOptions } from "./communities/query.ts";
 import { crawlerPage } from "./crawler/page.ts";
+import { readRemoval, remove, removePage } from "./forms/remove.ts";
+import { submit, submitPage } from "./forms/submit.ts";
 import { homePage } from "./home.ts";
 
 export { Crawler } from "./crawler/crawler.ts";
@@ -20,6 +22,11 @@ const securityHeaders = {
 // Cloudflare keeps a page for ten minutes. Browsers always ask again, because a page they had
 // saved could refer to files that a newer version of the site has replaced.
 const pageCache = "public, max-age=0, s-maxage=600";
+
+const forms = ["/submit", "/remove"];
+
+/** In bytes. Letters outside English take up to nine in a sent form. */
+const longestForm = 10_000;
 
 function page(body: string, headers?: Record<string, string>): Response {
 	return new Response(body, {
@@ -69,6 +76,34 @@ async function community(id: number, url: URL, env: Env): Promise<Response> {
 		: page(communityPage(found, now), { "X-Robots-Tag": "noindex" });
 }
 
+/** Shows a form, or takes in what was sent. */
+async function form(request: Request, url: URL, env: Env): Promise<Response> {
+	const removal = url.pathname === "/remove";
+	if (request.method !== "POST") {
+		return removal
+			? page(
+					removePage(readRemoval(url.searchParams)),
+					url.search === "" ? {} : { "X-Robots-Tag": "noindex" },
+				)
+			: page(submitPage());
+	}
+	// Browsers always say which site a form was sent from.
+	if (request.headers.get("Origin") !== url.origin) {
+		return new Response("Please send this from the form on our own site", {
+			status: 403,
+			headers: securityHeaders,
+		});
+	}
+	const body = await request.arrayBuffer();
+	if (body.byteLength > longestForm) {
+		return new Response("That is too much text", { status: 413, headers: securityHeaders });
+	}
+	const values = new URLSearchParams(new TextDecoder().decode(body));
+	const answer = await (removal ? remove : submit)(env.DB, values);
+	const response = page(answer.body, { "Cache-Control": "no-store" });
+	return new Response(response.body, { status: answer.status, headers: response.headers });
+}
+
 /**
  * The choices for the list's filters. Finding them reads every listing, so they have an
  * entrypoint of their own, which Cloudflare caches for longer than the pages.
@@ -87,17 +122,20 @@ export default {
 		const url = new URL(request.url);
 
 		const id = /^\/communities\/([1-9]\d{0,14})$/.exec(url.pathname)?.[1];
-		if (!["/", "/communities", "/crawler"].includes(url.pathname) && id === undefined) {
+		if (!["/", "/communities", "/crawler", ...forms].includes(url.pathname) && id === undefined) {
 			return notFound();
 		}
-		if (request.method !== "GET" && request.method !== "HEAD") {
+		const isForm = forms.includes(url.pathname);
+		if (!["GET", "HEAD", ...(isForm ? ["POST"] : [])].includes(request.method)) {
 			return new Response("Method not allowed", {
 				status: 405,
-				headers: { ...securityHeaders, Allow: "GET, HEAD" },
+				headers: { ...securityHeaders, Allow: isForm ? "GET, HEAD, POST" : "GET, HEAD" },
 			});
 		}
 		let response: Response;
-		if (id !== undefined) {
+		if (isForm) {
+			response = await form(request, url, env);
+		} else if (id !== undefined) {
 			response = await community(Number(id), url, env);
 		} else if (url.pathname === "/communities") {
 			response = await communityList(url, env, ctx);

@@ -1,4 +1,5 @@
 import all from "../../assets/icons/all.png";
+import { removalAddress } from "../forms/remove.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { kinds } from "../kinds.ts";
@@ -228,6 +229,10 @@ export function communityPage(community: CommunityDetails, now: number): string 
 				}
 			</section>
 			<div class="pair">${weekly} ${stats(community, now, weekly !== false)}</div>
-			<div class="pair">${links(community)} ${topics(community)}</div>`,
+			<div class="pair">${links(community)} ${topics(community)}</div>
+			<p class="panel">
+				Do you run this community?
+				<a href="${removalAddress(community.url)}" rel="nofollow">Ask us to remove it</a>.
+			</p>`,
 	});
 }

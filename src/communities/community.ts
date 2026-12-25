@@ -1,3 +1,5 @@
+import type { Credit } from "./credits.ts";
+import { findCredits } from "./credits.ts";
 import type { Average, Community } from "./query.ts";
 import { averageDays, averagePosts, shown } from "./query.ts";
 import type { SecondHandGroup } from "./second-hand.ts";
@@ -14,8 +16,6 @@ const longestGap = 14;
 export interface Link {
 	url: string;
 	kind: "site" | "forum" | "wiki" | "chat" | "other";
-	/** The credit its source asks for. */
-	credit: string | null;
 }
 
 export interface Reading {
@@ -37,6 +37,7 @@ export interface CommunityDetails extends Omit<Community, "postsPerDay">, Topics
 	links: Array<Link>;
 	/** Second-hand groups that it mentioned. */
 	mentioned: Array<SecondHandGroup>;
+	credits: Array<Credit>;
 	average: Average | null;
 	weeks: Array<Week>;
 }
@@ -93,7 +94,9 @@ export async function findCommunity(
 			FROM communities WHERE id = ? AND ${shown}`,
 		)
 		.bind(id)
-		.first<Omit<CommunityDetails, keyof Topics | "links" | "mentioned" | "average" | "weeks">>();
+		.first<
+			Omit<CommunityDetails, keyof Topics | "links" | "mentioned" | "credits" | "average" | "weeks">
+		>();
 	if (community === null) {
 		return null;
 	}
@@ -101,7 +104,7 @@ export async function findCommunity(
 	const [links, topics, mentioned, history] = await Promise.all([
 		db
 			.prepare(
-				`SELECT url, kind, credit_text AS credit FROM community_links
+				`SELECT url, kind FROM community_links
 				LEFT JOIN sources ON sources.id = source_id
 				WHERE community_id = ? AND (source_id IS NULL OR can_display = 1)
 				ORDER BY kind, url`,
@@ -123,6 +126,10 @@ export async function findCommunity(
 			.all<Reading>(),
 	]);
 
+	const credits = await findCredits(db, {
+		listings: [id, ...mentioned.map((group) => group.id)],
+		linksOf: id,
+	});
 	const readings = history.results;
 	// When the latest check found no total, the last one can't be taken to hold until then.
 	const checkedAt = community.posts_total === null ? null : community.last_checked_at;
@@ -132,6 +139,7 @@ export async function findCommunity(
 		links: links.results,
 		...topics,
 		mentioned,
+		credits,
 		average: averagePosts(readings.slice(Math.max(start, 0)), checkedAt),
 		weeks: weeklyPosts(readings, checkedAt),
 	};

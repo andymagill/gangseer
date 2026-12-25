@@ -2,8 +2,9 @@ import { removalAddress } from "../forms/remove.ts";
 import { html } from "../html.ts";
 import { secondHand } from "../kinds.ts";
 import { layout } from "../layout.ts";
-import { topics, webHost } from "./community-page.ts";
-import { daysAgo, describe, needsMoreFonts } from "./format.ts";
+import { topics } from "./community-page.ts";
+import { creditLines } from "./credits.ts";
+import { daysAgo, describe, needsMoreFonts, webHost } from "./format.ts";
 import { nameLink } from "./posters.ts";
 import type { SecondHandDetails } from "./second-hand.ts";
 
@@ -59,6 +60,7 @@ export function secondHandPage(group: SecondHandDetails, today: number): string 
 				</section>
 				${topics(group)}
 			</div>
+			${creditLines(group.credits)}
 			${
 				url !== null &&
 				html`<p class="panel">

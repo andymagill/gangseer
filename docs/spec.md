@@ -70,6 +70,17 @@ Finds come from open directories, repeated searches, owner submissions and links
 
 Discovery is automated and improves with use. One loop looks for new groups and favors the kinds of search that have led to approved finds, while keeping some effort for untried ones. A second loop fills in missing or outdated details, guided by a completeness score. A person approves every find that passes the filters at first. Clear cases may be approved automatically later, once the sorting has proved accurate. The filters have not been tested yet, and will be checked against leads reviewed by hand before they are switched on.
 
+### Sources and credits
+
+Every fact can be traced to its source, and each source has rules that pages follow by themselves.
+
+- A name, address, summary, type, language, region, list of games or list of tags has its source recorded beside it. Links and mentions have theirs too. Numbers have none, because the crawler reads them from the community's own site.
+- What came with a find keeps the find's source. What the owner types in the review queue is the owner's.
+- A detail from before sources were recorded counts as "source not recorded". It is shown without a credit.
+- A page or list shows the credit that a source asks for, once for each source, below the facts.
+- Facts from a source that is not for display are on no page, and in no list, filter or search. A listing whose name or address came from one is left out as a whole. The database enforces this by moving such facts out of the tables that the site reads, and puts them back if the rule changes.
+- A find from such a source can still be approved, with a name and details that the owner takes from the community's own site.
+
 ## Measuring activity
 
 Each community's own public pages supply its numbers. Common forum software, such as Discourse, phpBB, SMF, XenForo and Invision, often shows post or member totals. Where there are no totals, Gangseer counts new topics from the public list of recent threads.
@@ -170,7 +181,8 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `checks` | Which communities the crawler may visit, how often, and what went wrong last time |
 | `crawl_days` | How each day of crawling went |
 | `settings` | Private configuration |
-| `sources` | License and credit rules for each source of data |
+| `sources` | License, credit and resale rules for each source of data, whether its facts may be displayed, and its terms |
+| `detail_sources` | Which source each detail of a community came from. Written when the detail is set, never at an activity reading. |
 | `removals` | Opt-outs, so that removed communities are not added again, and removal requests waiting for a decision |
 
 Storage rules:

@@ -5,6 +5,7 @@ import { html } from "../html.ts";
 import { kinds } from "../kinds.ts";
 import { layout } from "../layout.ts";
 import type { CommunityDetails, Link, Week } from "./community.ts";
+import { creditLines } from "./credits.ts";
 import type { Filters } from "./filters.ts";
 import { listAddress } from "./filters.ts";
 import {
@@ -15,6 +16,7 @@ import {
 	needsMoreFonts,
 	rate,
 	timeAgo,
+	webHost,
 	wholeNumber,
 } from "./format.ts";
 import { activityBar } from "./page.ts";
@@ -31,12 +33,6 @@ const linkLabels: Record<Link["kind"], string> = {
 	chat: "Chat",
 	other: "Other page",
 };
-
-/** The host of a web address, or null for anything that isn't one. */
-export function webHost(address: string): string | null {
-	const url = URL.parse(address);
-	return url !== null && /^https?:$/.test(url.protocol) ? url.host : null;
-}
 
 function capitalized(text: string): string {
 	return text.charAt(0).toUpperCase() + text.slice(1);
@@ -146,14 +142,12 @@ function chart(weeks: Array<Week>): Html | false {
 function links(community: CommunityDetails): Html | false {
 	const own = community.links.find(({ url }) => url === community.url);
 	const others = community.links.filter((link) => link !== own);
-	const shown = [
-		own ?? { url: community.url, kind: "site" as const, credit: null },
-		...others,
-	].flatMap((link) => {
-		const host = webHost(link.url);
-		return host === null ? [] : [{ ...link, host }];
-	});
-	const credits = [...new Set(shown.flatMap(({ credit }) => credit ?? []))];
+	const shown = [own ?? { url: community.url, kind: "site" as const }, ...others].flatMap(
+		(link) => {
+			const host = webHost(link.url);
+			return host === null ? [] : [{ ...link, host }];
+		},
+	);
 	return (
 		shown.length > 0 &&
 		html`<section class="panel" aria-labelledby="links">
@@ -167,7 +161,6 @@ function links(community: CommunityDetails): Html | false {
 						</li>`,
 				)}
 			</ul>
-			${credits.map((credit) => html`<p class="quiet">${credit}</p>`)}
 		</section>`
 	);
 }
@@ -228,6 +221,7 @@ export function communityPage(community: CommunityDetails, now: number): string 
 			<div class="pair">${weekly} ${stats(community, now, weekly !== false)}</div>
 			<div class="pair">${links(community)} ${topics(community)}</div>
 			${community.mentioned.length > 0 && wall(posters(community.mentioned, Math.floor(now / 86_400)))}
+			${creditLines(community.credits)}
 			<p class="panel">
 				Do you run this community?
 				<a href="${removalAddress(community.url)}" rel="nofollow">Ask us to remove it</a>.

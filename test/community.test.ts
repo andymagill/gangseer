@@ -173,6 +173,7 @@ describe("community page", () => {
 		games: [],
 		tags: [],
 		mentioned: [],
+		credits: [],
 		weeks: [],
 	};
 
@@ -228,7 +229,8 @@ describe("community page", () => {
 				region: attack,
 				games: [attack],
 				tags: [attack],
-				links: [{ url, kind: "chat", credit: attack }],
+				links: [{ url, kind: "chat" }],
+				credits: [{ text: attack, license: attack, license_url: url }],
 			},
 			now,
 		);

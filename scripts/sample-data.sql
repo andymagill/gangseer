@@ -10,6 +10,7 @@ DELETE FROM community_links;
 DELETE FROM decisions;
 DELETE FROM candidates;
 DELETE FROM detail_status;
+DELETE FROM detail_sources;
 DELETE FROM communities;
 
 INSERT INTO communities
@@ -123,3 +124,16 @@ INSERT INTO community_tags (community_id, tag)
 SELECT communities.id, value FROM communities
 JOIN json_each('["beginners","co-op","modding","play-by-post","preservation","speedruns","tournaments","turn-based"]')
 	ON (communities.id + key) % 5 = 0;
+
+-- Two made-up sources with rules. What came from the second one must not be on any page.
+INSERT INTO sources (name, license, license_url, credit_text, can_display) VALUES
+	('Lamplight Directory', 'Lamplight License 1.0', 'https://lamplight.example/license',
+		'Some listings are based on the Lamplight Directory.', 1),
+	('Closed Ledger', NULL, NULL, 'This must not be on any page', 0)
+ON CONFLICT DO UPDATE SET can_display = excluded.can_display;
+INSERT INTO detail_sources (community_id, detail, source_id)
+SELECT column1, column2, (SELECT id FROM sources WHERE name = column3) FROM (VALUES
+	(10001, 'address', 'Lamplight Directory'), (10001, 'name', 'Lamplight Directory'),
+	(20001, 'name', 'Lamplight Directory'), (20001, 'summary', 'Lamplight Directory'),
+	(10002, 'summary', 'Closed Ledger'), (10002, 'tags', 'Closed Ledger')
+);

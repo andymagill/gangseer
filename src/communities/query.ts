@@ -1,3 +1,5 @@
+import type { Credit } from "./credits.ts";
+import { findCredits } from "./credits.ts";
 import type { Filters, Sort } from "./filters.ts";
 import { sizes } from "./filters.ts";
 import { matches, matchOrder, matchValues, readSearch } from "./search.ts";
@@ -25,10 +27,15 @@ export interface CommunityList {
 	/** How many communities match, on all pages. */
 	total: number;
 	communities: Array<Community>;
+	credits: Array<Credit>;
 }
 
+/** Leaves out a listing whose address or name came from a source that may not be displayed. */
+export const listed = `status = 'listed' AND communities.id NOT IN (
+	SELECT community_id FROM detail_sources WHERE withheld = 1 AND detail IN ('address', 'name'))`;
+
 /** Second-hand groups are never mixed in with measured ones. */
-export const shown = "status = 'listed' AND evidence = 'measured'";
+export const shown = `${listed} AND evidence = 'measured'`;
 
 // Ties are broken by ID, so that no community appears on two pages or is skipped.
 const orders: Record<Sort, string> = {
@@ -42,9 +49,9 @@ const orders: Record<Sort, string> = {
 /** The filters as SQL, added to a condition that says which listings can be shown. */
 export function conditions(
 	filters: Filters,
-	listed: string,
+	canShow: string,
 ): { where: string; values: Array<string | number> } {
-	const where = [listed];
+	const where = [canShow];
 	const values: Array<string | number> = [];
 	const add = (sql: string, ...bound: Array<string | number>): void => {
 		where.push(sql);
@@ -159,7 +166,7 @@ export async function findCommunities(
 	const { where, values } = conditions(filters, shown);
 	const search = filters.q === undefined ? undefined : readSearch(filters.q);
 	if (search === null) {
-		return { total: 0, communities: [] };
+		return { total: 0, communities: [], credits: [] };
 	}
 	// Counting in the same query means the table is read once.
 	const { results } = await db
@@ -179,12 +186,16 @@ export async function findCommunities(
 		)
 		.all<Omit<Community, "postsPerDay"> & { last_checked_at: number | null; total: number }>();
 
-	const averages = await postsPerDay(db, results, today);
+	const [averages, credits] = await Promise.all([
+		postsPerDay(db, results, today),
+		findCredits(db, { listings: results.map(({ id }) => id) }),
+	]);
 	return {
 		total: results[0]?.total ?? 0,
 		communities: results.map(({ total: _, last_checked_at: __, ...community }) => ({
 			...community,
 			postsPerDay: averages.get(community.id) ?? null,
 		})),
+		credits,
 	};
 }

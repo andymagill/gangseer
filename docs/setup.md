@@ -120,6 +120,40 @@ UPDATE communities SET evidence = 'measured', url = 'https://forum.example/', ur
 
 `url_key` is the address as `addressKey` in `src/address.ts` writes it. If the change is refused because that key is taken, the group already has a listing, so set the second-hand row's `status` to `hidden`. Numbers appear after the crawler has checked it, which needs a row in `checks`.
 
+### Sources of data
+
+Each source is a row in `sources`. Add it, with its rules, before using anything from it. Its name and rules are private, so they only go in the live database:
+
+```sql
+INSERT INTO sources (name, license, license_url, credit_text, can_display, can_resell, terms)
+VALUES ('Made-up directory', 'Made-up License 1.0', 'https://directory.example/license', 'Contains data from the Made-up directory', 1, 0, 'What its terms say about requests and storage');
+```
+
+| Column | Meaning |
+| --- | --- |
+| `license`, `license_url` | The name of its license, and a link that starts with `http://` or `https://`. Pages show both after the credit. |
+| `credit_text` | The credit it asks for, as plain text. Pages show it wherever they show facts from the source. Leave it empty if it asks for none. |
+| `can_display` | 1 if its facts may be on the site. Without it, they are not. |
+| `can_resell` | 1 if its facts may be part of a paid product. Without it, assume that they may not. Nothing reads this yet. |
+| `terms` | Request limits and other terms, in words. Never shown. |
+
+To change a rule, update the row. A change to `can_display` moves every fact from that source off the site or back, and pages follow within ten minutes, or an hour for the choices in the filters. It writes several rows for each fact, so a source of many thousands can use up a day's free writes in D1.
+
+The site adds two sources by itself: `Suggestion form`, and `Reviewer` for what you type in the review queue. Keep `can_display` at 1 for both.
+
+The review queue records sources when you approve a find. When you add or change a detail in the console, record its source first:
+
+```sql
+INSERT INTO detail_sources (community_id, detail, source_id)
+VALUES (123, 'summary', (SELECT id FROM sources WHERE name = 'Made-up directory'))
+ON CONFLICT DO UPDATE SET source_id = excluded.source_id;
+```
+
+- `detail` is `address`, `name`, `summary`, `type`, `language`, `region`, `games` or `tags`. A list of games or tags has one source as a whole. Links and mentions have a `source_id` column of their own.
+- A detail without a row is shown without a credit. That is how listings from before this table stay on the site, so record the sources of those that need a credit. `candidates` still says where each find came from.
+- Never set `withheld` or `kept`, or delete a row that is withheld. The detail in `kept` would be lost, and a withheld name or address would be shown again.
+- "Record the new source of this detail before changing it" means that the detail is withheld.
+
 ### The review queue
 
 Suggestions, other finds and removal requests wait at `/review` until you decide. No public page links to it, and only someone with the key can open it.

@@ -174,7 +174,7 @@ To set the key, or change it:
 1. Make a long random key, with a password manager or with `openssl rand -base64 32`. It needs at least 32 characters.
 2. Save it in your password manager. Cloudflare never shows it again.
 3. In the Cloudflare dashboard, open Workers & Pages, `gangseer`, Settings, Variables and Secrets, and choose **Add**.
-4. Choose the type **Secret**, enter `REVIEW_KEY` as the name and the key as the value, then choose **Deploy**. A plain text variable would be visible in the dashboard, and the next deployment would delete it.
+4. Choose the type **Secret**, enter `REVIEW_KEY` as the name and the key as the value, then choose **Deploy**. A plain text variable would be visible in the dashboard, and the next deployment would delete it. Don't use **Build variables and secrets**, further down under Build: only the build can read those, not the site.
 5. Open `/review` on the site and sign in with the key.
 
 Without the key, or with a shorter one, the queue is closed to everyone. Signing in lasts a week. Signing out only clears that browser. If a key or a device is lost, set a new key, which signs everyone out. Locally, the key is the made-up one in `cloudflare.config.ts`.

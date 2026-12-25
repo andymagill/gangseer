@@ -215,7 +215,7 @@ async function respond(request: Request, url: URL, env: ReviewEnv): Promise<Resp
 			503,
 			messagePage(
 				"The review queue is closed",
-				"Its key is missing or too short. docs/setup.md explains how to add one.",
+				`Its key is ${env.REVIEW_KEY?.trim() ? "too short" : "missing"}. docs/setup.md explains how to add one.`,
 			),
 		);
 	}

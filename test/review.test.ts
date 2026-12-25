@@ -162,9 +162,15 @@ describe("signing in", () => {
 		},
 	);
 
-	it.each([undefined, "", "short", "x".repeat(31), " ".repeat(40)])(
-		"is closed while the key is missing or too short: %o",
-		async (badKey) => {
+	it.each([
+		[undefined, "missing"],
+		["", "missing"],
+		[" ".repeat(40), "missing"],
+		["short", "too short"],
+		["x".repeat(31), "too short"],
+	])(
+		"is closed while the key is missing or too short, and says which: %o",
+		async (badKey, problem) => {
 			const attempts = [
 				pageWithKey("/review", badKey),
 				pageWithKey("/review/sign-in", badKey, {
@@ -181,7 +187,9 @@ describe("signing in", () => {
 				expect(response.headers.get("Set-Cookie")).toBeNull();
 				expect(response.headers.get("Cache-Control")).toBe("no-store");
 				expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
-				expect(await response.text()).toContain("The review queue is closed");
+				const body = await response.text();
+				expect(body).toContain("The review queue is closed");
+				expect(body).toContain(`Its key is ${problem}.`);
 			}
 		},
 	);

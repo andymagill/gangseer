@@ -203,7 +203,7 @@ The [specification](spec.md#visitor-check) says how it works. To switch it on:
 
 Changes to the settings take up to a minute to apply. If the check causes trouble, set `visitor_checks_enabled` to 0. A new secret key ends every pass. After a change of host name, add the new one to the widget.
 
-Local development uses Cloudflare's public test keys, which always pass. It needs the settings too, with made-up values.
+Local development and previews use Cloudflare's public test keys, which always pass, so a preview shows live listings to anyone who opens it. Previews follow the live settings. Local development needs settings too, with made-up values.
 
 Cloudflare's firewall rules and Bot Fight Mode only work on a domain of our own, not on `workers.dev`.
 

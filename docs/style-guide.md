@@ -84,7 +84,7 @@ The header is a small city that runs on its own. The full behavior is in [#40](h
 
 - Each of the eight storefronts stands for one kind of group.
 - The header is about 350 pixels tall on a laptop. Keep the sky short.
-- The clock is part of the city, on the pizza shop's roof. The status label sits at the bottom left. Pause and mute sit at the bottom right.
+- The clock is part of the city, on the pizza shop's roof. The status label sits at the bottom left, as white text with a dark outline and no box. Pause and mute sit at the bottom right.
 - On narrow screens the menu moves below the street, so that it does not cover the clock and the billboard.
 - Clicking a storefront follows the page's own link to that kind of group, so the street never does anything that the links can't.
 - The city's hour, weather, view and pause button carry over from page to page during a visit. Switching between day and night moves the city to that time.

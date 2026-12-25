@@ -1,0 +1,293 @@
+import type { TypedDetails } from "./details.ts";
+import { isLatest } from "./decide.ts";
+
+export const pageSize = 25;
+
+/** Possible duplicates shown for one find. */
+const duplicatesShown = 5;
+
+export interface Waiting {
+	finds: number;
+	removals: number;
+}
+
+export interface Find {
+	id: number;
+	url: string | null;
+	url_key: string | null;
+	name: string | null;
+	/** What discovery made of it, before anyone looked. */
+	scope: "multi" | "single" | "unclear";
+	found_at: number;
+	decision: string;
+	/** The listing it had before a decision was undone. */
+	community_id: number | null;
+	source: string;
+	/** The community that mentioned it. */
+	from_id: number | null;
+	from_name: string | null;
+	from_language: string | null;
+	from_status: string | null;
+	duplicates: Duplicates;
+}
+
+/** Something we already know that could be the same community. */
+export interface Duplicate {
+	kind: "listing" | "find" | "removal";
+	/** Empty for a removal request. */
+	id: number | null;
+	name: string | null;
+	language: string | null;
+	url: string | null;
+	url_key: string | null;
+	status: string;
+	why: Array<"same address" | "same site" | "same name">;
+}
+
+interface Duplicates {
+	shown: Array<Duplicate>;
+	/** Whether there are more than fit on the page. */
+	more: boolean;
+}
+
+export interface Removal {
+	url_key: string;
+	note: string | null;
+	hid_listing: number;
+	requested_at: number;
+	community_id: number | null;
+	name: string | null;
+	language: string | null;
+	url: string | null;
+	status: string | null;
+}
+
+export interface Made {
+	id: number;
+	decision: "approved" | "parked" | "rejected" | "adult" | "undone";
+	decided_at: number;
+	is_removal: number;
+	name: string | null;
+	language: string | null;
+	address: string | null;
+	can_undo: number;
+}
+
+export async function countWaiting(db: D1Database): Promise<Waiting> {
+	const row = await db
+		.prepare(
+			`SELECT (SELECT count(*) FROM candidates WHERE decision = 'pending') AS finds,
+				(SELECT count(*) FROM removals WHERE status = 'pending') AS removals`,
+		)
+		.first<Waiting>();
+	return row ?? { finds: 0, removals: 0 };
+}
+
+const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.scope, find.found_at,
+		find.decision, find.community_id, sources.name AS source, origin.id AS from_id,
+		origin.name AS from_name, origin.language AS from_language, origin.status AS from_status
+	FROM candidates AS find JOIN sources ON sources.id = find.source_id
+	LEFT JOIN communities AS origin ON origin.id = find.found_from`;
+
+/**
+ * Spellings of a name to look for. The database ignores case in A to Z only, so other alphabets
+ * need the usual ones spelled out.
+ */
+function spellings(name: string): Array<string> {
+	const lower = name.toLowerCase();
+	return [
+		...new Set([
+			name,
+			lower,
+			name.toUpperCase(),
+			lower.replace(/^./u, (letter) => letter.toUpperCase()),
+			lower.replaceAll(/(?<=^|\s)\S/gu, (letter) => letter.toUpperCase()),
+		]),
+	];
+}
+
+const known = {
+	listing: {
+		table: "communities",
+		columns: "known.id, known.name, known.language, known.url, known.url_key, known.status",
+		// The listing it had before is not a duplicate.
+		other: "known.id IS NOT wanted.own",
+	},
+	find: {
+		table: "candidates",
+		columns:
+			"known.id, known.name, NULL AS language, known.url, known.url_key, known.decision AS status",
+		other: "known.id <> wanted.find",
+	},
+	removal: {
+		table: "removals",
+		columns: "NULL AS id, NULL AS name, NULL AS language, NULL AS url, known.url_key, known.status",
+		other: "true",
+	},
+};
+
+/** Everything at the same host. The three ranges let the search use the index on addresses. */
+const sameSite = `(known.url_key = wanted.text
+	OR known.url_key >= wanted.text || '/' AND known.url_key < wanted.text || '0'
+	OR known.url_key >= wanted.text || '?' AND known.url_key < wanted.text || '@')`;
+
+type Match = Omit<Duplicate, "kind" | "why"> & { find: number; exact: number };
+
+async function findDuplicates(
+	db: D1Database,
+	finds: Array<Omit<Find, "duplicates">>,
+): Promise<Map<number, Duplicates>> {
+	const sites = finds.flatMap(({ id, url_key: key, community_id: own }) =>
+		key === null ? [] : [{ find: id, own, key, text: /^[^/?]*/.exec(key)?.[0] }],
+	);
+	const names = finds.flatMap(({ id, name, url_key: key, community_id: own }) =>
+		name === null ? [] : spellings(name).map((text) => ({ find: id, own, key, text })),
+	);
+	const search = (kind: Duplicate["kind"], by: "site" | "name"): D1PreparedStatement => {
+		const { table, columns, other } = known[kind];
+		return db
+			.prepare(
+				`WITH wanted AS MATERIALIZED (
+					SELECT value ->> 'find' AS find, value ->> 'own' AS own, value ->> 'key' AS key,
+						value ->> 'text' AS text
+					FROM json_each(?1)
+				), matches AS (
+					SELECT DISTINCT wanted.find, ${columns}, known.url_key IS wanted.key AS exact
+					FROM wanted JOIN ${table} AS known
+						ON ${by === "site" ? sameSite : "known.name = wanted.text COLLATE NOCASE"}
+					WHERE ${other}
+				)
+				SELECT * FROM (
+					SELECT *, row_number() OVER (PARTITION BY find ORDER BY exact DESC, id DESC) AS place
+					FROM matches
+				) WHERE place <= ?2 ORDER BY find, place`,
+			)
+			.bind(JSON.stringify(by === "site" ? sites : names), duplicatesShown + 1);
+	};
+	const searches = [
+		["listing", "site"],
+		["listing", "name"],
+		["find", "site"],
+		["find", "name"],
+		["removal", "site"],
+	] as const;
+	const results = await db.batch<Match>(searches.map(([kind, by]) => search(kind, by)));
+
+	const found = new Map<number, Map<string, Duplicate>>();
+	for (const [index, [kind, by]] of searches.entries()) {
+		for (const { find, exact, ...match } of results[index]?.results ?? []) {
+			const duplicates = found.get(find) ?? new Map<string, Duplicate>();
+			found.set(find, duplicates);
+			const key = `${kind} ${match.id ?? match.url_key}`;
+			const duplicate = duplicates.get(key) ?? {
+				kind,
+				id: match.id,
+				name: match.name,
+				language: match.language,
+				url: match.url,
+				url_key: match.url_key,
+				status: match.status,
+				why: [],
+			};
+			duplicates.set(key, duplicate);
+			if (by === "name") {
+				duplicate.why.push("same name");
+			} else {
+				duplicate.why.push(exact === 1 ? "same address" : "same site");
+			}
+		}
+	}
+	const weight = ({ why }: Duplicate): number =>
+		(why.includes("same address") ? 2 : 0) + (why.includes("same name") ? 1 : 0);
+	return new Map(
+		[...found].map(([find, duplicates]) => {
+			const sorted = [...duplicates.values()].toSorted((a, b) => weight(b) - weight(a));
+			return [
+				find,
+				{ shown: sorted.slice(0, duplicatesShown), more: sorted.length > duplicatesShown },
+			];
+		}),
+	);
+}
+
+async function withDuplicates(
+	db: D1Database,
+	finds: Array<Omit<Find, "duplicates">>,
+): Promise<Array<Find>> {
+	const duplicates = finds.length === 0 ? undefined : await findDuplicates(db, finds);
+	return finds.map((find) => ({
+		...find,
+		duplicates: duplicates?.get(find.id) ?? { shown: [], more: false },
+	}));
+}
+
+/** The finds that wait for a decision, oldest first. */
+export async function waitingFinds(db: D1Database, page: number): Promise<Array<Find>> {
+	const { results } = await db
+		.prepare(
+			`${findColumns} WHERE find.decision = 'pending'
+			ORDER BY find.found_at, find.id LIMIT ? OFFSET ?`,
+		)
+		.bind(pageSize, (page - 1) * pageSize)
+		.all<Omit<Find, "duplicates">>();
+	return withDuplicates(db, results);
+}
+
+export async function oneFind(db: D1Database, id: number): Promise<Find | undefined> {
+	const { results } = await db
+		.prepare(`${findColumns} WHERE find.id = ?`)
+		.bind(id)
+		.all<Omit<Find, "duplicates">>();
+	const [find] = await withDuplicates(db, results);
+	return find;
+}
+
+/** What the form starts with: the details of the earlier listing, or what the find itself says. */
+export async function knownDetails(db: D1Database, find: Find): Promise<TypedDetails> {
+	const earlier = await db
+		.prepare("SELECT name, summary, type, language, region FROM communities WHERE id = ?")
+		.bind(find.community_id)
+		.first<Record<keyof TypedDetails, string | null>>();
+	return {
+		name: earlier?.name ?? find.name ?? "",
+		summary: earlier?.summary ?? "",
+		type: earlier?.type ?? "",
+		language: earlier?.language ?? "",
+		region: earlier?.region ?? "",
+	};
+}
+
+/** The removal requests that wait for a decision, oldest first. */
+export async function waitingRemovals(db: D1Database, page: number): Promise<Array<Removal>> {
+	const { results } = await db
+		.prepare(
+			`SELECT removals.url_key, note, hid_listing, requested_at, communities.id AS community_id,
+				name, language, url, communities.status
+			FROM removals LEFT JOIN communities ON communities.url_key = removals.url_key
+			WHERE removals.status = 'pending'
+			ORDER BY requested_at, removals.url_key LIMIT ? OFFSET ?`,
+		)
+		.bind(pageSize, (page - 1) * pageSize)
+		.all<Removal>();
+	return results;
+}
+
+/** What was decided, latest first. One more than fit on a page, to show whether there is a next. */
+export async function decisionsMade(db: D1Database, page: number): Promise<Array<Made>> {
+	const { results } = await db
+		.prepare(
+			`SELECT made.id, made.decision, made.decided_at, made.removal_key IS NOT NULL AS is_removal,
+				coalesce(listing.name, find.name) AS name, listing.language,
+				coalesce(find.url, made.removal_key) AS address,
+				made.decision = coalesce(find.decision, removals.status) AND ${isLatest} AS can_undo
+			FROM (SELECT * FROM decisions ORDER BY id DESC LIMIT ? OFFSET ?) AS made
+			LEFT JOIN candidates AS find ON find.id = made.candidate_id
+			LEFT JOIN removals ON removals.url_key = made.removal_key
+			LEFT JOIN communities AS listing
+				ON listing.id = find.community_id OR listing.url_key = made.removal_key
+			ORDER BY made.id DESC`,
+		)
+		.bind(pageSize + 1, (page - 1) * pageSize)
+		.all<Made>();
+	return results;
+}

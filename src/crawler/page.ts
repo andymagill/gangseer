@@ -39,6 +39,11 @@ export function crawlerPage(): string {
 					and shows your own chat or wiki on your listing.
 				</li>
 				<li>
+					It can open the front page once more, at most once a day, when the listing lacks a detail:
+					the language, the country, the kind of community, the games it covers, a link to its chat
+					or wiki, or the year it began. When those can't be found, it waits before it tries again.
+				</li>
+				<li>
 					If your front page redirects to another site, it follows that once, under the other site's
 					own rules, and notes the new address for a person to look at. It takes no numbers there.
 				</li>
@@ -57,8 +62,8 @@ export function crawlerPage(): string {
 					nothing about people.
 				</li>
 				<li>
-					It keeps counts and dates, which forum software you use, and what went wrong if a visit
-					failed. It never keeps the names of members, messages or copies of pages.
+					It keeps counts and dates, the details above, which forum software you use, and what went
+					wrong if a visit failed. It never keeps names of people, messages or copies of pages.
 				</li>
 			</ul>
 			<h2>How to keep it out</h2>

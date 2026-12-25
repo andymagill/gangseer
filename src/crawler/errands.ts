@@ -1,3 +1,4 @@
+import { linkErrands } from "../discovery/links.ts";
 import type { Page, Problem } from "./fetch.ts";
 
 /**
@@ -39,4 +40,6 @@ export interface ErrandKind {
 }
 
 /** Every kind, by the name that the crawler stores. Those listed first are planned first. */
-export const errandKinds: Record<string, ErrandKind> = {};
+export const errandKinds: Record<string, ErrandKind> = {
+	links: linkErrands,
+};

@@ -93,6 +93,8 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `crawler_lively_every_days`, `crawler_quiet_every_days`, `crawler_dormant_every_days` | Days between checks for each |
 | `history_daily_for_days` | How long daily readings are kept before they are thinned to weekly ones |
 | `second_hand_shown_for_days` | How long a second-hand group is shown after its latest mention. Without this setting, none are shown. The crawler doesn't need it. |
+| `links_per_day` | How many communities' front pages it opens in a day to [look for links](#links-from-communities). Without it, none. |
+| `links_every_days` | Days between two looks at the links of one community. Without it, there are none. |
 | `submissions_waiting` | How many suggestions can wait for review before the form takes no more. Without it, the form takes none. |
 | `removals_per_day` | How many removal requests in 24 hours can hide a listing by themselves. Without it, every listing stays up until a person decides. |
 | `sorting_min_sections` | The fewest sections a page must show before [sorting](#sorting-finds) judges it. A game also has to be compared with this many sections that aren't general, such as news, before it can dominate. |
@@ -118,6 +120,28 @@ INSERT INTO settings VALUES ('setting_name', 1) ON CONFLICT DO UPDATE SET value 
 Cloudflare wakes the crawler every hour. While it is switched on, it plans the day's checks once and works through them. To stop it at any moment, set `crawler_enabled` to 0. It sends no new requests after that.
 
 It only visits communities that have a row in the `checks` table, so adding that row is what approves a site for visits. The same table shows what went wrong when a check failed. Each row of `crawl_days` shows how one day went, including how many of the checks that were due were finished.
+
+### Links from communities
+
+The crawler can look at the links on the front pages of approved communities, which finds new groups and their own chats and wikis. It is off until all of these are in place:
+
+1. The crawler is on.
+2. `links_per_day` and `links_every_days` are set.
+3. There is a source with exactly this name. Pages show its facts only while `can_display` is 1:
+
+```sql
+INSERT INTO sources (name, can_display) VALUES ('Links from communities', 1);
+```
+
+It only opens listed communities that have a row in `checks`, and none that failed its last check and is waiting for the next try. `link_looks` shows when each was last looked at. To have one looked at again sooner, delete its row there.
+
+To keep the links of a listing as you set them, mark them as corrected. Leads are still collected:
+
+```sql
+INSERT INTO detail_status (community_id, detail, confirmed_day, tried_day, corrected)
+VALUES (123, 'links', unixepoch() / 86400, unixepoch() / 86400, 1)
+ON CONFLICT DO UPDATE SET confirmed_day = excluded.confirmed_day, tried_day = excluded.tried_day, failures = 0, corrected = 1;
+```
 
 ### Second-hand groups
 
@@ -184,6 +208,7 @@ What each decision does:
 | Decision | Result |
 | --- | --- |
 | Approve | The listing is on the site. A group without an address is listed as second-hand, and only if a community mentioned it. |
+| Approve as second-hand | The same, but labeled as second-hand, with the communities that link to it. Offered for a find that the crawler can't open and that an approved community links to. |
 | Park as single-game | Saved, but not shown |
 | Reject, or adult content | Not listed, and not suggested again |
 | Accept a removal request | The listing is removed and never added again |

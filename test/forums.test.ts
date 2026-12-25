@@ -98,6 +98,7 @@ describe("SMF", () => {
 		],
 		["1.090 Üye tarafından 678 konuda 12.345 mesaj - Son üye: <strong>X</strong>", 12_345, 1090],
 		["12&nbsp;345 messages dans 678 sujets par 1&nbsp;090 membres", 12_345, 1090],
+		["Members: 1,090 Posts: 12,345 Topics: 678", 12_345, 1090],
 	])("reads %s", async (line, posts, members) => {
 		const found = await readFrontPage(page(smfPage(line)), now);
 		expect(found).toMatchObject({ software: "SMF", posts, members });

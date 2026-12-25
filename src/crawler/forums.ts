@@ -77,20 +77,27 @@ const smfWords = {
 		/^(members?|mitgliedern?|membres?|miembros|usuarios|utenti|membri|membros|utilizadores|leden|użytkowników|członków|пользовател(ей|я)|участник(ов|а)|користувачів|üye|medlemmar|jäsentä|medlemmer|členů|uživatelů)$/iu,
 };
 
+const countPattern = String.raw`\p{Nd}[\p{Nd}.,'’٬\s]*`;
+const wordFirst = new RegExp(String.raw`(?<word>\p{L}+)\s*:\s*(?<number>${countPattern})`, "gu");
+const numberFirst = new RegExp(String.raw`(?<number>${countPattern})\s(?<word>\p{L}+)`, "gu");
+
 function readSmfTotals(paragraphs: Array<string>): Counts {
 	for (const paragraph of paragraphs) {
-		const counts: Counts = {};
-		for (const [, number = "", word = ""] of decodeSpaces(paragraph).matchAll(
-			/(\p{Nd}[\p{Nd}.,'’٬\s]*)\s(\p{L}+)/gu,
-		)) {
-			if (smfWords.posts.test(word)) {
-				counts.posts ??= readCount(number);
-			} else if (smfWords.members.test(word)) {
-				counts.members ??= readCount(number);
+		const text = decodeSpaces(paragraph);
+		// Some themes write "Posts: 12,345". The two orders are never mixed, because in
+		// "Members: 90 Posts: 12,345" the number before "Posts" belongs to the members.
+		for (const pattern of [wordFirst, numberFirst]) {
+			const counts: Counts = {};
+			for (const { groups: { number = "", word = "" } = {} } of text.matchAll(pattern)) {
+				if (smfWords.posts.test(word)) {
+					counts.posts ??= readCount(number);
+				} else if (smfWords.members.test(word)) {
+					counts.members ??= readCount(number);
+				}
 			}
-		}
-		if (counts.posts !== undefined && counts.members !== undefined) {
-			return counts;
+			if (counts.posts !== undefined && counts.members !== undefined) {
+				return counts;
+			}
 		}
 	}
 	return {};

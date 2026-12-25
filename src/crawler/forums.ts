@@ -46,7 +46,7 @@ function findSoftware(text: string): Software | undefined {
 }
 
 /** Unix seconds, or undefined for a date that can't be read or is in the future. */
-function readDate(text: string | undefined, now: number): number | undefined {
+export function readDate(text: string | undefined, now: number): number | undefined {
 	const time = text === undefined ? Number.NaN : Date.parse(text.trim()) / 1000;
 	return time > 0 && time <= now ? Math.floor(time) : undefined;
 }
@@ -198,9 +198,9 @@ export async function readFrontPage(page: Page, now: number): Promise<FrontPage>
 	}
 }
 
-type Json = string | number | boolean | null | Array<Json> | { [key: string]: Json };
+export type Json = string | number | boolean | null | Array<Json> | { [key: string]: Json };
 
-async function parseJson(text: string): Promise<Json | undefined> {
+export async function parseJson(text: string): Promise<Json | undefined> {
 	try {
 		return await new Response(text).json<Json>();
 	} catch {
@@ -209,7 +209,7 @@ async function parseJson(text: string): Promise<Json | undefined> {
 }
 
 /** Looks up a value inside parsed JSON without assuming its shape. */
-function at(value: Json | undefined, ...path: Array<string>): Json | undefined {
+export function at(value: Json | undefined, ...path: Array<string>): Json | undefined {
 	let found = value;
 	for (const key of path) {
 		found =
@@ -269,6 +269,12 @@ async function readTopics(page: Page, now: number): Promise<Array<Topic>> {
 			const updatedAt = readDate(/<updated>([^<]+)/i.exec(entry)?.[1], now);
 			return { createdAt, lastPostAt: latest([createdAt, updatedAt]) };
 		});
+}
+
+/** When each topic in a list of recent topics was last active, as far as the list says. */
+export async function readTopicDates(page: Page, now: number): Promise<Array<number>> {
+	const topics = await readTopics(page, now);
+	return topics.flatMap(({ createdAt, lastPostAt }) => lastPostAt ?? createdAt ?? []);
 }
 
 /**

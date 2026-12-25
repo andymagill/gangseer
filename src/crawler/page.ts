@@ -34,16 +34,31 @@ export function crawlerPage(): string {
 					topics. It checks a community once a day at most.
 				</li>
 				<li>
+					Now and then it opens the front page of a listed community once more, to see which other
+					gaming communities it links to. It keeps their addresses and names for a person to review,
+					and shows your own chat or wiki on your listing.
+				</li>
+				<li>
 					If your front page redirects to another site, it follows that once, under the other site's
 					own rules, and notes the new address for a person to look at. It takes no numbers there.
+				</li>
+				<li>
+					Later, it will also take one look at communities that we have just found, to see whether
+					they are active. That is the page we found, and at most two more, such as the front page
+					or the latest topics. It never does that for a suggestion.
 				</li>
 				<li>
 					It stops at a login, a bot check or a refusal, and then stays away for much longer than
 					usual. It never signs in.
 				</li>
 				<li>
+					It reads a directory of communities only after a person has read the directory's terms,
+					and keeps to a daily limit there. It takes the addresses and names of the communities, and
+					nothing about people.
+				</li>
+				<li>
 					It keeps counts and dates, which forum software you use, and what went wrong if a visit
-					failed. It never keeps names, messages or copies of pages.
+					failed. It never keeps the names of members, messages or copies of pages.
 				</li>
 			</ul>
 			<h2>How to keep it out</h2>

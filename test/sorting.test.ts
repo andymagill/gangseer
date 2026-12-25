@@ -512,6 +512,7 @@ describe("saving a suggestion", () => {
 
 	beforeEach(async () => {
 		const tables = [
+			"looks",
 			"decisions",
 			"candidates",
 			"mentions",

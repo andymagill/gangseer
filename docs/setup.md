@@ -100,8 +100,16 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `visitor_pass_hours` | How long a pass lasts, up to 24 |
 | `visitor_pages_per_list` | How many pages of a list can be opened |
 | `second_hand_shown_for_days` | How long a second-hand group is shown after its latest mention. Without this setting, none are shown. The crawler doesn't need it. |
+| `links_per_day` | How many communities' front pages it opens in a day to [look for links](#links-from-communities). Without it, none. |
+| `links_every_days` | Days between two looks at the links of one community. Without it, there are none. |
 | `submissions_waiting` | How many suggestions can wait for review before the form takes no more. Without it, the form takes none. |
 | `removals_per_day` | How many removal requests in 24 hours can hide a listing by themselves. Without it, every listing stays up until a person decides. |
+| `looks_per_day` | How many new finds the crawler takes a [first look](#filtering-finds) at in a day. Without it, or with 0, it looks at none. |
+| `filter_enabled` | 1 lets the filter take weak finds out of the queue. Without it, or with 0, the filter only notes its verdicts, which is a trial run. |
+| `filter_active_within_days` | How recent a post or comment has to be to count as recent activity |
+| `filter_min_active` | The fewest recent posts, topics or comments on one page that are enough to keep a find |
+| `filter_event_within_days` | How long ago the latest event of an event group can be. A coming event always counts. |
+| `filter_check_percent` | The share, from 1 to 100, of what would be filtered that goes to you anyway, as a check |
 | `sorting_min_sections` | The fewest sections a page must show before [sorting](#sorting-finds) judges it. A game also has to be compared with this many sections that aren't general, such as news, before it can dominate. |
 | `sorting_min_games` | The fewest unrelated games that the sections must name for a community to be multi-game by content, at least 2 |
 | `sorting_dominant_percent` | The share of the sections, from 1 to 100, from which one game dominates |
@@ -111,8 +119,9 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `status_growing_percent` | How many percent more posts than in the four weeks before count as growing |
 | `status_growing_posts` | The fewest posts in the latest four weeks that can count as growing |
 | `status_steady_weeks` | In how many of the last eight weeks a steady community has new posts. With fewer, it is quiet. |
+| `discovery_lanes_per_day` | How many [lanes](#directories-and-searches) the crawler starts in a day. Without it, or at 0, it reads no directory or search. |
 
-The crawler doesn't need the settings that start with `status_`. While one of them is missing or invalid, every status shows as not yet known, and the log names the setting.
+The crawler doesn't need the settings that start with `status_`. While one of them is missing or invalid, every status shows as not yet known, and the log names the setting. It doesn't need those that start with `filter_` either. While one of the four thresholds among them is missing or invalid, no find is looked at or filtered.
 
 To set one, open the database in the Cloudflare dashboard, under Storage & Databases, D1, and run this in its console:
 
@@ -124,7 +133,29 @@ INSERT INTO settings VALUES ('setting_name', 1) ON CONFLICT DO UPDATE SET value 
 
 Cloudflare wakes the crawler every hour. While it is switched on, it plans the day's checks once and works through them. To stop it at any moment, set `crawler_enabled` to 0. It sends no new requests after that.
 
-It only visits communities that have a row in the `checks` table, so adding that row is what approves a site for visits. The same table shows what went wrong when a check failed. Each row of `crawl_days` shows how one day went, including how many of the checks that were due were finished.
+For readings, it only visits communities that have a row in the `checks` table, so adding that row is what approves a site for them. With `looks_per_day`, it also opens pages of [new finds](#filtering-finds). The same table shows what went wrong when a check failed. Each row of `crawl_days` shows how one day went, including how many of the checks that were due were finished.
+
+### Links from communities
+
+The crawler can look at the links on the front pages of approved communities, which finds new groups and their own chats and wikis. It is off until all of these are in place:
+
+1. The crawler is on.
+2. `links_per_day` and `links_every_days` are set.
+3. There is a source with exactly this name. Pages show its facts only while `can_display` is 1:
+
+```sql
+INSERT INTO sources (name, can_display) VALUES ('Links from communities', 1);
+```
+
+It only opens listed communities that have a row in `checks`, and none that failed its last check and is waiting for the next try. `link_looks` shows when each was last looked at. To have one looked at again sooner, delete its row there.
+
+To keep the links of a listing as you set them, mark them as corrected. Leads are still collected:
+
+```sql
+INSERT INTO detail_status (community_id, detail, confirmed_day, tried_day, corrected)
+VALUES (123, 'links', unixepoch() / 86400, unixepoch() / 86400, 1)
+ON CONFLICT DO UPDATE SET confirmed_day = excluded.confirmed_day, tried_day = excluded.tried_day, failures = 0, corrected = 1;
+```
 
 ### The visitor check
 
@@ -186,6 +217,58 @@ ON CONFLICT DO UPDATE SET source_id = excluded.source_id;
 - Never set `withheld` or `kept`, or delete a row that is withheld. The detail in `kept` would be lost, and a withheld name or address would be shown again.
 - "Record the new source of this detail before changing it" means that the detail is withheld.
 
+### Directories and searches
+
+The crawler can look for new communities in directories and repeated searches. It reads them one lane at a time. A lane is a source with a search phrase and a language, and both of those can be empty. New finds wait in the review queue. Names of sources and phrases are private, so they only go in the live database.
+
+Nothing is read until you do all of this:
+
+1. Read the source's terms. Don't add it if they forbid automated visits or keeping the results. Most general web search services forbid the second.
+2. Add its row in `sources`, as [above](#sources-of-data). Here, `license`, `license_url` and `terms` all have to be filled in. `credit_text` does too, with `''` if the source asks for no credit. If it has no named license, use the name and address of its terms.
+3. Say how to read it. The values here are made up:
+
+   ```sql
+   INSERT INTO discovery_sources (source_id, reader, options, address, requests_per_day, pages_per_lane, repeat_days, terms_read_day, can_keep, enabled)
+   VALUES ((SELECT id FROM sources WHERE name = 'Made-up directory'), 'links', '{"links": "#made-up-list a", "next": "a.made-up-next"}',
+     'https://directory.example/find?words={phrase}&lang={language}', 1234, 567, 890, unixepoch() / 86400, 1, 1);
+   ```
+
+4. Add its lanes, at least one:
+
+   ```sql
+   INSERT INTO lanes (source_id, phrase, language)
+   VALUES ((SELECT id FROM sources WHERE name = 'Made-up directory'), 'purple teapots', 'en');
+   ```
+
+5. Switch on the crawler and set `discovery_lanes_per_day`. The day is planned once, so a change there or a new lane counts from the next day (UTC).
+
+| Column | Meaning |
+| --- | --- |
+| `enabled` | 1 lets the crawler read it. Set it to 0 to stop at any moment. |
+| `terms_read_day`, `can_keep` | The day that a person read the terms, and 1 if they allow the results to be kept. Set `can_keep` to 0 if that changes. |
+| `address` | The first page of a lane. `{phrase}` and `{language}` stand for those of the lane, and can be left out. Don't put a key in it. |
+| `reader`, `options` | How to read its pages. See below. |
+| `requests_per_day` | The most requests in a day (UTC), for all its lanes together, at least 2. Reading `robots.txt` and following a redirect count too. A lane that is stopped by the limit goes on another day. |
+| `pages_per_lane` | The most pages of one lane before it is finished. Pages that fail count too. |
+| `repeat_days` | Days before a finished lane starts again |
+
+| Reader | Reads | Options, all of them optional |
+| --- | --- | --- |
+| `links` | A page whose links are the finds | `links` is a CSS selector for the links to take. `matching` is what their addresses start with, where `*` stands for anything and `$` for the end. `next` is a CSS selector for the link to the next page, if it isn't marked `rel="next"`. |
+| `json` | A list in JSON | Each is a path such as `answer.items`. `items` is where the list is, `url` and `name` are where each item has those, and `next` is where the address of the next page is. |
+
+- Links to the source's own site are never finds, and pages on another site are never opened.
+- A source with several rows would get several limits, so give each site one row.
+- When a visit fails, the source is left alone for a while. `problem` says why, and `retry_day` until when. `setup` means that the reader, an option or the address makes no sense. `unreadable` means that the page isn't what the reader expects. `moved` means that the address now leads to another site, whose terms you haven't read. `removed` means that the site asked to be removed.
+- To try again at once after fixing it:
+
+  ```sql
+  UPDATE discovery_sources SET failures = 0, problem = NULL, retry_day = NULL WHERE source_id = 123;
+  ```
+
+- `lane_weeks` shows what each lane cost and found. In `lanes`, never change `tried_day`, `next_url` or `pages`.
+- For another kind of source, write a reader as described in `src/discovery/reader.ts` and name it in `src/discovery/readers.ts`.
+
 ### The review queue
 
 Suggestions, other finds and removal requests wait at `/review` until you decide. No public page links to it, and only someone with the key can open it.
@@ -205,6 +288,7 @@ What each decision does:
 | Decision | Result |
 | --- | --- |
 | Approve | The listing is on the site. A group without an address is listed as second-hand, and only if a community mentioned it. |
+| Approve as second-hand | The same, but labeled as second-hand, with the communities that link to it. Offered for a find that the crawler can't open and that an approved community links to. |
 | Park as single-game | Saved, but not shown |
 | Reject, or adult content | Not listed, and not suggested again |
 | Accept a removal request | The listing is removed and never added again |
@@ -216,9 +300,26 @@ What each decision does:
 - Public pages can take ten minutes to follow.
 - Decisions made with SQL in the console are not in the list and can't be undone there.
 
+### Filtering finds
+
+The filter looks at new finds and can leave out those that are clearly inactive or no community. [The specification](spec.md#the-second-look) has the rules. It is off, and has two switches so that you can check it first:
+
+1. Wait until the crawler's trial is over, and change the page at `/crawler`, which says that it only visits approved sites.
+2. Set the four thresholds and `looks_per_day`, and leave `filter_enabled` out. This starts a trial run. The crawler also has to be on.
+3. Decide about finds in the queue as usual. It doesn't show which ones were looked at. **Decisions** shows the verdict afterwards.
+4. Open **Filtered** in the review queue. It shows how many finds that you approved the filter would have lost, and why. Keep these results out of this repository.
+5. If it loses too many, change a threshold. That starts a new comparison with finds that nobody has judged yet, so the thresholds are never tested on the finds they were chosen by. Changing `filter_check_percent` doesn't.
+6. Once you trust it, set `filter_enabled` to 1. Finds that were looked at during the trial run stay in the queue.
+
+- **Filtered** lists what was left out, with a button to restore each find. The filter never takes out a restored find again.
+- The share set by `filter_check_percent` comes to you without a mark, and **Filtered** counts those checks separately.
+- Suggestions from the form are never looked at or filtered. If someone suggests a find that was left out, it returns to the queue.
+- Each find is looked at once. One that could not be read stays in the queue, and a site that refused is not opened for its other finds either.
+- To stop, set `looks_per_day` to 0. Finds that wait for their look are finished first, unless you set `crawler_enabled` to 0.
+
 ### Sorting finds
 
-Sorting suggests whether a find is multi-game, single-game or unclear. It is not in use yet: nothing opens the pages of finds, because the crawler is approved for its trial only. The code that opens them later has to call `sortFetchedLead` in `src/sorting/sort.ts` with each page.
+Sorting suggests whether a find is multi-game, single-game or unclear. It uses the front page or forum index that the crawler opens when it [looks at a find](#filtering-finds), so nothing is sorted while looking is off.
 
 - While one of the four `sorting_` settings is missing or makes no sense, every suggestion is unclear.
 - It only recognizes games in the `games` table, so it needs names there, also in other languages, before it can tell much. A site about games it doesn't know is unclear.

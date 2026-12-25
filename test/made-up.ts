@@ -38,7 +38,7 @@ export const madeUpStatusSettings: StatusSettings = {
 };
 
 export async function saveSettings(
-	settings: Settings | StatusSettings | VisitorSettings,
+	settings: Settings | StatusSettings | Record<string, number>,
 ): Promise<void> {
 	await env.DB.batch(
 		Object.entries(settings).map(([name, value]) =>

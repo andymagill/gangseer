@@ -34,6 +34,12 @@ const allowedHosts = new Set([
 	"cloudflare-dns.com",
 	"github.com",
 	"gangseer.andymagill.workers.dev",
+	// Platforms that Gangseer links to but never opens. src/discovery/platforms.ts has the list.
+	"discord.gg",
+	"discord.com",
+	"t.me",
+	"www.reddit.com",
+	"www.facebook.com",
 	// A public address, to test that the crawler refuses bare numbers.
 	"8.8.8.8",
 ]);

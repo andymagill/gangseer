@@ -23,6 +23,7 @@ import {
 } from "./queue.ts";
 import type { ReviewEnv } from "./session.ts";
 import { endedCookie, isRightKey, isSignedIn, readKey, sessionCookie } from "./session.ts";
+import { countAgreement } from "./suggestion.ts";
 
 /** In bytes. The longest summary fits, in any alphabet. */
 const longestForm = 10_000;
@@ -196,8 +197,11 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 			return listPage(removals, () => removalsPage(removals, waiting, page, notice));
 		}
 		case "/review/decisions": {
-			const made = await decisionsMade(env.DB, page);
-			return listPage(made, () => decisionsPage(made, waiting, page, notice));
+			const [made, agreement] = await Promise.all([
+				decisionsMade(env.DB, page),
+				countAgreement(env.DB),
+			]);
+			return listPage(made, () => decisionsPage(made, agreement, waiting, page, notice));
 		}
 		default:
 			return notFound();

@@ -372,7 +372,7 @@ describe("search and listings that aren't shown", () => {
 				(13, 'Lantern Hidden', 'second-hand', 'hidden'), (14, 'Lantern Old', 'second-hand', 'listed')`,
 		);
 		await run(
-			`INSERT INTO mentions VALUES (11, 1, 'name', ?1), (12, 1, 'name', ?1 - 5),
+			`INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day) VALUES (11, 1, 'name', ?1), (12, 1, 'name', ?1 - 5),
 				(13, 1, 'name', ?1), (14, 1, 'name', ?1 - 99)`,
 			today,
 		);

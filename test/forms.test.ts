@@ -277,6 +277,7 @@ describe("the link on a community page", () => {
 				region: null,
 				url,
 				mentions: [],
+				credits: [],
 				games: [],
 				tags: [],
 			};

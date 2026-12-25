@@ -4,6 +4,7 @@ import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { kinds, secondHand } from "../kinds.ts";
 import { layout } from "../layout.ts";
+import { creditLines } from "./credits.ts";
 import type { Filters, Sort } from "./filters.ts";
 import {
 	communityAddress,
@@ -30,6 +31,7 @@ import type { Community, CommunityList } from "./query.ts";
 import { pageSize } from "./query.ts";
 import { readSearch } from "./search.ts";
 import type { SecondHandList } from "./second-hand.ts";
+import { statusLine } from "./signals-page.ts";
 
 /** Logarithmic, so that small groups still show a bar. 255 posts a day fills it. */
 function barWidth(postsPerDay: number): number {
@@ -55,6 +57,7 @@ function activity(community: Community, today: number): Html {
 		<p class="quiet">
 			Last post: ${lastPostDay === null ? "Unknown" : daysAgo(today - lastPostDay)}
 		</p>
+		${statusLine(community.status)}
 	</div>`;
 }
 
@@ -364,7 +367,8 @@ export function communityListPage(
 					}`,
 					filters.q !== undefined && html`<p>${orderWords.match}</p>`,
 				)
-			}`,
+			}
+			${creditLines([...list.credits, ...heard.credits])}`,
 	);
 }
 
@@ -390,6 +394,6 @@ export function secondHandListPage(
 			html`${filters.q !== undefined && list.total > 0 && html`<p>${orderWords.match}</p>`}
 			${clear !== undefined && html`<a href="${clear}">Clear filters</a>`}`,
 		)}
-		${pageLinks(filters, list.total)}`,
+		${pageLinks(filters, list.total)} ${creditLines(list.credits)}`,
 	);
 }

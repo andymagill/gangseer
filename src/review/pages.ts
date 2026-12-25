@@ -1,6 +1,5 @@
-import { webHost } from "../communities/community-page.ts";
 import { communityAddress } from "../communities/filters.ts";
-import { dayRange, needsMoreFonts, plural } from "../communities/format.ts";
+import { dayRange, needsMoreFonts, plural, webHost } from "../communities/format.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { kinds } from "../kinds.ts";
@@ -10,6 +9,8 @@ import type { Problems, TypedDetails } from "./details.ts";
 import { longestName, longestSummary } from "./details.ts";
 import type { Duplicate, Find, Made, Removal, Waiting } from "./queue.ts";
 import { pageSize } from "./queue.ts";
+import type { Agreement } from "./suggestion.ts";
+import { agreementPanel, scopeNames, suggestion } from "./suggestion.ts";
 
 /** What the page says after a decision. The address only holds the word, never the text. */
 export const notices = {
@@ -199,7 +200,8 @@ function about(find: Find): Html {
 			}
 			found ${date(find.found_at)}
 		</p>
-		${find.scope === "single" && html`<p>It looks like a single-game community.</p>`}
+		${find.can_display === 0 && html`<p>This source is not for display. Take the name and the other details from the community's own site. If you approve it, its address and what you type count as yours.</p>`}
+		${suggestion(find)}
 		${find.community_id !== null && html`<p>It had a listing before. Approving it brings that back, with its number and history.</p>`}
 		${
 			find.duplicates.shown.length > 0 &&
@@ -229,7 +231,12 @@ function anyNeedMoreFonts(texts: Array<string | null>): boolean {
 }
 
 function findTexts(find: Find): Array<string | null> {
-	return [find.name, find.from_name, ...find.duplicates.shown.map(({ name }) => name)];
+	return [
+		find.name,
+		find.scope_reason,
+		find.from_name,
+		...find.duplicates.shown.map(({ name }) => name),
+	];
 }
 
 export function findsPage(
@@ -370,7 +377,7 @@ ${typed.summary}</textarea>
 		</div>
 		${detailField("language", "Language (optional)", "A code, such as en, ja or pt-BR", 35, typed, problems)}
 		${detailField("region", "Country or region (optional)", "Two letters, such as BR. Leave it empty for a worldwide community.", 2, typed, problems)}
-		${!canApprove && html`<p>We have no address for it and nobody mentioned it, so there is nothing to base a listing on. It can only be parked.</p>`}
+		${!canApprove && html`<p>We have no address for it and no mention that we can show, so there is nothing to base a listing on. It can only be parked.</p>`}
 		<div class="review-actions">
 			${canApprove && html`<button class="button main-button" name="decision" value="approved">Approve and list</button>`}
 			<button class="button" name="decision" value="parked">Park as single-game</button>
@@ -487,6 +494,7 @@ function madeText({ decision, is_removal: isRemoval }: Made): string {
 
 export function decisionsPage(
 	made: Array<Made>,
+	agreement: Array<Agreement>,
 	waiting: Waiting,
 	page: number,
 	notice?: string,
@@ -498,7 +506,8 @@ export function decisionsPage(
 		waiting,
 		notice,
 		moreFonts: anyNeedMoreFonts(shown.map(({ name }) => name)),
-		content: html`<section class="panel" aria-labelledby="decisions">
+		content: html`${page === 1 && agreementPanel(agreement)}
+			<section class="panel" aria-labelledby="decisions">
 				<h2 id="decisions">Decisions, latest first</h2>
 				<p>
 					Undo puts a find back in the queue and takes its listing off the site, or makes a removal
@@ -510,7 +519,10 @@ export function decisionsPage(
 						(item) =>
 							html`<li class="review-item">
 								${title(item.name ?? item.address, item.language)}
-								<p><strong>${madeText(item)}</strong> on ${date(item.decided_at)}</p>
+								<p>
+									<strong>${madeText(item)}</strong> on
+									${date(item.decided_at)}${item.suggested !== null && `. Suggested: ${scopeNames[item.suggested]}`}
+								</p>
 								${
 									item.name !== null &&
 									item.address !== null &&

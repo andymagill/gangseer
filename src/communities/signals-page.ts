@@ -1,0 +1,89 @@
+import type { Html } from "../html.ts";
+import { html } from "../html.ts";
+import { dayRange, plural, wholeNumber } from "./format.ts";
+import { chartWeeks } from "./readings.ts";
+import type { Signals, Status, Steadiness, Trend } from "./signals.ts";
+
+const statusLabels: Record<Status, string> = {
+	growing: "Growing",
+	steady: "Steady",
+	quiet: "Quiet",
+	dormant: "Dormant",
+	archived: "Archived",
+};
+
+export function statusLine(status: Status | null): Html {
+	return html`<p class="status status-${status ?? "unknown"}">
+		Status: <strong>${status === null ? "Not yet known" : statusLabels[status]}</strong>
+	</p>`;
+}
+
+function signal(label: string, value: string | null, note: string): Html {
+	return html`<div class="stat">
+		<dt>${label}</dt>
+		<dd>
+			<strong class="number">${value ?? "Not yet known"}</strong>
+			<p class="quiet">${note}</p>
+		</dd>
+	</div>`;
+}
+
+function weeksWithPosts({ least, most }: Steadiness): string {
+	if (least === 0 && most > 0) {
+		return `Up to ${most} of ${chartWeeks} weeks`;
+	}
+	return `${least < most ? "At least " : ""}${least} of ${chartWeeks} weeks`;
+}
+
+function change({ recent, before }: Trend): string {
+	if (before === 0) {
+		return recent === 0 ? "No change" : "Up from none";
+	}
+	const percent = Math.round((recent / before - 1) * 100);
+	return percent === 0
+		? "No change"
+		: `${percent > 0 ? "Up" : "Down"} ${wholeNumber.format(Math.abs(percent))}%`;
+}
+
+function monthly(posts: number): string {
+	return posts > 0 && posts < 1 ? "Under 1 post" : plural(Math.round(posts), "post", "posts");
+}
+
+/** The signals that the other panels don't show. Posts a day and the last post are in the stats. */
+export function signalsPanel(signals: Signals, reach: number): Html {
+	const { trend, steadiness, intensity } = signals;
+	return html`<section class="panel" aria-labelledby="signals">
+		<h2 id="signals">Signals</h2>
+		<p>Worked out from our readings. <a href="/method#signals">What they mean</a></p>
+		<dl class="stats signals">
+			${signal(
+				"Trend",
+				trend === null ? null : change(trend),
+				trend === null
+					? "Our readings can't compare the last two months yet"
+					: `Four weeks compared with the four before, ${dayRange(trend.first, trend.last)}`,
+			)}
+			${signal(
+				"Steadiness",
+				steadiness === null ? null : weeksWithPosts(steadiness),
+				steadiness === null
+					? "Our readings don't cover eight full weeks yet"
+					: `Weeks with new posts, ${dayRange(steadiness.first, steadiness.last)}`,
+			)}
+			${signal(
+				"Intensity",
+				intensity === null ? null : monthly(intensity),
+				intensity === null
+					? "It needs both posts a day and members"
+					: "A month for every 100 members, at the current pace",
+			)}
+			${signal(
+				"Reach",
+				reach === 0 ? "None found" : wholeNumber.format(reach),
+				reach === 0
+					? "We haven't seen a listed community link to it"
+					: `Listed ${reach === 1 ? "community that links" : "communities that link"} to it`,
+			)}
+		</dl>
+	</section>`;
+}

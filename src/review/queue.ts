@@ -1,3 +1,4 @@
+import type { Scope } from "../sorting/scope.ts";
 import type { TypedDetails } from "./details.ts";
 import { isLatest } from "./decide.ts";
 
@@ -16,13 +17,16 @@ export interface Find {
 	url: string | null;
 	url_key: string | null;
 	name: string | null;
-	/** What discovery made of it, before anyone looked. */
-	scope: "multi" | "single" | "unclear";
+	/** What sorting made of it, and why. Without a reason it was never sorted. */
+	scope: Scope;
+	scope_reason: string | null;
 	found_at: number;
 	decision: string;
 	/** The listing it had before a decision was undone. */
 	community_id: number | null;
 	source: string;
+	/** 0 when nothing from its source may be on the site. */
+	can_display: number;
 	/** The community that mentioned it. */
 	from_id: number | null;
 	from_name: string | null;
@@ -66,6 +70,8 @@ export interface Made {
 	id: number;
 	decision: "approved" | "parked" | "rejected" | "adult" | "undone";
 	decided_at: number;
+	/** What sorting had suggested by then. */
+	suggested: Scope | null;
 	is_removal: number;
 	name: string | null;
 	language: string | null;
@@ -83,8 +89,9 @@ export async function countWaiting(db: D1Database): Promise<Waiting> {
 	return row ?? { finds: 0, removals: 0 };
 }
 
-const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.scope, find.found_at,
-		find.decision, find.community_id, sources.name AS source, origin.id AS from_id,
+const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.scope, find.scope_reason,
+		find.found_at, find.decision, find.community_id, sources.name AS source, sources.can_display,
+		origin.id AS from_id,
 		origin.name AS from_name, origin.language AS from_language, origin.status AS from_status
 	FROM candidates AS find JOIN sources ON sources.id = find.source_id
 	LEFT JOIN communities AS origin ON origin.id = find.found_from`;
@@ -242,14 +249,23 @@ export async function oneFind(db: D1Database, id: number): Promise<Find | undefi
 	return find;
 }
 
-/** What the form starts with: the details of the earlier listing, or what the find itself says. */
+/**
+ * What the form starts with: the details of the earlier listing, or what the find itself says.
+ * A name from a source that may not be displayed is left out, so that the one typed is our own.
+ */
 export async function knownDetails(db: D1Database, find: Find): Promise<TypedDetails> {
 	const earlier = await db
-		.prepare("SELECT name, summary, type, language, region FROM communities WHERE id = ?")
+		.prepare(
+			`SELECT iif(EXISTS (
+					SELECT 1 FROM detail_sources
+					WHERE community_id = id AND detail = 'name' AND withheld = 1
+				), '', name) AS name, summary, type, language, region
+			FROM communities WHERE id = ?`,
+		)
 		.bind(find.community_id)
 		.first<Record<keyof TypedDetails, string | null>>();
 	return {
-		name: earlier?.name ?? find.name ?? "",
+		name: earlier?.name ?? (find.can_display === 1 ? find.name : null) ?? "",
 		summary: earlier?.summary ?? "",
 		type: earlier?.type ?? "",
 		language: earlier?.language ?? "",
@@ -276,7 +292,8 @@ export async function waitingRemovals(db: D1Database, page: number): Promise<Arr
 export async function decisionsMade(db: D1Database, page: number): Promise<Array<Made>> {
 	const { results } = await db
 		.prepare(
-			`SELECT made.id, made.decision, made.decided_at, made.removal_key IS NOT NULL AS is_removal,
+			`SELECT made.id, made.decision, made.decided_at, made.suggested,
+				made.removal_key IS NOT NULL AS is_removal,
 				coalesce(listing.name, find.name) AS name, listing.language,
 				coalesce(find.url, made.removal_key) AS address,
 				made.decision = coalesce(find.decision, removals.status) AND ${isLatest} AS can_undo

@@ -3,6 +3,7 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vite-plus/test";
 import { openAddresses } from "../src/open/pages.ts";
 import { readVisitorSettings } from "../src/settings.ts";
+import { readKeys } from "../src/visitors/keys.ts";
 import { networkOf, passCookie, scrambledAddress } from "../src/visitors/passes.ts";
 import { madeUpVisitorSettings, saveSettings } from "./made-up.ts";
 
@@ -259,6 +260,26 @@ describe("visitor settings", () => {
 		await saveSettings({ ...madeUpVisitorSettings, visitor_list_cost: 5 });
 		await expect(readVisitorSettings(db)).rejects.toThrow(
 			/^The setting visitor_list_cost must not be larger than visitor_extra_allowance$/,
+		);
+	});
+});
+
+describe("Turnstile keys", () => {
+	const live = { TURNSTILE_SITE_KEY: "live-site", TURNSTILE_SECRET_KEY: "live-secret" };
+	const test = { TURNSTILE_TEST_SITE_KEY: "test-site", TURNSTILE_TEST_SECRET_KEY: "test-secret" };
+
+	it("are the test keys only where there are no live ones", () => {
+		expect(readKeys(test)).toEqual({ siteKey: "test-site", secretKey: "test-secret" });
+		expect(readKeys({ ...live, ...test })).toEqual({
+			siteKey: "live-site",
+			secretKey: "live-secret",
+		});
+	});
+
+	it("are never mixed, and a missing one is named", () => {
+		expect(() => readKeys({})).toThrow("TURNSTILE_SITE_KEY is missing");
+		expect(() => readKeys({ ...test, TURNSTILE_SITE_KEY: "live-site" })).toThrow(
+			"TURNSTILE_SECRET_KEY is missing",
 		);
 	});
 });

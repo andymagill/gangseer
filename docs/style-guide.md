@@ -72,6 +72,10 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 
 **Activity bar.** A fighting game health bar that shows posts a day. The number sits above it and the time of the last post below it. The scale is logarithmic, so small groups still show a bar. Hide the bar from screen readers, because the number already says it.
 
+**Weekly chart.** One bar for each of the last eight weeks, in the activity bar's colors, with the number above it. The scale starts at zero. A week that the readings can't show gets a question mark and no bar.
+
+**Stat.** A sunken box with a label, the number, and a line that says where the number came from and how old it is. When a number is unknown, the line says why.
+
 **Community row.** An icon for the kind of group, the name, one sentence, then the kind, language and region. The activity bar sits on the right, or below on a phone.
 
 **Poster.** Second-hand groups appear as paper posters on a brick wall, under the heading "Word on the street". The section always says "Second-hand: we have not seen these groups ourselves." A poster names who mentioned the group and when. It never has a bar, a number or a status.

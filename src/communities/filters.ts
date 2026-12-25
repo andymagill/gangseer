@@ -77,3 +77,7 @@ export function listAddress(filters: Filters): string {
 	}
 	return params.size === 0 ? "/communities" : `/communities?${params.toString()}`;
 }
+
+export function communityAddress(id: number): string {
+	return `/communities/${id}`;
+}

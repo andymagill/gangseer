@@ -3,7 +3,8 @@ import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, inject, it } from "vite-plus/test";
 import sampleData from "../scripts/sample-data.sql?raw";
 import { listAddress, readFilters } from "../src/communities/filters.ts";
-import { communityListPage, daysAgo } from "../src/communities/page.ts";
+import { daysAgo } from "../src/communities/format.ts";
+import { communityListPage } from "../src/communities/page.ts";
 import type { Community } from "../src/communities/query.ts";
 import { findCommunities, findFilterOptions, pageSize } from "../src/communities/query.ts";
 
@@ -193,8 +194,8 @@ describe("list page", () => {
 		expect(body).not.toContain("<script>");
 	});
 
-	it("only links to web addresses", () => {
-		expect(page({ url: "javascript:alert(1)" })).not.toContain("javascript:");
+	it("links to the page for each community", () => {
+		expect(page({})).toContain('<a href="/communities/1">');
 	});
 
 	it("keeps the filters when changing the kind of group", () => {

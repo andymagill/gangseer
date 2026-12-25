@@ -107,7 +107,7 @@ Leaderboards rank activity, not raw size, so small, lively groups can do well. P
 | Removal | A listing is hidden within 24 hours of an owner's request and is not added again by discovery |
 | Leaderboards | Each rank links to an explanation of what the board measures |
 
-Pages are built on the server and meet WCAG 2.2 AA. The list is at `/communities`, apart from the home page, because the home page is open to crawlers and the list is not. Cloudflare caches each combination of filters for ten minutes.
+Pages are built on the server and meet WCAG 2.2 AA. The list is at `/communities` and each community has a page at `/communities/` and its number, apart from the home page, because the home page is open to crawlers and those are not. Cloudflare caches each community page and each combination of filters for ten minutes.
 
 ## Architecture
 

@@ -4,7 +4,7 @@ import { sizes } from "./filters.ts";
 export const pageSize = 25;
 
 /** Posts a day are averaged over readings from this many days. */
-const averageDays = 30;
+export const averageDays = 30;
 
 export interface Community {
 	id: number;
@@ -27,7 +27,7 @@ export interface CommunityList {
 }
 
 /** Second-hand groups are never mixed in with measured ones. */
-const shown = "status = 'listed' AND evidence = 'measured'";
+export const shown = "status = 'listed' AND evidence = 'measured'";
 
 // Ties are broken by ID, so that no community appears on two pages or is skipped.
 const orders: Record<Sort, string> = {
@@ -80,15 +80,26 @@ interface Reading {
 	posts_total: number;
 }
 
+/** Average posts a day from the first reading to the last. Null when they can't show it. */
+export function averagePosts(readings: Array<Pick<Reading, "day" | "posts_total">>): number | null {
+	const first = readings[0];
+	const last = readings.at(-1);
+	if (first === undefined || last === undefined || first.day === last.day) {
+		return null;
+	}
+	const posts = last.posts_total - first.posts_total;
+	// A falling total means posts were deleted, which says nothing about how busy it is.
+	return posts < 0 ? null : posts / (last.day - first.day);
+}
+
 /** Average posts a day for each community that has at least two recent readings. */
 async function postsPerDay(
 	db: D1Database,
 	ids: Array<number>,
 	today: number,
-): Promise<Map<number, number>> {
-	const averages = new Map<number, number>();
+): Promise<Map<number, number | null>> {
 	if (ids.length === 0) {
-		return averages;
+		return new Map();
 	}
 	const { results } = await db
 		.prepare(
@@ -99,22 +110,8 @@ async function postsPerDay(
 		.bind(JSON.stringify(ids), today - averageDays)
 		.all<Reading>();
 
-	const first = new Map<number, Reading>();
-	for (const reading of results) {
-		const start = first.get(reading.community_id);
-		if (start === undefined) {
-			first.set(reading.community_id, reading);
-			continue;
-		}
-		const posts = reading.posts_total - start.posts_total;
-		// A falling total means posts were deleted, which says nothing about how busy it is.
-		if (posts >= 0) {
-			averages.set(reading.community_id, posts / (reading.day - start.day));
-		} else {
-			averages.delete(reading.community_id);
-		}
-	}
-	return averages;
+	const readings = Map.groupBy(results, (reading) => reading.community_id);
+	return new Map([...readings].map(([id, own]) => [id, averagePosts(own)]));
 }
 
 export async function findCommunities(

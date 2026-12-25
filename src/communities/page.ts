@@ -5,60 +5,30 @@ import { html } from "../html.ts";
 import { kinds } from "../kinds.ts";
 import { layout } from "../layout.ts";
 import type { Filters } from "./filters.ts";
-import { listAddress, sizes, sorts } from "./filters.ts";
+import { communityAddress, listAddress, sizes, sorts } from "./filters.ts";
+import {
+	daysAgo,
+	languageNames,
+	nameOf,
+	needsMoreFonts,
+	plural,
+	rate,
+	regionNames,
+	wholeNumber,
+} from "./format.ts";
 import type { Community, CommunityList, FilterOptions } from "./query.ts";
 import { pageSize } from "./query.ts";
-
-const languageNames = new Intl.DisplayNames("en", { type: "language" });
-const regionNames = new Intl.DisplayNames("en", { type: "region" });
-const wholeNumber = new Intl.NumberFormat("en");
-const oneDecimal = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
-
-function nameOf(names: Intl.DisplayNames, code: string): string {
-	try {
-		return names.of(code) ?? code;
-	} catch {
-		return code; // Not a valid code.
-	}
-}
-
-/** Press Start 2P covers Latin, Greek and Cyrillic, and common punctuation. */
-function needsMoreFonts(text: string): boolean {
-	return /[\u0500-\u200f\u2040-\uffff]/.test(text);
-}
-
-function plural(count: number, one: string, many: string): string {
-	return `${wholeNumber.format(count)} ${count === 1 ? one : many}`;
-}
-
-export function daysAgo(days: number): string {
-	if (days <= 0) {
-		return "today";
-	}
-	if (days === 1) {
-		return "yesterday";
-	}
-	if (days < 60) {
-		return `${days} days ago`;
-	}
-	if (days < 730) {
-		return `${Math.floor(days / 30.4)} months ago`;
-	}
-	return `${Math.floor(days / 365.25)} years ago`;
-}
-
-function rate(postsPerDay: number): string {
-	if (postsPerDay > 0 && postsPerDay < 0.1) {
-		return "Under 0.1";
-	}
-	return (postsPerDay < 10 ? oneDecimal : wholeNumber).format(
-		postsPerDay < 10 ? postsPerDay : Math.round(postsPerDay),
-	);
-}
 
 /** Logarithmic, so that small groups still show a bar. 255 posts a day fills it. */
 function barWidth(postsPerDay: number): number {
 	return Math.min(100, Math.round((Math.log2(postsPerDay + 1) / 8) * 100));
+}
+
+export function activityBar(postsPerDay: number): Html {
+	return html`<svg class="bar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+		<rect class="bar-top" width="${barWidth(postsPerDay)}" height="4" />
+		<rect class="bar-bottom" y="4" width="${barWidth(postsPerDay)}" height="6" />
+	</svg>`;
 }
 
 function activity(community: Community, today: number): Html {
@@ -68,10 +38,7 @@ function activity(community: Community, today: number): Html {
 			postsPerDay === null
 				? html`<p>Posts a day: <strong>Unknown</strong></p>`
 				: html`<p><strong class="number">${rate(postsPerDay)}</strong> posts a day</p>
-						<svg class="bar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
-							<rect class="bar-top" width="${barWidth(postsPerDay)}" height="4" />
-							<rect class="bar-bottom" y="4" width="${barWidth(postsPerDay)}" height="6" />
-						</svg>`
+						${activityBar(postsPerDay)}`
 		}
 		<p class="quiet">
 			Last post: ${lastPostDay === null ? "Unknown" : daysAgo(today - lastPostDay)}
@@ -91,11 +58,7 @@ function row(community: Community, today: number): Html {
 	return html`<li class="community">
 <span class="slot"><img src="${kind?.icon ?? all}" alt="" width="48" height="48"></span>
 <div class="about">
-<h3${needsMoreFonts(community.name) && html` class="other-script"`}${community.language !== null && html` lang="${community.language}"`}>${
-		/^https?:\/\//i.test(community.url)
-			? html`<a href="${community.url}" rel="nofollow noopener">${name}</a>`
-			: name
-	}</h3>
+<h3${needsMoreFonts(community.name) && html` class="other-script"`}${community.language !== null && html` lang="${community.language}"`}><a href="${communityAddress(community.id)}">${name}</a></h3>
 ${community.summary !== null && html`<p dir="auto">${community.summary}</p>`}
 <p class="quiet">${details.join(", ")}</p>
 </div>

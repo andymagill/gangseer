@@ -1,5 +1,7 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { listAddress, readFilters } from "./communities/filters.ts";
+import { findCommunity } from "./communities/community.ts";
+import { communityPage } from "./communities/community-page.ts";
+import { communityAddress, listAddress, readFilters } from "./communities/filters.ts";
 import { communityListPage } from "./communities/page.ts";
 import type { FilterOptions as Options } from "./communities/query.ts";
 import { findCommunities, findFilterOptions } from "./communities/query.ts";
@@ -27,6 +29,10 @@ function page(body: string, headers?: Record<string, string>): Response {
 	});
 }
 
+function notFound(): Response {
+	return new Response("Page not found", { status: 404, headers: securityHeaders });
+}
+
 function redirect(address: string): Response {
 	return new Response(null, { status: 302, headers: { ...securityHeaders, Location: address } });
 }
@@ -48,6 +54,18 @@ async function communityList(url: URL, env: Env, ctx: ExecutionContext): Promise
 	return page(communityListPage(filters, list, options, today), { "X-Robots-Tag": "noindex" });
 }
 
+async function community(id: number, url: URL, env: Env): Promise<Response> {
+	const address = communityAddress(id);
+	if (address !== url.pathname + url.search) {
+		return redirect(address);
+	}
+	const now = Math.floor(Date.now() / 1000);
+	const found = await findCommunity(env.DB, id, Math.floor(now / 86_400));
+	return found === null
+		? notFound()
+		: page(communityPage(found, now), { "X-Robots-Tag": "noindex" });
+}
+
 /**
  * The choices for the list's filters. Finding them reads every listing, so they have an
  * entrypoint of their own, which Cloudflare caches for longer than the pages.
@@ -65,8 +83,9 @@ export default {
 	async fetch(request, env, ctx): Promise<Response> {
 		const url = new URL(request.url);
 
-		if (url.pathname !== "/" && url.pathname !== "/communities") {
-			return new Response("Page not found", { status: 404, headers: securityHeaders });
+		const id = /^\/communities\/([1-9]\d{0,14})$/.exec(url.pathname)?.[1];
+		if (url.pathname !== "/" && url.pathname !== "/communities" && id === undefined) {
+			return notFound();
 		}
 		if (request.method !== "GET" && request.method !== "HEAD") {
 			return new Response("Method not allowed", {
@@ -74,7 +93,14 @@ export default {
 				headers: { ...securityHeaders, Allow: "GET, HEAD" },
 			});
 		}
-		const response = url.pathname === "/" ? page(homePage()) : await communityList(url, env, ctx);
+		let response: Response;
+		if (url.pathname === "/") {
+			response = page(homePage());
+		} else if (id === undefined) {
+			response = await communityList(url, env, ctx);
+		} else {
+			response = await community(Number(id), url, env);
+		}
 		return request.method === "HEAD" ? new Response(null, response) : response;
 	},
 } satisfies ExportedHandler<Env>;

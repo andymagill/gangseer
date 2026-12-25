@@ -191,7 +191,8 @@ Private settings live in D1. Keys live in Cloudflare, never in GitHub.
 Safeguards:
 
 - Secret scanning and push protection stay on.
-- A check fails the build when a data file, database or export is added.
+- A check fails the build when a data file, database or export is added, when a migration adds rows, or when a test uses an address on a real domain.
+- Security problems are reported privately, as [SECURITY.md](../SECURITY.md) explains.
 - Actions never reads the live data, because workflow logs here are public.
 - Changes from outside contributors are tested without access to keys.
 - Only the main branch can deploy.

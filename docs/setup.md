@@ -15,9 +15,10 @@ The project uses Cloudflare's [`cf` command-line tool](https://developers.cloudf
 | Setting | Where | Value |
 | --- | --- | --- |
 | Secret scanning and push protection | Settings, Advanced Security | On |
-| Rule for `main` | Settings, Rules | Require a pull request and passing checks |
+| Private vulnerability reporting | Settings, Advanced Security | On. [SECURITY.md](../SECURITY.md) sends people there. |
+| Rule for `main` | Settings, Rules | None for now, by the owner's choice. Nothing enforces a pull request or passing checks. |
 | Workflow permissions | Settings, Actions, General | Read-only by default |
-| Workflows from outside contributors | Settings, Actions, General | Require approval |
+| Workflows from outside contributors | Settings, Actions, General | Require approval for first-time contributors |
 
 ## Local development
 
@@ -38,9 +39,10 @@ Open the address that `npm run dev` prints. No Cloudflare account is needed to r
 | `npm run db:sample` | Replaces everything in the local database with 10,000 made-up communities |
 | `npm run typecheck` | Checks types |
 | `npm run lint` | Checks types and code quality |
-| `npm test` | Runs the tests inside Cloudflare's local runtime |
+| `npm test` | Runs the tests: most inside Cloudflare's local runtime, and those for the data file check in Node |
+| `npm run check:data` | Checks that git tracks no data files. See [Before you commit](#before-you-commit) |
 | `npm run format` | Formats the files |
-| `npm run check` | Checks formatting, types and code quality, then runs the tests |
+| `npm run check` | Checks for data files, formatting, types and code quality, then runs the tests |
 | `npm run build` | Builds the site without deploying it |
 
 Open pull requests as drafts, and keep them in draft until they are ready to merge. Run `npm run check` before marking one ready. GitHub Actions then runs it again, along with the build, and uses no keys or live data. It skips drafts.
@@ -153,5 +155,13 @@ A rollback changes the code but not the database. If a database change caused th
 - No scoring weights, thresholds, spam rules or traffic limits
 - No keys or passwords
 - No private details in issue text, pull requests, logs or screenshots
+
+`npm run check` looks at every file that is committed or staged and fails on:
+
+- Databases, archives, exports and common data formats, such as CSV, JSON, SQL, XML and YAML, even under another name
+- Migrations that add rows, or that fill in `settings`
+- Tests or sample data with a web address on a real domain. Use names that end in `.example`.
+
+Test data goes in `test/`, as text. When a new file has to be in one of these formats, add its path to the short list at the top of `scripts/data-files.mjs`, in the same pull request. The check can't recognize everything, such as a real list typed into code, so look through your changes too.
 
 If a key is ever committed, revoke it first. Removing it from the history is not enough.

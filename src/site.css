@@ -364,6 +364,8 @@ h2 {
 .results {
 	display: grid;
 	gap: 24px;
+	/* What a visitor searched for can be one very long word. */
+	overflow-wrap: anywhere;
 }
 
 .filters {
@@ -400,7 +402,19 @@ h2 {
 	opacity: 1;
 }
 
-.filters .button {
+/* The box and its button share a row, below the label. */
+.search {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 3px 14px;
+}
+
+.search label {
+	grid-column: 1 / -1;
+}
+
+.filters > .button {
 	grid-column: 1 / -1;
 	justify-self: end;
 }
@@ -530,6 +544,17 @@ h2 {
 }
 
 .count a {
+	padding: 10px 0;
+}
+
+.ways-out {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 24px;
+}
+
+.ways-out a {
+	display: inline-block;
 	padding: 10px 0;
 }
 

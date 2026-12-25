@@ -4,8 +4,15 @@ import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { kinds, secondHand } from "../kinds.ts";
 import { layout } from "../layout.ts";
-import type { Filters } from "./filters.ts";
-import { communityAddress, listAddress, sizes, sorts } from "./filters.ts";
+import type { Filters, Sort } from "./filters.ts";
+import {
+	communityAddress,
+	defaultSort,
+	listAddress,
+	maxTextLength,
+	sizes,
+	sorts,
+} from "./filters.ts";
 import {
 	daysAgo,
 	describe,
@@ -21,6 +28,7 @@ import type { FilterOptions } from "./filter-options.ts";
 import { posters, postersNeedMoreFonts, wall } from "./posters.ts";
 import type { Community, CommunityList } from "./query.ts";
 import { pageSize } from "./query.ts";
+import { readSearch } from "./search.ts";
 import type { SecondHandList } from "./second-hand.ts";
 
 /** Logarithmic, so that small groups still show a bar. 255 posts a day fills it. */
@@ -147,7 +155,21 @@ function kindLinks(filters: Filters): Html {
 
 function filterForm(filters: Filters, options: FilterOptions): Html {
 	const heard = filters.evidence !== undefined;
-	return html`<form class="panel filters" action="/communities" aria-label="Filters">
+	const usual = defaultSort(filters);
+	return html`<form class="panel filters" action="/communities" aria-label="Search and filters">
+		<div class="search">
+			<label for="q">Search names, descriptions, games and tags</label>
+			<input
+				id="q"
+				type="search"
+				name="q"
+				value="${filters.q}"
+				maxlength="${maxTextLength}"
+				autocomplete="off"
+				enterkeyhint="search"
+			/>
+			<button class="button" type="submit">Search</button>
+		</div>
 		${
 			heard
 				? html`<input type="hidden" name="evidence" value="second-hand" /> ${choice(
@@ -179,8 +201,11 @@ function filterForm(filters: Filters, options: FilterOptions): Html {
 			choice(
 				"Sort by",
 				"sort",
-				filters.sort,
-				sorts.map(({ sort, label }) => ({ value: sort, label })),
+				filters.sort === usual ? "" : filters.sort,
+				// The usual order has no value, so that a new search starts with the best match.
+				sorts
+					.filter(({ sort }) => sort !== "match" || filters.q !== undefined)
+					.map(({ sort, label }) => ({ value: sort === usual ? "" : sort, label })),
 			)
 		}
 		<button class="button main-button" type="submit">Show results</button>
@@ -208,8 +233,8 @@ function listPage(
 	results: Html,
 ): string {
 	return layout({
-		title: `${title} - Gangseer`,
-		moreFonts,
+		title: `${filters.q === undefined ? "" : `${filters.q} - `}${title} - Gangseer`,
+		moreFonts: moreFonts || needsMoreFonts(filters.q ?? ""),
 		content: html`<h1 class="sr-only">Find your gang</h1>
 			<div class="columns">
 				${kindLinks(filters)}
@@ -227,6 +252,65 @@ function unfiltered({ evidence, sort, ...filters }: Filters): string | undefined
 	return listAddress({ ...filters, evidence, sort, page: 1 }) === address ? undefined : address;
 }
 
+const orderWords: Record<Sort, string> = {
+	match: "An exact name comes first, then the best match.",
+	latest: "The latest post comes first.",
+	members: "The most members come first.",
+	newest: "The newest listing comes first.",
+	name: "They are in order of name.",
+};
+
+/** The other filters in words, such as "Language: German". */
+function otherFilters(filters: Filters): Array<string> {
+	const { type, game, language, region, size, tag } = filters;
+	const named: Array<[string, string | undefined]> = [
+		["Kind", kinds.find((kind) => kind.type === type)?.label],
+		["Game", game],
+		["Language", language && nameOf(languageNames, language)],
+		["Region", region && nameOf(regionNames, region)],
+		["Size", sizes.find((item) => item.size === size)?.label],
+		["Tag", tag],
+	];
+	return named.flatMap(([label, value]) => (value === undefined ? [] : [`${label}: ${value}`]));
+}
+
+/** Why a list is empty, and ways out of it. */
+function nothingFound(filters: Filters, nothingListed: string, alsoBelow = false): Html {
+	const { q, evidence, sort } = filters;
+	if (q === undefined) {
+		return html`<p>
+			${
+				unfiltered(filters) === undefined
+					? nothingListed
+					: "Nobody on this block. Try fewer filters."
+			}
+		</p>`;
+	}
+	const others = otherFilters(filters);
+	return html`<p>
+			${
+				readSearch(q) === null
+					? "Type at least one letter or number to search for."
+					: html`Nothing here matches “<bdi>${q}</bdi>”. Check the spelling, or try fewer words.`
+			}
+			${alsoBelow && "Second-hand groups that match are below."}
+		</p>
+		${others.length > 0 && html`<p>These filters are still on. ${others.join(", ")}.</p>`}
+		<ul class="ways-out">
+			${
+				others.length > 0 &&
+				html`<li>
+					<a href="${listAddress({ evidence, q, sort, page: 1 })}">Search without the filters</a>
+				</li>`
+			}
+			<li>
+				<a href="${listAddress({ ...filters, q: undefined, page: 1 })}"
+					>${others.length > 0 ? "Clear the search and keep the filters" : "Clear the search"}</a
+				>
+			</li>
+		</ul>`;
+}
+
 /** Measured communities, with a few second-hand groups below the first page. */
 export function communityListPage(
 	filters: Filters,
@@ -237,8 +321,6 @@ export function communityListPage(
 ): string {
 	const clear = unfiltered(filters);
 	const kind = kinds.find(({ type }) => type === filters.type);
-	const nothing =
-		clear === undefined ? "Nothing is listed yet." : "Nobody on this block. Try fewer filters.";
 	return listPage(
 		filters,
 		options,
@@ -251,8 +333,15 @@ export function communityListPage(
 					${clear !== undefined && html`<a href="${clear}">Clear filters</a>`}
 				</div>
 				${
+					filters.q !== undefined &&
+					list.total > 0 &&
+					html`<p class="quiet">
+						Results for “<bdi>${filters.q}</bdi>”. ${orderWords[filters.sort]}
+					</p>`
+				}
+				${
 					list.total === 0
-						? html`<p>${nothing}</p>`
+						? nothingFound(filters, "Nothing is listed yet.", heard.total > 0)
 						: html`<ul class="communities">
 								${list.communities.map((community) => row(community, today))}
 							</ul>`
@@ -273,6 +362,7 @@ export function communityListPage(
 							>
 						</p>`
 					}`,
+					filters.q !== undefined && html`<p>${orderWords.match}</p>`,
 				)
 			}`,
 	);
@@ -286,18 +376,19 @@ export function secondHandListPage(
 	today: number,
 ): string {
 	const clear = unfiltered(filters);
-	const nothing =
-		clear === undefined
-			? "No second-hand groups are listed yet."
-			: "Nobody on this block. Try fewer filters.";
 	return listPage(
 		filters,
 		options,
 		"Second-hand groups",
 		postersNeedMoreFonts(list.groups),
 		html`${wall(
-			list.total === 0 ? html`<p class="poster">${nothing}</p>` : posters(list.groups, today),
-			clear !== undefined && html`<a href="${clear}">Clear filters</a>`,
+			list.total === 0
+				? html`<div class="poster">
+						${nothingFound(filters, "No second-hand groups are listed yet.")}
+					</div>`
+				: posters(list.groups, today),
+			html`${filters.q !== undefined && list.total > 0 && html`<p>${orderWords.match}</p>`}
+			${clear !== undefined && html`<a href="${clear}">Clear filters</a>`}`,
 		)}
 		${pageLinks(filters, list.total)}`,
 	);

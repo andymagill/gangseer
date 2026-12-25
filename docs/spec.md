@@ -60,6 +60,10 @@ Some groups are known only because other communities mention them, such as priva
 
 A few appear below the first page of each list, on the page of a community that mentioned them, and all together at `/communities?evidence=second-hand`. The latest mention comes first. Only mentions by listed communities count, and how long they count is a private setting.
 
+### Search
+
+Search covers the name, summary, games and tags, and works together with the filters. Every word has to match, at least with its beginning. An exact name comes first, ignoring case and accents, then other names with all the words, then the rest by how well they match. Visitors can pick another order. In scripts without spaces between words, such as Japanese, Chinese and Thai, and in Korean, any part of a name can be found, even one character. Second-hand groups are searched too, and stay in their own section.
+
 ## Finding communities
 
 Finds come from open directories, repeated searches, owner submissions and links from approved communities. Every find is saved with where it came from and checked for duplicates. Filters then drop leads that are clearly inactive or are not communities, and a person reviews the rest. Owner submissions skip the filters and go straight to a person.
@@ -156,6 +160,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `mentions` | Which community mentioned a group, how, and when. The only evidence for a second-hand listing. |
 | `games`, `community_games` | Which games a community covers |
 | `community_tags` | Short labels for a community, such as "turn-based" |
+| `community_search` | The full-text index of names, summaries, games and tags |
 | `history` | One small row of whole numbers per reading |
 | `candidates` | Finds waiting for review, where each came from, which lane found it, and the decision |
 | `decisions` | What was decided in the review queue and when, undone decisions included |

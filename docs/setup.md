@@ -104,6 +104,7 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `status_growing_percent` | How many percent more posts than in the four weeks before count as growing |
 | `status_growing_posts` | The fewest posts in the latest four weeks that can count as growing |
 | `status_steady_weeks` | In how many of the last eight weeks a steady community has new posts. With fewer, it is quiet. |
+| `discovery_lanes_per_day` | How many [lanes](#directories-and-searches) the crawler starts in a day. Without it, or at 0, it reads no directory or search. |
 
 The crawler doesn't need the settings that start with `status_`. While one of them is missing or invalid, every status shows as not yet known, and the log names the setting.
 
@@ -164,6 +165,58 @@ ON CONFLICT DO UPDATE SET source_id = excluded.source_id;
 - A detail without a row is shown without a credit. That is how listings from before this table stay on the site, so record the sources of those that need a credit. `candidates` still says where each find came from.
 - Never set `withheld` or `kept`, or delete a row that is withheld. The detail in `kept` would be lost, and a withheld name or address would be shown again.
 - "Record the new source of this detail before changing it" means that the detail is withheld.
+
+### Directories and searches
+
+The crawler can look for new communities in directories and repeated searches. It reads them one lane at a time. A lane is a source with a search phrase and a language, and both of those can be empty. New finds wait in the review queue. Names of sources and phrases are private, so they only go in the live database.
+
+Nothing is read until you do all of this:
+
+1. Read the source's terms. Don't add it if they forbid automated visits or keeping the results. Most general web search services forbid the second.
+2. Add its row in `sources`, as [above](#sources-of-data). Here, `license`, `license_url` and `terms` all have to be filled in. `credit_text` does too, with `''` if the source asks for no credit. If it has no named license, use the name and address of its terms.
+3. Say how to read it. The values here are made up:
+
+   ```sql
+   INSERT INTO discovery_sources (source_id, reader, options, address, requests_per_day, pages_per_lane, repeat_days, terms_read_day, can_keep, enabled)
+   VALUES ((SELECT id FROM sources WHERE name = 'Made-up directory'), 'links', '{"links": "#made-up-list a", "next": "a.made-up-next"}',
+     'https://directory.example/find?words={phrase}&lang={language}', 1234, 567, 890, unixepoch() / 86400, 1, 1);
+   ```
+
+4. Add its lanes, at least one:
+
+   ```sql
+   INSERT INTO lanes (source_id, phrase, language)
+   VALUES ((SELECT id FROM sources WHERE name = 'Made-up directory'), 'purple teapots', 'en');
+   ```
+
+5. Switch on the crawler and set `discovery_lanes_per_day`. The day is planned once, so a change there or a new lane counts from the next day (UTC).
+
+| Column | Meaning |
+| --- | --- |
+| `enabled` | 1 lets the crawler read it. Set it to 0 to stop at any moment. |
+| `terms_read_day`, `can_keep` | The day that a person read the terms, and 1 if they allow the results to be kept. Set `can_keep` to 0 if that changes. |
+| `address` | The first page of a lane. `{phrase}` and `{language}` stand for those of the lane, and can be left out. Don't put a key in it. |
+| `reader`, `options` | How to read its pages. See below. |
+| `requests_per_day` | The most requests in a day (UTC), for all its lanes together, at least 2. Reading `robots.txt` and following a redirect count too. A lane that is stopped by the limit goes on another day. |
+| `pages_per_lane` | The most pages of one lane before it is finished. Pages that fail count too. |
+| `repeat_days` | Days before a finished lane starts again |
+
+| Reader | Reads | Options, all of them optional |
+| --- | --- | --- |
+| `links` | A page whose links are the finds | `links` is a CSS selector for the links to take. `matching` is what their addresses start with, where `*` stands for anything and `$` for the end. `next` is a CSS selector for the link to the next page, if it isn't marked `rel="next"`. |
+| `json` | A list in JSON | Each is a path such as `answer.items`. `items` is where the list is, `url` and `name` are where each item has those, and `next` is where the address of the next page is. |
+
+- Links to the source's own site are never finds, and pages on another site are never opened.
+- A source with several rows would get several limits, so give each site one row.
+- When a visit fails, the source is left alone for a while. `problem` says why, and `retry_day` until when. `setup` means that the reader, an option or the address makes no sense. `unreadable` means that the page isn't what the reader expects. `moved` means that the address now leads to another site, whose terms you haven't read. `removed` means that the site asked to be removed.
+- To try again at once after fixing it:
+
+  ```sql
+  UPDATE discovery_sources SET failures = 0, problem = NULL, retry_day = NULL WHERE source_id = 123;
+  ```
+
+- `lane_weeks` shows what each lane cost and found. In `lanes`, never change `tried_day`, `next_url` or `pages`.
+- For another kind of source, write a reader as described in `src/discovery/reader.ts` and name it in `src/discovery/readers.ts`.
 
 ### The review queue
 

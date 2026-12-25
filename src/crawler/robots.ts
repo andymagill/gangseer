@@ -84,7 +84,7 @@ function normalize(path: string): string {
  * the end of the path. This takes no longer for a pattern written to be slow, unlike a regular
  * expression.
  */
-function matches(pattern: string, path: string): boolean {
+export function matches(pattern: string, path: string): boolean {
 	const toEnd = pattern.endsWith("$");
 	const parts = (toEnd ? pattern.slice(0, -1) : pattern).split("*");
 	const first = parts.shift() ?? "";

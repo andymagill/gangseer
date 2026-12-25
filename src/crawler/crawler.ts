@@ -381,6 +381,12 @@ export class Crawler extends DurableObject<Env> {
 			}
 			const url = new URL(errand.url);
 			if (this.#robotsFor(site, url) === undefined) {
+				if (!(await this.#mayRequest(errand))) {
+					site.started = false;
+					this.#endErrand(site, errand);
+					this.#save(site);
+					return;
+				}
 				const problem = await this.#openRobots(site, url, settings);
 				if (problem !== undefined) {
 					await this.#readErrand(site, errand, { problem });
@@ -402,10 +408,19 @@ export class Crawler extends DurableObject<Env> {
 		this.#save(site);
 	}
 
+	async #mayRequest({ kind, key, url, state }: ErrandJob): Promise<boolean> {
+		const allowed = errandKinds[kind]?.mayRequest?.(this.env.DB, { key, url, state }, nowSeconds());
+		return (await allowed) ?? true;
+	}
+
 	async #openForErrand(site: Site, errand: ErrandJob, url: URL, settings: Settings): Promise<void> {
 		const robots = this.#robotsFor(site, url);
 		if (robots === undefined || !isAllowed(robots, url)) {
 			await this.#readErrand(site, errand, { problem: "robots" });
+			return;
+		}
+		if (!(await this.#mayRequest(errand))) {
+			this.#endErrand(site, errand);
 			return;
 		}
 		const result = await this.#request(site, url, settings);

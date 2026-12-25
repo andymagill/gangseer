@@ -1,3 +1,4 @@
+import { laneErrands } from "../discovery/lanes.ts";
 import type { Page, Problem } from "./fetch.ts";
 
 /**
@@ -29,6 +30,12 @@ export interface ErrandKind {
 	perDay: string;
 	/** What to do today, at most `limit`. Leave out every community that asked to be removed. */
 	plan(db: D1Database, today: number, limit: number): Promise<Array<Errand>>;
+	/**
+	 * Called before each request for an errand, including those for robots.txt and after a redirect,
+	 * with the page that the errand is on its way to. When the answer is false, nothing is sent and
+	 * the errand ends, without a call to `read`. For kinds with limits of their own.
+	 */
+	mayRequest?(db: D1Database, errand: Errand, now: number): Promise<boolean>;
 	/** Saves what a page says. Returns the next page to open, or nothing when the errand is done. */
 	read(
 		db: D1Database,
@@ -39,4 +46,6 @@ export interface ErrandKind {
 }
 
 /** Every kind, by the name that the crawler stores. Those listed first are planned first. */
-export const errandKinds: Record<string, ErrandKind> = {};
+export const errandKinds: Record<string, ErrandKind> = {
+	lane: laneErrands,
+};

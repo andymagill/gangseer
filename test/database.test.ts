@@ -49,6 +49,7 @@ beforeEach(async () => {
 		"lanes",
 		"detail_sources",
 		"detail_status",
+		"discovery_sources",
 		"history",
 		"checks",
 		"community_tags",

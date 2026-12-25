@@ -70,6 +70,17 @@ Finds come from open directories, repeated searches, owner submissions and links
 
 Discovery is automated and improves with use. One loop looks for new groups and favors the kinds of search that have led to approved finds, while keeping some effort for untried ones. A second loop fills in missing or outdated details, guided by a completeness score. A person approves every find that passes the filters at first. Clear cases may be approved automatically later, once the sorting has proved accurate. The filters have not been tested yet, and will be checked against leads reviewed by hand before they are switched on.
 
+### Directories and searches
+
+The crawler reads directories and repeated searches under the same rules as any other site. Each combination of a source, a search phrase and a language is a lane. The lanes tried least recently go first, and the sources take turns.
+
+- Which sources and phrases are used is private. The code only knows kinds of source, and each kind has a reader. A new kind needs a new reader and no other change.
+- A source is read only when its license, credit and terms are recorded, a person has read those terms, they allow the results to be kept, and it is switched on.
+- Each source has a daily limit. It covers every request, whichever lane or page it is for, and is checked before each one.
+- From each page, only the addresses and names of possible communities are kept, with the lane and the date. Links to the source's own site are left out, and so is anything already listed, waiting, rejected, parked or removed.
+- A source that fails is left alone for a while, and one that refuses for much longer. Nothing is opened on another site that it leads to, because nobody has read the terms there.
+- No general web search provider is chosen. One can be added only if its terms allow the results to be kept.
+
 ### Sources and credits
 
 Every fact can be traced to its source, and each source has rules that pages follow by themselves.
@@ -190,7 +201,8 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `history` | One small row of whole numbers per reading |
 | `candidates` | Finds waiting for review, where each came from, which lane found it, the suggested scope and why, and the decision |
 | `decisions` | What was decided in the review queue and when, undone decisions included, and what the sorting had suggested |
-| `lanes` | Each combination of source, search phrase and language that discovery can use |
+| `discovery_sources` | How discovery reads a source: the reader, the address, the limits, whether its results may be kept, and the latest problem |
+| `lanes` | Each combination of source, search phrase and language that discovery can use, and how far it has got |
 | `lane_weeks` | What each lane cost and produced, in one row per week |
 | `detail_status` | When each detail of a community was last looked for and confirmed, and whether a person corrected it. Never written at an activity reading. |
 | `checks` | Which communities the crawler may visit, how often, and what went wrong last time |

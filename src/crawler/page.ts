@@ -42,8 +42,13 @@ export function crawlerPage(): string {
 					usual. It never signs in.
 				</li>
 				<li>
+					It reads a directory of communities only after a person has read the directory's terms,
+					and keeps to a daily limit there. It takes the addresses and names of the communities, and
+					nothing about people.
+				</li>
+				<li>
 					It keeps counts and dates, which forum software you use, and what went wrong if a visit
-					failed. It never keeps names, messages or copies of pages.
+					failed. It never keeps the names of members, messages or copies of pages.
 				</li>
 			</ul>
 			<h2>How to keep it out</h2>

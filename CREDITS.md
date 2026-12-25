@@ -2,8 +2,8 @@
 
 | What | Where | Made by | Terms |
 | --- | --- | --- | --- |
-| Logo | `assets/logo.png`, `assets/logo-wobble.png` | [andymagill](https://github.com/andymagill), with [Pixel Logo Maker](https://antahonist.itch.io/pixel-logo-maker) by [Antahonist](https://antahonist.itch.io) | No license chosen yet, all rights reserved |
-| Street, skies, clouds and icons | `assets/street`, `assets/icons`, `art/graffiti.png` | Drawn for Gangseer by the scripts in `art` | Follows the project's license, which is [not chosen yet](https://github.com/andymagill/gangseer/issues/2) |
+| Logo | `assets/logo.png`, `assets/logo-wobble.png` | [andymagill](https://github.com/andymagill), with [Pixel Logo Maker](https://antahonist.itch.io/pixel-logo-maker) by [Antahonist](https://antahonist.itch.io) | All rights reserved |
+| Street, skies, clouds and icons | `assets/street`, `assets/icons`, `art/graffiti.png` | Drawn for Gangseer by the scripts in `art` | All rights reserved, including the scripts that draw them |
 | People | `assets/street/people.png` | [Kenney](https://kenney.nl), from [RPG Urban Pack](https://kenney.nl/assets/rpg-urban-pack). Recolored for Gangseer. | Public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)) |
 | Vehicles and bus stop | `assets/street/vehicles.png` | [Kenney](https://kenney.nl), from [Pixel Vehicle Pack](https://kenney.nl/assets/pixel-vehicle-pack) | Public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)) |
 | Fonts | Served from the site, and installed from [Fontsource](https://fontsource.org) | [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P), [Handjet](https://fonts.google.com/specimen/Handjet), [DotGothic16](https://fonts.google.com/specimen/DotGothic16), [Barlow](https://fonts.google.com/specimen/Barlow) and [Noto Sans](https://fonts.google.com/noto) Japanese, Korean and Arabic | [SIL Open Font License 1.1](https://openfontlicense.org) |

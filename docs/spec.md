@@ -147,9 +147,10 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `games`, `community_games` | Which games a community covers |
 | `community_tags` | Short labels for a community, such as "turn-based" |
 | `history` | One small row of whole numbers per reading |
-| `candidates` | Finds waiting for review, where each came from, and the decision |
-| `lanes` | Results for each combination of source, search phrase and language |
-| `detail_status` | Which details of a community are missing or out of date |
+| `candidates` | Finds waiting for review, where each came from, which lane found it, and the decision |
+| `lanes` | Each combination of source, search phrase and language that discovery can use |
+| `lane_weeks` | What each lane cost and produced, in one row per week |
+| `detail_status` | When each detail of a community was last looked for and confirmed, and whether a person corrected it. Never written at an activity reading. |
 | `checks` | Which communities the crawler may visit, how often, and what went wrong last time |
 | `crawl_days` | How each day of crawling went |
 | `settings` | Private configuration |

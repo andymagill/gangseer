@@ -1,0 +1,879 @@
+import { applyD1Migrations, createExecutionContext } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
+import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vite-plus/test";
+import worker from "../src/index.ts";
+import { review } from "../src/review/review.ts";
+import { sessionCookie } from "../src/review/session.ts";
+
+const db = env.DB;
+const site = "https://gangseer.example";
+const key = "made-up-review-key-for-the-tests-only"; // As in vitest.config.ts.
+const week = 7 * 86_400;
+
+type Row = Record<string, string | number | null>;
+
+/** A cookie from a real sign-in. */
+let cookie: string;
+
+function run(sql: string, ...values: Array<unknown>): Promise<D1Result> {
+	return db
+		.prepare(sql)
+		.bind(...values)
+		.run();
+}
+
+function row(table: string, where: string): Promise<Row | null> {
+	return db.prepare(`SELECT * FROM ${table} WHERE ${where}`).first<Row>();
+}
+
+async function count(table: string): Promise<number | null> {
+	return db.prepare(`SELECT count(*) AS n FROM ${table}`).first<number>("n");
+}
+
+function get(path: string, headers: Record<string, string> = { Cookie: cookie }) {
+	return exports.default.fetch(new Request(site + path, { headers, redirect: "manual" }));
+}
+
+function post(
+	path: string,
+	fields: Record<string, string> = {},
+	headers: Record<string, string> = {},
+): Promise<Response> {
+	return exports.default.fetch(
+		new Request(site + path, {
+			method: "POST",
+			body: new URLSearchParams(fields),
+			headers: { Origin: site, Cookie: cookie, ...headers },
+			redirect: "manual",
+		}),
+	);
+}
+
+async function signIn(typed: string): Promise<Response> {
+	return post("/review/sign-in", { key: typed }, { Cookie: "" });
+}
+
+function pageWithKey(path: string, reviewKey: string | undefined, init?: RequestInit) {
+	const url = new URL(site + path);
+	return review(new Request(url, init), url, { DB: db, REVIEW_KEY: reviewKey }, {});
+}
+
+/** The number of the latest decision, which its Undo button sends. */
+async function latest(): Promise<string> {
+	return String(await db.prepare("SELECT max(id) AS id FROM decisions").first<number>("id"));
+}
+
+async function undoLatest(): Promise<Response> {
+	return post("/review/undo", { decision: await latest() });
+}
+
+const details = {
+	decision: "approved",
+	name: "Tin Lantern",
+	summary: "Old games by lamplight.",
+	type: "retro",
+	language: "pt-br",
+	region: "br",
+};
+
+function approve(id: number, fields: Record<string, string> = {}): Promise<Response> {
+	return post(`/review/finds/${id}`, { ...details, ...fields });
+}
+
+/** Everything a visitor could see of the listings, in one text. */
+async function publicPages(...ids: Array<unknown>): Promise<string> {
+	const paths = ["/communities", "/communities?evidence=second-hand", "/", "/submit", "/remove"];
+	const responses = await Promise.all(
+		[...paths, ...ids.map((id) => `/communities/${String(id)}`)].map((path) => get(path, {})),
+	);
+	return (await Promise.all(responses.map((response) => response.text()))).join("\n");
+}
+
+beforeAll(async () => {
+	await applyD1Migrations(db, inject("migrations"));
+});
+
+beforeEach(async () => {
+	const tables = ["decisions", "removals", "candidates", "checks", "mentions", "communities"];
+	await db.batch(
+		[...tables, "sources", "settings"].map((table) => db.prepare(`DELETE FROM ${table}`)),
+	);
+	await run(`INSERT INTO sources (id, name) VALUES (1, 'Suggestion form'), (2, 'Mentions')`);
+	await run("INSERT INTO settings VALUES ('second_hand_shown_for_days', 1000)");
+	await run(`INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES
+		(1, 'https://harbor.example/', 'harbor.example', 'Harbor', 'measured', 'listed')`);
+	await run(`INSERT INTO candidates (id, url, url_key, name, source_id, found_from, found_at) VALUES
+		(1, 'https://tin.example/', 'tin.example', 'Tin Lantern', 1, NULL, 1700000000),
+		(2, NULL, NULL, 'Whisper Den', 2, 1, unixepoch()),
+		(3, NULL, NULL, 'Nobody Said', 1, NULL, unixepoch())`);
+	const response = await signIn(key);
+	cookie = response.headers.get("Set-Cookie")?.split(";")[0] ?? "";
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+	vi.restoreAllMocks();
+});
+
+const pages = ["/review", "/review/removals", "/review/decisions", "/review/finds/1"];
+const forms = [
+	"/review/finds/1",
+	"/review/removals",
+	"/review/undo",
+	"/review/sign-out",
+	"/review/nothing-here",
+];
+
+describe("signing in", () => {
+	it("sets a cookie that only this site's server can read, for a week", async () => {
+		const response = await signIn(` ${key}\n`);
+		expect(response.status).toBe(303);
+		expect(response.headers.get("Location")).toBe("/review");
+		const set = response.headers.get("Set-Cookie") ?? "";
+		expect(set).toMatch(/^__Host-review=\d+\.[0-9a-f]{64}; /);
+		expect(set.split("; ").slice(1).toSorted()).toEqual([
+			"HttpOnly",
+			`Max-Age=${week}`,
+			"Path=/",
+			"SameSite=Strict",
+			"Secure",
+		]);
+		expect(set).not.toContain(key);
+	});
+
+	it.each(["", "wrong", key.slice(0, -1), `${key}x`, key.toUpperCase()])(
+		"refuses a wrong key: %s",
+		async (typed) => {
+			const response = await signIn(typed);
+			expect(response.status).toBe(403);
+			expect(response.headers.get("Set-Cookie")).toBeNull();
+			const body = await response.text();
+			expect(body).toContain("That is not the right key.");
+			expect(typed === "" || !body.includes(typed)).toBe(true);
+		},
+	);
+
+	it.each([undefined, "", "short", "x".repeat(31), " ".repeat(40)])(
+		"is closed while the key is missing or too short: %o",
+		async (badKey) => {
+			const attempts = [
+				pageWithKey("/review", badKey),
+				pageWithKey("/review/sign-in", badKey, {
+					method: "POST",
+					headers: { Origin: site },
+					body: new URLSearchParams({ key: badKey ?? "" }),
+				}),
+				pageWithKey("/review", badKey, {
+					headers: { Cookie: await sessionCookie(badKey || "-", Date.now() / 1000) },
+				}),
+			];
+			for (const response of await Promise.all(attempts)) {
+				expect(response.status).toBe(503);
+				expect(response.headers.get("Set-Cookie")).toBeNull();
+				expect(response.headers.get("Cache-Control")).toBe("no-store");
+				expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+				expect(await response.text()).toContain("The review queue is closed");
+			}
+		},
+	);
+
+	it("never writes the key or the cookie to the log", async () => {
+		const logs = (["log", "warn", "error"] as const).map((level) =>
+			vi.spyOn(console, level).mockReturnValue(),
+		);
+		await signIn(key);
+		await signIn("wrong");
+		await get("/review");
+		expect(logs.flatMap((log) => log.mock.calls)).toEqual([]);
+	});
+
+	it("signs out", async () => {
+		const response = await post("/review/sign-out");
+		expect(response.status).toBe(303);
+		expect(response.headers.get("Set-Cookie")).toContain("__Host-review=; Max-Age=0;");
+	});
+});
+
+async function isOpen(value: string): Promise<boolean> {
+	return (await (await get("/review", { Cookie: value })).text()).includes("Sign out");
+}
+
+describe("a session", () => {
+	it("opens the queue, also among other cookies", async () => {
+		expect(await isOpen(cookie)).toBe(true);
+		expect(await isOpen(`theme=night; ${cookie}; x=1`)).toBe(true);
+	});
+
+	it("ends after a week, whatever the browser says", async () => {
+		const now = Date.now();
+		vi.useFakeTimers({ toFake: ["Date"], now: now + (week - 60) * 1000 });
+		expect(await isOpen(cookie)).toBe(true);
+		vi.setSystemTime(now + (week + 60) * 1000);
+		expect(await isOpen(cookie)).toBe(false);
+	});
+
+	it("can't be tampered with", async () => {
+		const [name = "", value = ""] = cookie.split("=");
+		const [expires = "", signature = ""] = value.split(".");
+		const last = signature.endsWith("0") ? "1" : "0";
+		const tampered = [
+			`${Number(expires) + 1}.${signature}`,
+			`${expires}.${signature.slice(0, -1)}${last}`,
+			`${expires}.${"0".repeat(64)}`,
+			`${expires}.`,
+			expires,
+			`${expires}.${signature}0`,
+			`0${expires}.${signature}`,
+			signature,
+			"",
+		];
+		for (const attempt of tampered) {
+			expect(await isOpen(`${name}=${attempt}`)).toBe(false);
+		}
+		expect(await isOpen(`review=${value}`)).toBe(false);
+	});
+
+	it("ends when the key changes", async () => {
+		const response = await pageWithKey("/review", `another-${key}`, {
+			headers: { Cookie: cookie },
+		});
+		expect(await response.text()).toContain("<h1>Sign in</h1>");
+	});
+});
+
+describe("a visitor who is signed out", () => {
+	it.each([...pages, "/review/finds/999", "/review/nothing-here"])(
+		"sees only the sign-in form at %s",
+		async (path) => {
+			const response = await get(path, {});
+			expect(response.status).toBe(path === "/review" ? 200 : 403);
+			expect(await response.text()).toBe(await (await get("/review", {})).text());
+		},
+	);
+
+	it("gets the same page however much is waiting", async () => {
+		const before = await (await get("/review", {})).text();
+		await run("DELETE FROM candidates");
+		expect(await (await get("/review", {})).text()).toBe(before);
+	});
+
+	it.each(forms)("can't send the form at %s", async (path) => {
+		const fields = { ...details, key: "harbor.example", requested: "5" };
+		const response = await post(path, fields, { Cookie: "" });
+		expect(response.status).toBe(403);
+		expect(await response.text()).toContain("You are signed out, so nothing was changed.");
+		expect(await count("decisions")).toBe(0);
+		expect(await row("candidates", "id = 1")).toMatchObject({ decision: "pending" });
+	});
+
+	it("never causes a look in the database", async () => {
+		const guarded = {
+			...env,
+			DB: new Proxy(db, {
+				get: () => {
+					throw new Error("The database was used");
+				},
+			}),
+		};
+		for (const path of [...pages, "/review/nothing-here"]) {
+			const response = await worker.fetch(
+				new Request(site + path),
+				guarded,
+				createExecutionContext(),
+			);
+			expect(response.status).toBeLessThan(500);
+		}
+	});
+});
+
+const isKept = async (path: string): Promise<boolean> => {
+	const request = new Request(site + path);
+	await caches.default.put(request, await get(path)).catch(() => undefined);
+	return (await caches.default.match(request)) !== undefined;
+};
+
+describe("every answer", () => {
+	it("stays out of caches and search engines", async () => {
+		await run("INSERT INTO removals (url_key) VALUES ('harbor.example')");
+		const signedOut = { Cookie: "" };
+		const answers = await Promise.all([
+			...pages.flatMap((path) => [get(path), get(path, {})]),
+			get("/review/nothing-here"),
+			get("/review?page=9"),
+			get("/review/finds/999"),
+			signIn(key),
+			signIn("wrong"),
+			...forms.flatMap((path) => [post(path), post(path, {}, signedOut)]),
+			post("/review/finds/1", { decision: "adult" }),
+			post("/review/undo", {}, { Origin: "https://elsewhere.example" }),
+			post("/review/undo", { decision: "1".repeat(20_000) }),
+			exports.default.fetch(new Request(`${site}/review`, { method: "PUT" })),
+			exports.default.fetch(new Request(`${site}/review`, { method: "HEAD" })),
+		]);
+		const statuses = new Set(answers.map(({ status }) => status));
+		expect([...statuses].toSorted((a, b) => a - b)).toEqual([200, 303, 400, 403, 404, 405, 413]);
+		for (const { headers } of answers) {
+			expect(headers.get("Cache-Control")).toBe("no-store");
+			expect(headers.get("X-Robots-Tag")).toBe("noindex");
+			expect(headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+			// These would overrule Cache-Control.
+			expect(headers.has("CDN-Cache-Control")).toBe(false);
+			expect(headers.has("Cloudflare-CDN-Cache-Control")).toBe(false);
+		}
+	});
+
+	it("is refused by a cache that follows the rules", async () => {
+		expect(await isKept("/submit")).toBe(true);
+		for (const path of pages) {
+			expect(await isKept(path)).toBe(false);
+		}
+	});
+
+	it("has no link from the public pages", async () => {
+		expect(await publicPages(1)).not.toContain("/review");
+	});
+});
+
+describe("a form", () => {
+	it.each(["https://elsewhere.example", "null", ""])(
+		"is refused when it comes from elsewhere: %s",
+		async (origin) => {
+			for (const path of [...forms, "/review/sign-in"]) {
+				const response = await post(path, { ...details, key }, { Origin: origin });
+				expect(response.status).toBe(403);
+				expect(response.headers.get("Set-Cookie")).toBeNull();
+			}
+			expect(await count("decisions")).toBe(0);
+		},
+	);
+
+	it("is refused when it is very long", async () => {
+		expect((await approve(1, { summary: "a".repeat(20_000) })).status).toBe(413);
+		expect((await signIn("a".repeat(20_000))).status).toBe(413);
+	});
+
+	it.each([
+		["/review/finds/1", {}],
+		["/review/finds/1", { decision: "listed" }],
+		["/review/finds/1", { decision: "pending" }],
+		["/review/removals", { decision: "approved" }],
+		["/review/removals", { key: "harbor.example", requested: "x", decision: "approved" }],
+		["/review/removals", { key: "harbor.example", requested: "5", decision: "parked" }],
+		["/review/undo", {}],
+		["/review/undo", { decision: "1 OR 1=1" }],
+	])("is refused when it makes no sense: %s %o", async (path, fields) => {
+		expect((await post(path, fields)).status).toBe(400);
+		expect(await count("decisions")).toBe(0);
+	});
+
+	it("gets no answer for finds that don't exist", async () => {
+		expect((await approve(999)).status).toBe(404);
+		expect((await post("/review/finds/999", { decision: "adult" })).status).toBe(404);
+		expect((await post("/review/undo", { decision: "999" })).status).toBe(409);
+	});
+});
+
+describe("the queue", () => {
+	it("shows what waits, oldest first, with where it came from", async () => {
+		const body = await (await get("/review")).text();
+		expect(body.indexOf("Tin Lantern")).toBeLessThan(body.indexOf("Whisper Den"));
+		expect(body).toContain("<strong>3 finds</strong>");
+		expect(body).toContain("<strong>0 removal requests</strong>");
+		expect(body).toContain("From Suggestion form");
+		expect(body).toContain("Nov 14, 2023");
+		expect(body).toMatch(/href="https:\/\/tin\.example\/"\s+rel="noreferrer noopener"/);
+		expect(body).toMatch(/mentioned by\s+<a href="\/communities\/1"\s*><bdi\s*>Harbor<\/bdi>/);
+		expect(body).toMatch(/can take\s+ten\s+minutes/);
+	});
+
+	it("has pages", async () => {
+		await db.batch(
+			Array.from({ length: 30 }, (_, index) =>
+				db
+					.prepare("INSERT INTO candidates (name, source_id, found_at) VALUES (?, 1, ?)")
+					.bind(`Pile ${index + 1}.`, 4_000_000_000 + index),
+			),
+		);
+		const first = await (await get("/review")).text();
+		const second = await (await get("/review?page=2")).text();
+		expect(first).toContain('href="/review?page=2"');
+		expect(first).toContain("Pile 22.");
+		expect(first).not.toContain("Pile 23.");
+		expect(second).toContain("Pile 23.");
+		expect(second).toContain('href="/review?page=1"');
+		expect(second).not.toContain("page=3");
+		const beyond = await get("/review?page=999999999999999");
+		expect(beyond.headers.get("Location")).toBe("/review");
+		expect((await get("/review?page=-1")).status).toBe(200);
+	});
+
+	it("shows possible duplicates with their status", async () => {
+		await run(`INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES
+			(5, 'https://tin.example/forum', 'tin.example/forum', 'Same host', 'measured', 'parked'),
+			(6, 'https://other.example/', 'other.example', 'TIN LANTERN', 'measured', 'listed'),
+			(7, 'https://tin.example.net/', 'tin.example.net', 'Longer host', 'measured', 'listed')`);
+		await run(`INSERT INTO candidates (id, url, url_key, name, source_id, decision, decided_at) VALUES
+			(5, 'https://tin.example/?a=1', 'tin.example?a=1', 'Earlier', 1, 'rejected', 5)`);
+		await run("INSERT INTO removals (url_key, status) VALUES ('tin.example/old', 'approved')");
+		const body = (await (await get("/review/finds/1")).text()).replaceAll(/\s+/g, " ");
+		expect(body).toContain("Listing, parked, same site: <bdi >Same host</bdi>");
+		expect(body).toContain("Listing, listed, same name: <bdi >TIN LANTERN</bdi>");
+		expect(body).toContain("Find, rejected, same site: <bdi >Earlier</bdi>");
+		expect(body).toContain("Removal request, approved, same site:");
+		expect(body).not.toContain("Longer host");
+	});
+
+	it("ignores case in other alphabets too", async () => {
+		await run("UPDATE candidates SET name = 'КЛУБ «ДИСКЕТА»' WHERE id = 1");
+		await run("UPDATE communities SET name = 'Клуб «дискета»'");
+		expect(await (await get("/review/finds/1")).text()).toContain("same name");
+	});
+
+	it("shows only a few of many duplicates", async () => {
+		await db.batch(
+			Array.from({ length: 9 }, (_, index) =>
+				db
+					.prepare(
+						`INSERT INTO candidates (url, url_key, name, source_id)
+						VALUES ('https://tin.example/' || ?1, 'tin.example/' || ?1, 'Tin Lantern', 1)`,
+					)
+					.bind(`c${index}`),
+			),
+		);
+		const body = await (await get("/review/finds/1")).text();
+		expect(body.match(/same site and same name/g)).toHaveLength(5);
+		expect(body).toContain("<li>And more</li>");
+	});
+
+	it("escapes hostile names and never links to anything but web addresses", async () => {
+		const hostile = `"><script>alert(1)</script><img src=x onerror='alert(2)'>`;
+		await run("UPDATE candidates SET name = ?, url = 'javascript:alert(3)' WHERE id = 1", hostile);
+		await run("UPDATE communities SET name = ?", hostile);
+		await run("UPDATE sources SET name = ? || id", hostile);
+		await run("INSERT INTO removals (url_key, note) VALUES (?, ?)", hostile, hostile);
+		await run("INSERT INTO removals (url_key, note) VALUES ('harbor.example', ?)", hostile);
+		await post("/review/finds/2", { decision: "rejected" });
+		const typed = await approve(3, { name: hostile, summary: hostile, language: hostile });
+		const bodies = await Promise.all([
+			typed.text(),
+			...pages.map(async (path) => (await get(path)).text()),
+		]);
+		for (const body of bodies) {
+			expect(body).not.toContain("<script>alert");
+			expect(body).not.toContain("<img src=x");
+			expect(body).not.toContain('href="javascript:');
+		}
+		expect(bodies.join("")).toContain("&lt;script&gt;alert");
+		expect((await approve(1)).status).toBe(409);
+	});
+});
+
+describe("approving a find", () => {
+	it("lists it with the details, and doesn't let the crawler visit it", async () => {
+		const response = await approve(1);
+		expect(response.status).toBe(303);
+		expect(response.headers.get("Location")).toBe("/review?done=approved#main");
+		const find = await row("candidates", "id = 1");
+		expect(find).toMatchObject({ decision: "approved" });
+		expect(find?.["decided_at"]).toBeGreaterThan(1_700_000_000);
+		expect(await row("communities", `id = ${find?.["community_id"]}`)).toMatchObject({
+			url: "https://tin.example/",
+			url_key: "tin.example",
+			name: "Tin Lantern",
+			summary: "Old games by lamplight.",
+			type: "retro",
+			language: "pt-BR",
+			region: "BR",
+			scope: "multi",
+			evidence: "measured",
+			status: "listed",
+		});
+		expect(await count("checks")).toBe(0);
+		expect(await publicPages(find?.["community_id"])).toContain("Tin Lantern");
+	});
+
+	it("parks single-game communities out of sight", async () => {
+		await approve(1, { decision: "parked" });
+		const find = await row("candidates", "id = 1");
+		expect(find).toMatchObject({ decision: "parked" });
+		expect(await row("communities", "url_key = 'tin.example'")).toMatchObject({
+			scope: "single",
+			status: "parked",
+		});
+		expect(await publicPages(find?.["community_id"])).not.toContain("Tin Lantern");
+	});
+
+	it("lists a group without an address as second-hand, with its mention", async () => {
+		expect((await approve(2, { name: "Whisper Den" })).status).toBe(303);
+		const id = (await row("candidates", "id = 2"))?.["community_id"];
+		expect(await row("communities", `id = ${id}`)).toMatchObject({
+			url: null,
+			evidence: "second-hand",
+			status: "listed",
+		});
+		expect(await row("mentions", `community_id = ${id}`)).toMatchObject({
+			mentioned_by: 1,
+			how: "name",
+			last_seen_day: Math.floor(Date.now() / 86_400_000),
+		});
+		expect(await publicPages(id)).toContain("Whisper Den");
+	});
+
+	it("needs an address or a mention, but parking doesn't", async () => {
+		expect((await approve(3)).status).toBe(409);
+		expect(await count("communities")).toBe(1);
+		const form = await (await get("/review/finds/3")).text();
+		expect(form).toContain("It can only be parked.");
+		expect(form).not.toContain('value="approved"');
+		expect((await approve(3, { decision: "parked" })).status).toBe(303);
+	});
+
+	it.each([
+		["name", " "],
+		["name", "a".repeat(101)],
+		["summary", "a".repeat(301)],
+		["type", "guild"],
+		["language", "english"],
+		["language", "xx"],
+		["language", "en_US'"],
+		["region", "Brazil"],
+		["region", "ZZ"],
+	])("is refused with a reason when the %s is %s", async (field, value) => {
+		const response = await approve(1, { [field]: value });
+		expect(response.status).toBe(422);
+		const body = await response.text();
+		expect(body).toContain("<title>Not sent: ");
+		expect(body).toContain(`id="${field}-problem"`);
+		expect(body.match(/aria-invalid="true"/g)).toHaveLength(1);
+		expect(body).toContain("Old games by lamplight.".slice(0, field === "summary" ? 0 : 23));
+		expect(await count("communities")).toBe(1);
+		expect(await count("decisions")).toBe(0);
+	});
+
+	it("only needs a name", async () => {
+		const fields = { name: "Tin", summary: "", type: "", language: "", region: "" };
+		expect((await approve(1, fields)).status).toBe(303);
+		expect(await row("communities", "url_key = 'tin.example'")).toMatchObject({
+			summary: null,
+			type: null,
+			language: null,
+			region: null,
+		});
+	});
+
+	it.each(["pending", "approved"])(
+		"is refused for a community with a removal that is %s",
+		async (status) => {
+			await run("INSERT INTO removals (url_key, status) VALUES ('tin.example', ?)", status);
+			for (const decision of ["approved", "parked"]) {
+				const response = await approve(1, { decision });
+				expect(response.status).toBe(409);
+				expect(await response.text()).toContain("Someone asked us to leave this community out");
+			}
+			expect(await count("communities")).toBe(1);
+			expect((await post("/review/finds/1", { decision: "rejected" })).status).toBe(303);
+		},
+	);
+
+	it("is possible again after a removal was rejected", async () => {
+		await run("INSERT INTO removals (url_key, status) VALUES ('tin.example', 'rejected')");
+		expect((await approve(1)).status).toBe(303);
+	});
+
+	it("is refused when the address has a listing", async () => {
+		await run("UPDATE communities SET url_key = 'tin.example'");
+		const response = await approve(1);
+		expect(response.status).toBe(409);
+		expect(await response.text()).toContain("Another listing already has this address");
+		expect(await row("communities", "id = 1")).toMatchObject({ name: "Harbor" });
+		expect(await row("candidates", "id = 1")).toMatchObject({ decision: "pending" });
+	});
+});
+
+describe("two decisions at once", () => {
+	it("make one listing after a double click", async () => {
+		const responses = await Promise.all([approve(1), approve(1), approve(1)]);
+		expect(responses.map(({ status }) => status).toSorted((a, b) => a - b)).toEqual([
+			303, 409, 409,
+		]);
+		expect(await count("communities")).toBe(2);
+		expect(await count("decisions")).toBe(1);
+	});
+
+	it("also for a group that has only a name", async () => {
+		await Promise.all([approve(2), approve(2)]);
+		expect(await count("communities")).toBe(2);
+		expect(await count("mentions")).toBe(1);
+	});
+
+	it("keep the first one when they differ", async () => {
+		await Promise.all([
+			approve(1),
+			post("/review/finds/1", { decision: "adult" }),
+			approve(1, { decision: "parked" }),
+			post("/review/finds/1", { decision: "rejected" }),
+		]);
+		expect(await count("decisions")).toBe(1);
+		const made = await row("decisions", "true");
+		expect(await row("candidates", "id = 1")).toMatchObject({ decision: made?.["decision"] });
+		expect(await count("communities")).toBe(
+			made?.["decision"] === "approved" || made?.["decision"] === "parked" ? 2 : 1,
+		);
+	});
+
+	it("say so when the first one was in another tab", async () => {
+		await post("/review/finds/1", { decision: "rejected" });
+		const response = await approve(1);
+		expect(response.status).toBe(409);
+		expect(await response.text()).toContain("Someone decided this already: it is rejected.");
+		expect(await count("communities")).toBe(1);
+	});
+
+	it("undo only once, and never a later decision", async () => {
+		await post("/review/finds/1", { decision: "rejected" });
+		const old = await latest();
+		const statuses = (
+			await Promise.all([
+				post("/review/undo", { decision: old }),
+				post("/review/undo", { decision: old }),
+			])
+		).map(({ status }) => status);
+		expect(statuses.toSorted((a, b) => a - b)).toEqual([303, 409]);
+		await post("/review/finds/1", { decision: "rejected" });
+		expect((await post("/review/undo", { decision: old })).status).toBe(409);
+		expect(await row("candidates", "id = 1")).toMatchObject({ decision: "rejected" });
+	});
+});
+
+describe("turning a find down", () => {
+	it.each([
+		["rejected", "Rejected"],
+		["adult", "Marked as adult content"],
+	])("keeps it off the site: %s", async (decision, text) => {
+		const response = await post("/review/finds/1", { decision });
+		expect(response.headers.get("Location")).toBe(`/review?done=${decision}#main`);
+		expect(await row("candidates", "id = 1")).toMatchObject({ decision, community_id: null });
+		expect(await count("communities")).toBe(1);
+		const body = await (await get("/review/decisions")).text();
+		expect(body).toContain(`<strong>${text}</strong>`);
+		expect(body).toMatch(/<time datetime="\d{4}-/);
+		expect(await (await get("/review")).text()).not.toContain("Tin Lantern");
+	});
+});
+
+describe("undoing a decision about a find", () => {
+	it("takes the listing down, and approving again brings the same one back", async () => {
+		await approve(1);
+		const id = (await row("candidates", "id = 1"))?.["community_id"];
+		await run("INSERT INTO history (community_id, day, posts_total) VALUES (?, 20000, 5)", id);
+		await run("INSERT INTO checks (community_id) VALUES (?)", id);
+
+		expect((await undoLatest()).status).toBe(303);
+		expect(await row("candidates", "id = 1")).toMatchObject({
+			decision: "pending",
+			decided_at: null,
+			community_id: id,
+		});
+		expect(await row("communities", `id = ${id}`)).toMatchObject({ status: "hidden" });
+		expect(await publicPages(id)).not.toContain("Tin Lantern");
+		// The crawler also visits hidden listings, so its permission goes too.
+		expect(await count("checks")).toBe(0);
+		const form = await (await get(`/review/finds/1`)).text();
+		expect(form).toContain("It had a listing before");
+		expect(form).toContain("Old games by lamplight.");
+		expect(form).not.toContain("Possible duplicates");
+
+		expect((await approve(1, { name: "Tin Lantern Club" })).status).toBe(303);
+		expect(await row("candidates", "id = 1")).toMatchObject({ community_id: id });
+		expect(await row("communities", `id = ${id}`)).toMatchObject({
+			name: "Tin Lantern Club",
+			status: "listed",
+		});
+		expect(await count("history")).toBe(1);
+		await run("DELETE FROM history");
+		const { results } = await db.prepare("SELECT decision FROM decisions ORDER BY id").all<Row>();
+		expect(results.map(({ decision }) => decision)).toEqual(["approved", "undone", "approved"]);
+	});
+
+	it.each(["rejected", "adult"])("puts one that was %s back in the queue", async (decision) => {
+		await post("/review/finds/1", { decision });
+		await undoLatest();
+		expect(await (await get("/review")).text()).toContain("Tin Lantern");
+	});
+
+	it("works for second-hand groups, without a second mention", async () => {
+		await approve(2);
+		await undoLatest();
+		await approve(2);
+		expect(await count("communities")).toBe(2);
+		expect(await count("mentions")).toBe(1);
+	});
+
+	it("is offered for the latest decision only", async () => {
+		await approve(1);
+		await undoLatest();
+		await approve(1);
+		const body = await (await get("/review/decisions")).text();
+		expect(body.match(/action="\/review\/undo"/g)).toHaveLength(1);
+		expect(body).toContain("Put back in the queue");
+	});
+});
+
+const listing = (): Promise<Row | null> => row("communities", "id = 1");
+const request = (): Promise<Row | null> => row("removals", "url_key = 'harbor.example'");
+
+async function ask(key: string, hid: boolean, note: string | null = "See the about page") {
+	await run(
+		"INSERT INTO removals (url_key, note, hid_listing, requested_at) VALUES (?, ?, ?, 1700000000)",
+		key,
+		note,
+		hid ? 1 : 0,
+	);
+	if (hid) {
+		await run("UPDATE communities SET status = 'hidden' WHERE url_key = ?", key);
+	}
+}
+
+function decide(decision: string, key = "harbor.example"): Promise<Response> {
+	return post("/review/removals", { key, requested: "1700000000", decision });
+}
+
+describe("a removal request", () => {
+	it("shows its note and what it did", async () => {
+		await ask("harbor.example", true);
+		await ask("unknown.example", false, null);
+		const body = await (await get("/review/removals")).text();
+		expect(body).toContain("<strong>2 removal requests</strong>");
+		expect(body).toContain("See the about page");
+		expect(body).toContain("The request hid the listing.");
+		expect(body).toContain("We have no listing at this address.");
+		expect(body).toContain("No note on how to check it.");
+		expect(body).toContain('href="https://unknown.example" rel="noreferrer noopener"');
+	});
+
+	it("removes the listing when accepted, and deletes the note", async () => {
+		await ask("harbor.example", true);
+		const response = await decide("approved");
+		expect(response.headers.get("Location")).toBe("/review/removals?done=accepted#main");
+		expect(await listing()).toMatchObject({ status: "removed" });
+		expect(await request()).toMatchObject({ status: "approved", note: null });
+		expect((await request())?.["decided_at"]).toBeGreaterThan(1_700_000_000);
+	});
+
+	it("shows the listing again when rejected", async () => {
+		await ask("harbor.example", true);
+		await decide("rejected");
+		expect(await listing()).toMatchObject({ status: "listed" });
+		expect(await request()).toMatchObject({ status: "rejected", note: null, hid_listing: 0 });
+	});
+
+	it("shows nothing that it hadn't hidden when rejected", async () => {
+		await run("UPDATE communities SET status = 'hidden'");
+		await ask("harbor.example", false);
+		await decide("rejected");
+		expect(await listing()).toMatchObject({ status: "hidden" });
+	});
+
+	it("can be about a community that isn't listed", async () => {
+		await ask("unknown.example", false);
+		expect((await decide("approved", "unknown.example")).status).toBe(303);
+		expect(await row("removals", "true")).toMatchObject({ status: "approved" });
+	});
+
+	it("is decided once", async () => {
+		await ask("harbor.example", true);
+		const responses = await Promise.all([decide("approved"), decide("rejected")]);
+		expect(responses.map(({ status }) => status).toSorted((a, b) => a - b)).toEqual([303, 409]);
+		expect(await count("decisions")).toBe(1);
+	});
+
+	it("can't be decided from a tab that shows an earlier request", async () => {
+		await ask("harbor.example", true);
+		await run("UPDATE removals SET requested_at = 1700000009");
+		expect((await decide("approved")).status).toBe(409);
+		expect(await request()).toMatchObject({ status: "pending", note: "See the about page" });
+	});
+
+	it.each([
+		["approved", "listed", false],
+		["approved", "hidden", true],
+		["approved", "parked", false],
+		["rejected", "hidden", true],
+		["rejected", "listed", false],
+	])("goes back to how it was when undone: %s, %s", async (decision, status, hid) => {
+		await ask("harbor.example", hid);
+		await run("UPDATE communities SET status = ?", status);
+		await decide(decision);
+		expect((await undoLatest()).status).toBe(303);
+		expect(await listing()).toMatchObject({ status });
+		expect(await request()).toMatchObject({
+			status: "pending",
+			decided_at: null,
+			note: null,
+			hid_listing: hid ? 1 : 0,
+		});
+		// And it can be decided again.
+		await decide("rejected");
+		expect(await listing()).toMatchObject({ status: status === "parked" ? "parked" : "listed" });
+	});
+
+	it("can't be undone after a newer request", async () => {
+		await ask("harbor.example", true);
+		await decide("rejected");
+		await run("UPDATE removals SET status = 'pending', decided_at = NULL");
+		expect((await undoLatest()).status).toBe(409);
+	});
+
+	describe("for a find that was approved here", () => {
+		let id: string | number | null | undefined;
+
+		beforeEach(async () => {
+			await approve(1);
+			id = (await row("candidates", "id = 1"))?.["community_id"];
+			const approval = await latest();
+			await ask("tin.example", true);
+			await post("/review/undo", { decision: approval });
+		});
+
+		const status = async () => (await row("communities", `id = ${id}`))?.["status"];
+
+		it("doesn't show it when rejected after the approval was undone", async () => {
+			await decide("rejected", "tin.example");
+			expect(await status()).toBe("hidden");
+			expect(await publicPages(id)).not.toContain("Tin Lantern");
+			expect((await approve(1)).status).toBe(303);
+			expect(await status()).toBe("listed");
+		});
+
+		it("doesn't let it be approved until it is rejected", async () => {
+			expect((await approve(1)).status).toBe(409);
+			await decide("approved", "tin.example");
+			expect((await approve(1)).status).toBe(409);
+			expect(await status()).toBe("removed");
+		});
+	});
+
+	it("doesn't bring back a listing whose find was turned down in the meantime", async () => {
+		await approve(1);
+		const approval = await latest();
+		await ask("tin.example", false);
+		await decide("approved", "tin.example");
+		const removal = await latest();
+		await post("/review/undo", { decision: approval });
+		await post("/review/finds/1", { decision: "rejected" });
+		await post("/review/undo", { decision: removal });
+		expect(await row("communities", "url_key = 'tin.example'")).toMatchObject({ status: "hidden" });
+	});
+});
+
+describe("the public pages", () => {
+	it("never show anything that wasn't approved", async () => {
+		await run("UPDATE candidates SET name = 'Secret ' || id");
+		expect(await publicPages(1, 2, 3, 4)).not.toContain("Secret");
+		await post("/review/finds/1", { decision: "rejected" });
+		await approve(2, { name: "Secret 2", decision: "parked" });
+		await post("/review/finds/3", { decision: "adult" });
+		const ids = [1, 2, 3, 4, (await row("candidates", "id = 2"))?.["community_id"]];
+		expect(await publicPages(...ids)).not.toContain("Secret");
+	});
+});

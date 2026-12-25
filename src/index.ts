@@ -12,6 +12,7 @@ import { crawlerPage } from "./crawler/page.ts";
 import { readRemoval, remove, removePage } from "./forms/remove.ts";
 import { submit, submitPage } from "./forms/submit.ts";
 import { homePage } from "./home.ts";
+import { isReview, review } from "./review/review.ts";
 
 export { Crawler } from "./crawler/crawler.ts";
 
@@ -139,6 +140,9 @@ export class FilterOptions extends WorkerEntrypoint<Env> {
 export default {
 	async fetch(request, env, ctx): Promise<Response> {
 		const url = new URL(request.url);
+		if (isReview(url)) {
+			return review(request, url, env, securityHeaders);
+		}
 
 		const id = /^\/communities\/([1-9]\d{0,14})$/.exec(url.pathname)?.[1];
 		if (!["/", "/communities", "/crawler", ...forms].includes(url.pathname) && id === undefined) {

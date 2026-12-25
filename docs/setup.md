@@ -109,29 +109,35 @@ UPDATE communities SET evidence = 'measured', url = 'https://forum.example/', ur
 
 `url_key` is the address as `addressKey` in `src/address.ts` writes it. If the change is refused because that key is taken, the group already has a listing, so set the second-hand row's `status` to `hidden`. Numbers appear after the crawler has checked it, which needs a row in `checks`.
 
-### Suggestions and removal requests
+### The review queue
 
-Until the [review queue](https://github.com/andymagill/gangseer/issues/15) is built, look at them in the database's console:
+Suggestions, other finds and removal requests wait at `/review` until you decide. No public page links to it, and only someone with the key can open it.
 
-```sql
-SELECT id, url, name, datetime(found_at, 'unixepoch') FROM candidates WHERE decision = 'pending';
-SELECT url_key, note, hid_listing, datetime(requested_at, 'unixepoch') FROM removals WHERE status = 'pending';
-```
+To set the key, or change it:
 
-To accept a removal request:
+1. Make a long random key, with a password manager or with `openssl rand -base64 32`. It needs at least 32 characters.
+2. Save it in your password manager. Cloudflare never shows it again.
+3. In the Cloudflare dashboard, open Workers & Pages, `gangseer`, Settings, Variables and Secrets, and choose **Add**.
+4. Choose the type **Secret**, enter `REVIEW_KEY` as the name and the key as the value, then choose **Deploy**. A plain text variable would be visible in the dashboard, and the next deployment would delete it.
+5. Open `/review` on the site and sign in with the key.
 
-```sql
-UPDATE communities SET status = 'removed' WHERE url_key = 'forum.example';
-UPDATE removals SET status = 'approved', decided_at = unixepoch(), note = NULL WHERE url_key = 'forum.example';
-```
+Without the key, or with a shorter one, the queue is closed to everyone. Signing in lasts a week. Signing out only clears that browser. If a key or a device is lost, set a new key, which signs everyone out. Locally, the key is the made-up one in `cloudflare.config.ts`.
 
-To reject one and show the listing again if the request had hidden it:
+What each decision does:
 
-```sql
-UPDATE communities SET status = 'listed' WHERE status = 'hidden'
-	AND url_key = (SELECT url_key FROM removals WHERE url_key = 'forum.example' AND hid_listing = 1);
-UPDATE removals SET status = 'rejected', decided_at = unixepoch(), note = NULL, hid_listing = 0 WHERE url_key = 'forum.example';
-```
+| Decision | Result |
+| --- | --- |
+| Approve | The listing is on the site. A group without an address is listed as second-hand, and only if a community mentioned it. |
+| Park as single-game | Saved, but not shown |
+| Reject, or adult content | Not listed, and not suggested again |
+| Accept a removal request | The listing is removed and never added again |
+| Reject a removal request | The listing is shown again if the request had hidden it |
+
+- Every decision can be undone under **Decisions**. Undoing an approval hides the listing but keeps its row, so approving it again brings back the same page and history.
+- A removal request's note is deleted when you decide, and undoing can't bring it back.
+- Approving never lets the crawler visit. Until you add a row to [`checks`](#the-crawler), the listing has no numbers. Undoing an approval deletes that row.
+- Public pages can take ten minutes to follow.
+- Decisions made with SQL in the console are not in the list and can't be undone there.
 
 ### Undo a bad deployment
 

@@ -94,6 +94,16 @@ Anyone can suggest a community at `/submit` and ask for a removal at `/remove`. 
 - A removal request can include a note on how to check it. The database refuses to keep that note once the request is decided.
 - Both forms refuse messages sent from other sites and have a hidden field that catches simple bots. Private limits keep a flood from filling the queue or hiding many listings.
 
+## Review queue
+
+The owner decides about finds and removal requests at `/review`. There are no accounts: one private key opens it, and it is closed while no key is set.
+
+- Each find shows its address, where it came from and possible duplicates: listings, other finds and removals at the same site, and listings and finds with the same name.
+- A find is approved, rejected, parked as single-game or marked as adult content. A community that asked to be removed can't be approved.
+- A find with an address becomes a measured listing. One known only by name becomes a second-hand listing, and needs a mention by another community.
+- Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
+- Approving a community doesn't let the crawler visit it. That is a separate decision.
+
 ## Calculated signals
 
 | Signal | Meaning |
@@ -148,6 +158,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `community_tags` | Short labels for a community, such as "turn-based" |
 | `history` | One small row of whole numbers per reading |
 | `candidates` | Finds waiting for review, where each came from, and the decision |
+| `decisions` | What was decided in the review queue and when, undone decisions included |
 | `lanes` | Results for each combination of source, search phrase and language |
 | `detail_status` | Which details of a community are missing or out of date |
 | `checks` | Which communities the crawler may visit, how often, and what went wrong last time |

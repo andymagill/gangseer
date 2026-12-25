@@ -2,7 +2,7 @@
 
 | What | Where | Made by | Terms |
 | --- | --- | --- | --- |
-| Logo | `assets/logo.png` | [andymagill](https://github.com/andymagill) | No license chosen yet, all rights reserved |
+| Logo | `assets/logo.png`, `assets/logo-wobble.png` | [andymagill](https://github.com/andymagill) | No license chosen yet, all rights reserved |
 | Street, skies, clouds and icons | `assets/street`, `assets/icons`, `art/graffiti.png` | Drawn for Gangseer by the scripts in `art` | Follows the project's license, which is [not chosen yet](https://github.com/andymagill/gangseer/issues/2) |
 | People | `assets/street/people.png` | [Kenney](https://kenney.nl), from [RPG Urban Pack](https://kenney.nl/assets/rpg-urban-pack). Recolored for Gangseer. | Public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)) |
 | Vehicles and bus stop | `assets/street/vehicles.png` | [Kenney](https://kenney.nl), from [Pixel Vehicle Pack](https://kenney.nl/assets/pixel-vehicle-pack) | Public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)) |

@@ -14,7 +14,11 @@ Gangseer looks like a 16-bit arcade game set on a city street. The mood is a lit
 
 ## Logo
 
-Use [`assets/logo.png`](../assets/logo.png) at 350 by 76 pixels, or at a whole multiple of that. On a screen too narrow for it, let it shrink to fit. Do not recolor it, and do not add an outline or a shadow.
+The logo wobbles. [`assets/logo-wobble.png`](../assets/logo-wobble.png) holds 12 frames of 372 by 96 pixels in one row, each shown for 83 milliseconds, so one wobble takes about a second. [`assets/logo-wobble.json`](../assets/logo-wobble.json) gives the frame size, count and timing.
+
+[`assets/logo.png`](../assets/logo.png) is the first frame on its own. Show it when motion is off or paused, and anywhere the logo should stay still. It lines up with the animation, so swapping one for the other does not move the lettering.
+
+Show the logo at 372 by 96 pixels, or at a whole multiple of that. On a screen too narrow for it, let it shrink to fit. Do not recolor it, and do not add an outline or a shadow.
 
 ## Colors
 

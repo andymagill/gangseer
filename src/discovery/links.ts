@@ -1,0 +1,244 @@
+import { addressKey, parseAddress, siteOf } from "../address.ts";
+import type { ErrandKind } from "../crawler/errands.ts";
+import { readDailyLimit } from "../settings.ts";
+import { saveLeads } from "./leads.ts";
+import { isApproved, saveMentions } from "./mentions.ts";
+import type { LinkedGroup, OwnPlace, SortedLinks } from "./page-links.ts";
+import { hasWholeSite, sortLinks } from "./page-links.ts";
+import { platformGroup } from "./platforms.ts";
+
+/** The row in `sources` for what is found this way. The owner adds it, with its rules. */
+const sourceName = "Links from communities";
+
+const secondsPerDay = 86_400;
+
+interface Community {
+	url: string;
+	name: string;
+	source_id: number;
+	/** 1 when a person set its links, which are then never changed. */
+	corrected: number;
+}
+
+function findCommunity(db: D1Database, id: number): Promise<Community | null> {
+	return db
+		.prepare(
+			`SELECT url, communities.name, sources.id AS source_id,
+				EXISTS (
+					SELECT 1 FROM detail_status
+					WHERE community_id = communities.id AND detail = 'links' AND corrected = 1
+				) AS corrected
+			FROM communities JOIN sources ON sources.name = ?2
+			WHERE communities.id = ?1 AND ${isApproved("?1")}`,
+		)
+		.bind(id, sourceName)
+		.first<Community>();
+}
+
+/** Everything at the same host, as in src/review/queue.ts. */
+const sameSite = `(known.url_key = link.site
+	OR known.url_key >= link.site || '/' AND known.url_key < link.site || '0'
+	OR known.url_key >= link.site || '?' AND known.url_key < link.site || '@')`;
+
+/** What we know about the addresses on a page. */
+interface Known {
+	/** Those of listings, whatever their status. */
+	listings: Set<string>;
+	/** Places of other communities, such as their chats. */
+	places: Set<string>;
+	removed: Array<string>;
+}
+
+async function findKnown(db: D1Database, id: number, links: Array<Link>): Promise<Known> {
+	const { results } = await db
+		.prepare(
+			`WITH link AS MATERIALIZED (
+				SELECT value ->> 'url' AS url, value ->> 'key' AS key, value ->> 'site' AS site
+				FROM json_each(?1)
+			)
+			SELECT 'removed' AS what, known.url_key AS address FROM link JOIN removals AS known ON ${sameSite}
+				WHERE known.status <> 'rejected'
+			UNION SELECT 'removed', known.url_key FROM link JOIN communities AS known ON ${sameSite}
+				WHERE known.status = 'removed'
+			UNION SELECT 'listing', url_key FROM link JOIN communities ON url_key = link.key
+			UNION SELECT 'place', known.url FROM link JOIN community_links AS known ON known.url = link.url
+				WHERE known.community_id <> ?2`,
+		)
+		.bind(JSON.stringify(links.map(({ url, key, site }) => ({ url, key, site }))), id)
+		.all<{ what: "removed" | "listing" | "place"; address: string }>();
+	const all = (wanted: string): Array<string> =>
+		results.flatMap(({ what, address }) => (what === wanted ? address : []));
+	return {
+		listings: new Set(all("listing")),
+		places: new Set(all("place")),
+		removed: all("removed"),
+	};
+}
+
+type Link = (LinkedGroup | OwnPlace) & { key: string; site: string };
+
+function withKeys<Item extends LinkedGroup | OwnPlace>(items: Array<Item>) {
+	return items.flatMap((item) => {
+		const url = parseAddress(item.url);
+		const key = addressKey(item.url);
+		return url === undefined || key === undefined ? [] : [{ ...item, key, site: siteOf(url) }];
+	});
+}
+
+/** Whether a link leads to a community that asked to be left out, or to a page of it. */
+function isRemoved({ key, site }: Link, removed: Array<string>): boolean {
+	return removed.some((other) => {
+		const url = parseAddress(other);
+		return (
+			key === other ||
+			key.startsWith(`${other}/`) ||
+			key.startsWith(`${other}?`) ||
+			(url !== undefined && siteOf(url) === site && hasWholeSite(url))
+		);
+	});
+}
+
+/**
+ * Attaches a community's own places. One that this found before is replaced when the page has a new
+ * one of the same kind, such as a new invitation. Links from anywhere else stay.
+ */
+async function attach(
+	db: D1Database,
+	id: number,
+	source: number,
+	own: Array<OwnPlace>,
+): Promise<void> {
+	if (own.length === 0) {
+		return;
+	}
+	const { results: before } = await db
+		.prepare("SELECT url, kind, source_id AS source FROM community_links WHERE community_id = ?")
+		.bind(id)
+		.all<{ url: string; kind: string; source: number | null }>();
+	const known = new Set(before.map(({ url }) => addressKey(url)));
+	const added = own.filter(({ url }) => !known.has(addressKey(url)));
+	const found = new Set(own.map(({ url }) => addressKey(url)));
+	const gone = before.filter(
+		(link) =>
+			link.source === source &&
+			!found.has(addressKey(link.url)) &&
+			added.some(({ kind }) => kind === link.kind),
+	);
+	if (added.length === 0) {
+		return;
+	}
+	await db.batch([
+		db
+			.prepare(
+				`DELETE FROM community_links
+				WHERE community_id = ?1 AND url IN (SELECT value FROM json_each(?2))`,
+			)
+			.bind(id, JSON.stringify(gone.map(({ url }) => url))),
+		db
+			.prepare(
+				`INSERT INTO community_links (community_id, url, kind, source_id)
+				SELECT ?1, value ->> 'url', value ->> 'kind', ?3 FROM json_each(?2) WHERE true
+				ON CONFLICT DO NOTHING`,
+			)
+			.bind(id, JSON.stringify(added), source),
+	]);
+}
+
+async function save(
+	db: D1Database,
+	id: number,
+	community: Community,
+	sorted: SortedLinks,
+	now: number,
+): Promise<void> {
+	const own = withKeys(sorted.own);
+	const groups = withKeys(sorted.groups);
+	if (own.length + groups.length === 0) {
+		return;
+	}
+	const { listings, places, removed } = await findKnown(db, id, [...own, ...groups]);
+	const isTheirs = ({ key, url }: Link): boolean => listings.has(key) || places.has(url);
+	if (community.corrected === 0) {
+		await attach(
+			db,
+			id,
+			community.source_id,
+			own.filter((place) => !isTheirs(place) && !isRemoved(place, removed)),
+		);
+	}
+	// A lone invitation that has a listing of its own is a mention of that group.
+	const mentioned = [
+		...groups,
+		...own.flatMap((place) =>
+			listings.has(place.key) ? { ...place, name: undefined, neverOpened: true } : [],
+		),
+	].filter((group) => !places.has(group.url) && !isRemoved(group, removed));
+	await saveLeads(
+		db,
+		mentioned.map(({ url, name }) => ({ url, name, sourceId: community.source_id, foundFrom: id })),
+		now,
+	);
+	await saveMentions(db, id, mentioned, Math.floor(now / secondsPerDay));
+}
+
+/**
+ * Looks at the links on the front pages of approved communities. Their own chats and wikis are
+ * attached to their listings, and other groups become leads. Leads are never followed themselves,
+ * so a bad one can't bring in more.
+ */
+export const linkErrands: ErrandKind = {
+	perDay: "links_per_day",
+
+	async plan(db, today, limit) {
+		// Zero while the setting is missing or makes no sense, which also means never.
+		const days = await readDailyLimit(db, "links_every_days");
+		if (days === 0) {
+			return [];
+		}
+		// Approving a listing doesn't let the crawler visit. Only a row in `checks` does, and a site
+		// that failed or refused its last check is left alone for as long as that says.
+		const { results } = await db
+			.prepare(
+				`SELECT mine.id, mine.url FROM checks JOIN communities AS mine ON mine.id = checks.community_id
+				LEFT JOIN link_looks ON link_looks.community_id = mine.id
+				WHERE ${isApproved("mine.id")}
+					AND (retry_day IS NULL OR retry_day <= ?1)
+					AND (looked_day IS NULL OR looked_day + ?2 <= ?1)
+					AND EXISTS (SELECT 1 FROM sources WHERE name = ?4)
+				ORDER BY looked_day, mine.id LIMIT ?3`,
+			)
+			.bind(today, days, limit, sourceName)
+			.all<{ id: number; url: string }>();
+		return results.flatMap(({ id, url }) => {
+			const parsed = parseAddress(url);
+			return parsed === undefined || platformGroup(parsed) !== undefined
+				? []
+				: { key: String(id), url: parsed.href };
+		});
+	},
+
+	async read(db, { key }, opened, now) {
+		const id = Number(key);
+		// Much can happen between planning and opening, such as a removal request.
+		const community = await findCommunity(db, id);
+		if (community === null) {
+			return undefined;
+		}
+		// Saved first and also after a problem, so that a page we can't handle isn't opened each day.
+		await db
+			.prepare(
+				`INSERT INTO link_looks (community_id, looked_day) VALUES (?1, ?2)
+				ON CONFLICT DO UPDATE SET looked_day = excluded.looked_day
+				WHERE excluded.looked_day <> link_looks.looked_day`,
+			)
+			.bind(id, Math.floor(now / secondsPerDay))
+			.run();
+		const url = new URL(community.url);
+		// A page on another site may no longer be the community that was approved.
+		if ("page" in opened && siteOf(opened.page.url) === siteOf(url)) {
+			const links = await sortLinks(opened.page, { url, name: community.name });
+			await save(db, id, community, links, now);
+		}
+		return undefined;
+	},
+};

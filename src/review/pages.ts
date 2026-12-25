@@ -7,6 +7,7 @@ import { layout } from "../layout.ts";
 import type { Obstacles } from "./decide.ts";
 import type { Problems, TypedDetails } from "./details.ts";
 import { longestName, longestSummary } from "./details.ts";
+import { mentionPanel } from "./mentioned.ts";
 import type { Duplicate, Find, Made, Removal, Waiting } from "./queue.ts";
 import { pageSize } from "./queue.ts";
 import type { Agreement } from "./suggestion.ts";
@@ -187,6 +188,7 @@ function about(find: Find): Html {
 		<p class="quiet">
 			From ${find.source},
 			${
+				find.mentions.total === 0 &&
 				find.from_id !== null &&
 				find.from_name !== null &&
 				html`mentioned by
@@ -201,7 +203,7 @@ function about(find: Find): Html {
 			found ${date(find.found_at)}
 		</p>
 		${find.can_display === 0 && html`<p>This source is not for display. Take the name and the other details from the community's own site. If you approve it, its address and what you type count as yours.</p>`}
-		${suggestion(find)}
+		${mentionPanel(find)} ${suggestion(find)}
 		${find.community_id !== null && html`<p>It had a listing before. Approving it brings that back, with its number and history.</p>`}
 		${
 			find.duplicates.shown.length > 0 &&
@@ -235,6 +237,7 @@ function findTexts(find: Find): Array<string | null> {
 		find.name,
 		find.scope_reason,
 		find.from_name,
+		...find.mentions.shown.map(({ name }) => name),
 		...find.duplicates.shown.map(({ name }) => name),
 	];
 }
@@ -253,6 +256,7 @@ export function findsPage(
 		moreFonts: anyNeedMoreFonts(finds.flatMap((find) => findTexts(find))),
 		content: html`<section class="panel" aria-labelledby="finds">
 				<h2 id="finds">Finds, oldest first</h2>
+				<p>Those that several listed communities link to come before the others.</p>
 				${finds.length === 0 && html`<p>No finds are waiting.</p>`}
 				<ul>
 					${finds.map(
@@ -380,6 +384,7 @@ ${typed.summary}</textarea>
 		${!canApprove && html`<p>We have no address for it and no mention that we can show, so there is nothing to base a listing on. It can only be parked.</p>`}
 		<div class="review-actions">
 			${canApprove && html`<button class="button main-button" name="decision" value="approved">Approve and list</button>`}
+			${obstacles.canBeSecondHand === 1 && html`<button class="button" name="decision" value="second-hand">Approve as second-hand</button>`}
 			<button class="button" name="decision" value="parked">Park as single-game</button>
 		</div>
 		<p class="quiet">
@@ -388,6 +393,7 @@ ${typed.summary}</textarea>
 					? "It will be listed as second-hand, because we know it only from a mention. It shows while the community that mentioned it is listed and the mention is recent enough."
 					: "It will be listed without numbers. The crawler doesn't visit it until you allow that, which docs/setup.md explains."
 			}
+			${obstacles.canBeSecondHand === 1 && "As second-hand, it says that we have not seen the group ourselves, and shows who mentioned it, for as long as such a mention is recent enough."}
 		</p>
 	</form>`;
 	return shell({

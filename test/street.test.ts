@@ -3,6 +3,8 @@ import { kinds } from "../src/kinds.ts";
 import type { CityEvent, Vehicle } from "../src/street/city.ts";
 import { blockWidth, City } from "../src/street/city.ts";
 import { clockDots, clockText } from "../src/street/clock.ts";
+import type { Speaker } from "../src/street/hearing.ts";
+import { carriesOver, loudnessAt, panAt, SoundSwitch } from "../src/street/hearing.ts";
 import type { ShopDetails } from "../src/street/shops.ts";
 import { isOpen, shops } from "../src/street/shops.ts";
 
@@ -36,7 +38,7 @@ function run(
 	{ hour = 8, seconds = secondsPerDay, width = blockWidth, seed = 1 },
 	check: (city: City) => void = () => {},
 ): Record<CityEvent, number> {
-	const counts = { customer: 0, shutter: 0, "bus-doors": 0 };
+	const counts = { customer: 0, shutter: 0, "bus-doors": 0, horn: 0, arcade: 0 };
 	const city = new City({
 		hour,
 		weather: "clear",
@@ -51,6 +53,47 @@ function run(
 		check(city);
 	}
 	return counts;
+}
+
+/** Every event of two days, with the city as it was at that moment. */
+function listen(check: (city: City, event: CityEvent, x: number, vehicle?: Vehicle) => void) {
+	const city: City = new City({
+		hour: 8,
+		weather: "clear",
+		random: seeded(1),
+		onEvent: (event, x, vehicle) => {
+			check(city, event, x, vehicle);
+		},
+	});
+	for (let step = 0; step < (secondsPerDay * 2) / frame; step += 1) {
+		city.step(frame);
+	}
+}
+
+/** A sound switch with a pretend speaker that writes down what it is told. */
+function makeSwitch({ allowed = true, runs = true } = {}) {
+	const calls: Array<string> = [];
+	const speaker: Speaker = {
+		start: () => {
+			calls.push("start");
+			return allowed ? Promise.resolve() : Promise.reject(new Error("Not allowed"));
+		},
+		rest: () => {
+			calls.push("rest");
+		},
+		close: () => {
+			calls.push("close");
+		},
+	};
+	const sound = new SoundSwitch({
+		makeSpeaker: () => {
+			calls.push("make");
+			return speaker;
+		},
+		onChange: () => {},
+	});
+	sound.setCityRuns(runs);
+	return { sound, calls };
 }
 
 describe("storefronts", () => {
@@ -147,6 +190,168 @@ describe("city", () => {
 			}
 		});
 		expect([...seen].toSorted()).toEqual(["clear", "cloudy", "rain"]);
+	});
+});
+
+describe("events that can be heard", () => {
+	it("has a horn now and then, from a vehicle on the street that isn't the bus", () => {
+		const times: Array<number> = [];
+		listen((city, event, x, vehicle) => {
+			if (event !== "horn") {
+				return;
+			}
+			times.push(city.time);
+			expect(vehicle).toBeDefined();
+			expect(vehicle?.kind).not.toBe("bus");
+			expect(city.vehicles).toContain(vehicle);
+			expect(x).toBeCloseTo((vehicle?.x ?? 0) + (vehicle?.width ?? 0) / 2, 5);
+		});
+		expect(times.length).toBeGreaterThan(10);
+		for (const [index, time] of times.slice(1).entries()) {
+			expect(time - (times[index] ?? 0)).toBeGreaterThan(6);
+		}
+	});
+
+	it("has arcade tunes at the arcade's door, only while it is open", () => {
+		let tunes = 0;
+		listen((city, event, x) => {
+			if (event === "arcade") {
+				tunes += 1;
+				expect(x).toBe(shopNamed("Arcade").door);
+				expect(isOpen(shopNamed("Arcade"), city.hour)).toBe(true);
+			}
+		});
+		expect(tunes).toBeGreaterThan(20);
+	});
+
+	it("has a shutter at every shop that opens and shuts, twice a day", () => {
+		const heard = new Map<string | undefined, number>();
+		listen((city, event, x) => {
+			if (event === "shutter") {
+				const name = city.shopAt(x)?.name;
+				heard.set(name, (heard.get(name) ?? 0) + 1);
+			}
+		});
+		expect(heard.size).toBe(shops.length - 1);
+		expect(new Set(heard.values())).toEqual(new Set([4]));
+	});
+
+	it("has a bell at the door of an open shop", () => {
+		listen((city, event, x) => {
+			if (event === "customer") {
+				expect(city.shopAt(x)?.shutter).toBe(1);
+			}
+		});
+	});
+});
+
+describe("hearing", () => {
+	const view = { left: 100, width: 400 };
+
+	it("places a sound where it is on the screen", () => {
+		expect(panAt(300, view)).toBe(0);
+		expect(panAt(100, view)).toBe(-0.8);
+		expect(panAt(500, view)).toBe(0.8);
+		expect(panAt(200, view)).toBeCloseTo(-0.4);
+		expect(panAt(-900, view)).toBe(-0.8);
+	});
+
+	it("is loudest in the middle, and silent well past the edges", () => {
+		expect(loudnessAt(300, view)).toBe(1);
+		expect(loudnessAt(500, view)).toBeCloseTo(0.375);
+		expect(loudnessAt(100, view)).toBeCloseTo(0.375);
+		expect(loudnessAt(700, view)).toBe(0);
+	});
+
+	it("goes on to the next page, but not to the next visit", () => {
+		expect(carriesOver({ sound: true, leftAt: 1000 }, 3000)).toBe(true);
+		expect(carriesOver({ sound: false, leftAt: 1000 }, 3000)).toBe(false);
+		expect(carriesOver({ sound: true, leftAt: 1000 }, 3_600_000)).toBe(false);
+		expect(carriesOver({ sound: true }, 3000)).toBe(false);
+		expect(carriesOver({}, 3000)).toBe(false);
+	});
+});
+
+describe("sound button", () => {
+	it("starts off, without touching the speakers", async () => {
+		const { sound, calls } = makeSwitch();
+		await scheduler.wait(0);
+		expect(sound.on).toBe(false);
+		expect(calls).toEqual([]);
+	});
+
+	it("turns on with one press and off with the next", async () => {
+		const { sound, calls } = makeSwitch();
+		sound.press();
+		await scheduler.wait(0);
+		expect(sound.on).toBe(true);
+		expect(calls).toEqual(["make", "start"]);
+		sound.press();
+		await scheduler.wait(0);
+		expect(sound.on).toBe(false);
+		expect(sound.wanted).toBe(false);
+		expect(calls).toEqual(["make", "start", "close"]);
+	});
+
+	it("rests while the city doesn't run, and goes on after that", async () => {
+		const { sound, calls } = makeSwitch();
+		sound.press();
+		await scheduler.wait(0);
+		sound.setCityRuns(false);
+		sound.setCityRuns(false);
+		expect(calls).toEqual(["make", "start", "rest"]);
+		sound.setCityRuns(true);
+		await scheduler.wait(0);
+		expect(calls).toEqual(["make", "start", "rest", "start"]);
+		expect(sound.on).toBe(true);
+	});
+
+	it("stays silent when muted before the city runs again", async () => {
+		const { sound, calls } = makeSwitch();
+		sound.press();
+		sound.setCityRuns(false);
+		sound.press();
+		sound.setCityRuns(true);
+		await scheduler.wait(0);
+		expect(sound.on).toBe(false);
+		expect(calls).toEqual(["make", "start", "rest", "close"]);
+	});
+
+	it("goes back to off when the browser refuses", async () => {
+		const { sound, calls } = makeSwitch({ allowed: false });
+		sound.press();
+		await scheduler.wait(0);
+		expect(sound.on).toBe(false);
+		expect(calls).toEqual(["make", "start", "close"]);
+	});
+
+	it("goes on from the last page, and says so only once there is sound", async () => {
+		const { sound } = makeSwitch();
+		sound.carryOn();
+		expect(sound.on).toBe(false);
+		await scheduler.wait(0);
+		expect(sound.on).toBe(true);
+	});
+
+	it("stays off when the browser doesn't let the last page's sound go on", async () => {
+		const { sound, calls } = makeSwitch({ allowed: false });
+		sound.carryOn();
+		await scheduler.wait(0);
+		expect(sound.on).toBe(false);
+		expect(sound.wanted).toBe(false);
+		expect(calls).toEqual(["make", "start", "close"]);
+	});
+
+	it("waits for a paused city before going on from the last page", async () => {
+		const { sound, calls } = makeSwitch({ runs: false });
+		sound.carryOn();
+		await scheduler.wait(0);
+		expect(calls).toEqual([]);
+		expect(sound.on).toBe(false);
+		expect(sound.wanted).toBe(true);
+		sound.setCityRuns(true);
+		await scheduler.wait(0);
+		expect(sound.on).toBe(true);
 	});
 });
 

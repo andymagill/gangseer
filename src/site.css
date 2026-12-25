@@ -186,6 +186,8 @@ a:hover {
 	position: absolute;
 	bottom: 12px;
 	left: 14px;
+	/* Clear of the two buttons, on the narrowest phones too. */
+	max-width: calc(100% - 144px);
 	color: #fff;
 	font-size: 16px;
 	font-weight: 600;
@@ -201,25 +203,56 @@ a:hover {
 		2px 2px 0 #140f18;
 }
 
-.button.street-run {
+.street-buttons {
 	position: absolute;
 	right: 14px;
 	bottom: 12px;
+	display: flex;
+	gap: 14px;
+}
+
+.street-buttons .button {
 	width: 46px;
 	padding: 0;
 }
 
-/* The pause and play signs, drawn on a grid of 14 by 14. */
-.street-run::before {
+/* The signs for pause, play and sound, drawn on a grid of 14 by 14. */
+.street-buttons .button::before {
 	width: 28px;
 	height: 28px;
 	background: currentcolor;
-	clip-path: path("M4 2h8v24H4zM16 2h8v24h-8z");
 	content: "";
+}
+
+.street-run::before {
+	clip-path: path("M4 2h8v24H4zM16 2h8v24h-8z");
 }
 
 [data-state="paused"] .street-run::before {
 	clip-path: path("M6 2h4v2h4v2h4v4h4v2h2v4h-2v2h-4v4h-4v2h-4v2H6z");
+}
+
+/* A speaker with waves while sound is on, and with a cross while it is off. */
+.street-sound::before {
+	clip-path: path(
+		"M2 10h4V8h2V6h2V4h4v20h-4v-2H8v-2H6v-2H2zM16 10h2v2h2v2h2v-2h2v-2h2v2h-2v2h-2v2h2v2h2v2h-2v-2h-2v-2h-2v2h-2v2h-2v-2h2v-2h2v-2h-2v-2h-2z"
+	);
+}
+
+.street-sound[data-sound="on"]::before {
+	clip-path: path(
+		"M2 10h4V8h2V6h2V4h4v20h-4v-2H8v-2H6v-2H2zM16 10h2v8h-2zM20 6h2v2h2v12h-2v2h-2v-2h2V8h-2z"
+	);
+}
+
+/* The signs fade and the button stays solid, so that it can be made out on any picture. */
+.street-sound:disabled {
+	cursor: default;
+	filter: none;
+}
+
+.street-sound:disabled::before {
+	opacity: 0.45;
 }
 
 header {

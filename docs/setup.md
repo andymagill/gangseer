@@ -55,7 +55,7 @@ Keep local keys in `.dev.vars` or `.env`. Git ignores both, along with the local
 
 Cloudflare is connected to this repository through [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/). Every merge to `main` builds and deploys the site to <https://gangseer.andymagill.workers.dev>. Cloudflare holds the key it deploys with, so GitHub stores none. Don't add a deploy job to GitHub Actions, because the two would deploy over each other.
 
-The settings are in the Cloudflare dashboard, under Workers & Pages, `gangseer`, Settings, Build. Keep **Enable Preview Builds** off: it builds every branch, drafts included, and the previews would use the live database. Keys used by the running site go in Cloudflare's secret storage.
+The settings are in the Cloudflare dashboard, under Workers & Pages, `gangseer`, Settings, Build. Preview builds are on: Cloudflare builds every branch, drafts included, and the previews use the live database. Keys used by the running site go in Cloudflare's secret storage.
 
 ### Database changes
 
@@ -79,7 +79,7 @@ The site that is already running has to work with the changed tables, so add col
 
 ### Private settings
 
-Tunable numbers are rows in the `settings` table of the live database, never in this repository. Each value is a whole number. A missing or invalid crawler setting stops the crawler with an error that names the setting but not its value.
+Tunable numbers are rows in the `settings` table of the live database, never in this repository. Each value is a whole number. A missing or invalid one stops the crawler, or the community pages for `visitor_` settings, with an error that names the setting but not its value.
 
 | Setting | What it sets |
 | --- | --- |
@@ -92,6 +92,13 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `crawler_lively_within_days`, `crawler_quiet_within_days` | How recent the latest post is for a lively community, and for a quiet one. Any other is dormant. |
 | `crawler_lively_every_days`, `crawler_quiet_every_days`, `crawler_dormant_every_days` | Days between checks for each |
 | `history_daily_for_days` | How long daily readings are kept before they are thinned to weekly ones |
+| `visitor_checks_enabled` | 1 switches the visitor check on and 0 switches it off. Without this setting it is off. |
+| `visitor_pass_allowance` | What one pass is good for. A community page uses 1. |
+| `visitor_list_cost` | What a page of the list uses. It can't be more than either size of pass. |
+| `visitor_daily_allowance` | What one address gets in a day before its passes get smaller |
+| `visitor_extra_allowance` | What each of those smaller passes is good for |
+| `visitor_pass_hours` | How long a pass lasts, up to 24 |
+| `visitor_pages_per_list` | How many pages of a list can be opened |
 | `second_hand_shown_for_days` | How long a second-hand group is shown after its latest mention. Without this setting, none are shown. The crawler doesn't need it. |
 | `links_per_day` | How many communities' front pages it opens in a day to [look for links](#links-from-communities). Without it, none. |
 | `links_every_days` | Days between two looks at the links of one community. Without it, there are none. |
@@ -185,6 +192,20 @@ VALUES (123, 'region', unixepoch() / 86400, unixepoch() / 86400, 1)
 ON CONFLICT DO UPDATE SET confirmed_day = excluded.confirmed_day, tried_day = excluded.tried_day,
   failures = 0, corrected = 1;
 ```
+
+### The visitor check
+
+The [specification](spec.md#visitor-check) says how it works. To switch it on:
+
+1. In the Cloudflare dashboard, open Turnstile and add a widget in **Managed** mode, with the site's host name.
+2. Open Workers & Pages, `gangseer`, Settings, Variables and Secrets. Add the widget's two keys with the type **Secret**, named `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. Don't use **Build variables and secrets**, which the site can't read.
+3. Add the `visitor_` settings, with `visitor_checks_enabled` last.
+
+Changes to the settings take up to a minute to apply. If the check causes trouble, set `visitor_checks_enabled` to 0. A new secret key ends every pass. After a change of host name, add the new one to the widget.
+
+Local development uses Cloudflare's public test keys, which always pass. It needs the settings too, with made-up values.
+
+Cloudflare's firewall rules and Bot Fight Mode only work on a domain of our own, not on `workers.dev`.
 
 ### Second-hand groups
 

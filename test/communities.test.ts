@@ -261,8 +261,10 @@ describe("list page", () => {
 
 describe("list response", () => {
 	it("is cached by Cloudflare and kept out of search engines", async () => {
+		const cached = await exports.CommunityPages.fetch("https://gangseer.example/communities");
+		expect(cached.headers.get("Cache-Control")).toContain("s-maxage=");
 		const response = await request("/communities");
-		expect(response.headers.get("Cache-Control")).toContain("s-maxage=");
+		expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
 		expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
 	});
 

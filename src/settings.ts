@@ -3,8 +3,9 @@ interface Rule {
 	max?: number;
 }
 
-/** Every setting the code reads, with the values that make sense. The values in use are private. */
-const rules = {
+// Every setting the code reads, with the values that make sense. The values in use are private.
+
+const crawlerRules = {
 	crawler_enabled: { min: 0, max: 1 },
 	crawler_checks_per_day: { min: 1 },
 	crawler_sites_at_once: { min: 1, max: 6 },
@@ -20,8 +21,20 @@ const rules = {
 	history_daily_for_days: { min: 30 },
 } satisfies Record<string, Rule>;
 
-type SettingName = keyof typeof rules;
+const visitorRules = {
+	visitor_checks_enabled: { min: 0, max: 1 },
+	visitor_daily_allowance: { min: 1 },
+	visitor_pass_allowance: { min: 1 },
+	visitor_extra_allowance: { min: 1 },
+	visitor_list_cost: { min: 1 },
+	// Counters are deleted when a pass ends, and docs/spec.md promises that this happens daily.
+	visitor_pass_hours: { min: 1, max: 24 },
+	visitor_pages_per_list: { min: 1 },
+} satisfies Record<string, Rule>;
+
+type SettingName = keyof typeof crawlerRules;
 export type Settings = Record<SettingName, number>;
+export type VisitorSettings = Record<keyof typeof visitorRules, number>;
 
 /** What tells one status from another. The crawler works without these. */
 const statusRules = {
@@ -85,7 +98,7 @@ async function readAll(db: D1Database): Promise<Map<string, number>> {
 }
 
 function checkAll(values: Map<string, number>): Settings {
-	const read = (name: SettingName): number => check(name, rules[name], values.get(name));
+	const read = (name: SettingName): number => check(name, crawlerRules[name], values.get(name));
 	return {
 		crawler_enabled: read("crawler_enabled"),
 		crawler_checks_per_day: read("crawler_checks_per_day"),
@@ -113,6 +126,32 @@ export async function readSettings(db: D1Database): Promise<Settings> {
 export async function readCrawlerSettings(db: D1Database): Promise<Settings | undefined> {
 	const values = await readAll(db);
 	return (values.get("crawler_enabled") ?? 0) === 0 ? undefined : checkAll(values);
+}
+
+/** The settings for the visitor check, or nothing while it is off. It works like the crawler's. */
+export async function readVisitorSettings(db: D1Database): Promise<VisitorSettings | undefined> {
+	const values = await readAll(db);
+	if ((values.get("visitor_checks_enabled") ?? 0) === 0) {
+		return undefined;
+	}
+	const read = (name: keyof VisitorSettings): number =>
+		check(name, visitorRules[name], values.get(name));
+	const settings: VisitorSettings = {
+		visitor_checks_enabled: read("visitor_checks_enabled"),
+		visitor_daily_allowance: read("visitor_daily_allowance"),
+		visitor_pass_allowance: read("visitor_pass_allowance"),
+		visitor_extra_allowance: read("visitor_extra_allowance"),
+		visitor_list_cost: read("visitor_list_cost"),
+		visitor_pass_hours: read("visitor_pass_hours"),
+		visitor_pages_per_list: read("visitor_pages_per_list"),
+	};
+	// Otherwise a new pass could be too small to open the list, and the check would never end.
+	for (const name of ["visitor_pass_allowance", "visitor_extra_allowance"] as const) {
+		if (settings.visitor_list_cost > settings[name]) {
+			throw new SettingsError(`The setting visitor_list_cost must not be larger than ${name}`);
+		}
+	}
+	return settings;
 }
 
 /** Nothing when a setting is missing or makes no sense. Then no status is known. */

@@ -216,7 +216,7 @@ Leaderboards rank activity, not raw size, so small, lively groups can do well. P
 | Removal | A listing is hidden within 24 hours of an owner's request and is not added again by discovery |
 | Leaderboards | Each rank links to an explanation of what the board measures |
 
-Pages are built on the server and meet WCAG 2.2 AA. The list is at `/communities` and each community has a page at `/communities/` and its number, apart from the home page, because the home page is open to crawlers and those are not. Cloudflare caches each community page and each combination of filters for ten minutes.
+Pages are built on the server and meet WCAG 2.2 AA. The list is at `/communities` and each community has a page at `/communities/` and its number, apart from the home page, because the home page is open to crawlers and those are not. Cloudflare caches each community page and each combination of filters for ten minutes, behind the visitor check.
 
 ## Architecture
 
@@ -226,6 +226,7 @@ Gangseer is written in TypeScript and runs on Cloudflare.
 | --- | --- | --- |
 | Website | Workers | Builds pages from the database |
 | Crawler | Durable Objects with timers | Spaces out requests to each site and takes readings |
+| Visitor check | Turnstile and Durable Objects | Keeps bots off the pages with community data |
 | Database | D1 | Communities, readings and private configuration |
 | Test | GitHub Actions | Checks changes |
 | Build and deploy | Cloudflare Workers Builds | Deploys the main branch |
@@ -304,8 +305,19 @@ Scraping can be slowed but not fully prevented, so the site limits what is open 
 - A search engine can still show the bare address of a closed page that others link to, but none of its contents. Addresses of community pages hold a number and no name.
 - Open pages never read the database.
 - Open pages hold no community names, counts or rankings. People and crawlers see the same page at the same address.
-- Closed pages have bot checks and rate limits. The settings are private.
+- Every closed page is at or below `/communities`. The visitor check covers those addresses, so community data must never be served anywhere else. The only exception is the review queue, which needs its key.
 - There is no public data file and no open data API.
+
+### Visitor check
+
+1. A visitor without a pass sees a short check by [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) in place of the page. Most people don't have to do anything.
+2. Passing it gives them a pass in a signed cookie, and the page opens. A pass is good for a number of pages and hours. A list uses more of it than a community page, because it shows many communities at once.
+3. When the pass is used up or over, the check appears again.
+4. Each address has a daily allowance, which is handed out in passes. After that its passes are smaller, so checks come more often. Nobody is locked out, because a school or a phone network can share one address.
+
+A list also stops after a number of pages, and adding a filter shows others. All of these numbers are private.
+
+Addresses are counted under a scrambled name that changes every day, and each count is deleted at the end of the day (UTC).
 
 ## Open questions
 

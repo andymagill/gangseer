@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import type { DetailSettings, Settings, StatusSettings } from "../src/settings.ts";
+import type { DetailSettings, Settings, StatusSettings, VisitorSettings } from "../src/settings.ts";
 
 /** Obviously made up. The real values are private and must never be copied here. */
 export const madeUpSettings: Settings = {
@@ -15,6 +15,16 @@ export const madeUpSettings: Settings = {
 	crawler_quiet_every_days: 11,
 	crawler_dormant_every_days: 44,
 	history_daily_for_days: 55,
+};
+
+export const madeUpVisitorSettings: VisitorSettings = {
+	visitor_checks_enabled: 1,
+	visitor_daily_allowance: 14,
+	visitor_pass_allowance: 7,
+	visitor_extra_allowance: 4,
+	visitor_list_cost: 3,
+	visitor_pass_hours: 5,
+	visitor_pages_per_list: 2,
 };
 
 /** Obviously made up too. */

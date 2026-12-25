@@ -1,7 +1,7 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { findCommunity } from "./communities/community.ts";
 import { communityPage } from "./communities/community-page.ts";
-import { communityAddress, listAddress, readFilters } from "./communities/filters.ts";
+import { canonicalAddress, listAddress, readFilters } from "./communities/filters.ts";
 import { communityListPage, secondHandListPage } from "./communities/page.ts";
 import type { FilterOptions as Options } from "./communities/filter-options.ts";
 import { findFilterOptions } from "./communities/filter-options.ts";
@@ -13,8 +13,11 @@ import { submit, submitPage } from "./forms/submit.ts";
 import { notFoundPage } from "./open/not-found.ts";
 import { canonical, openPage } from "./open/pages.ts";
 import { isReview, review } from "./review/review.ts";
+import { answerCheck, guard } from "./visitors/guard.ts";
+import { currentVisitorSettings } from "./visitors/settings.ts";
 
 export { Crawler } from "./crawler/crawler.ts";
+export { Allowance } from "./visitors/allowance.ts";
 
 const securityHeaders = {
 	"Content-Security-Policy":
@@ -54,9 +57,9 @@ function redirect(address: string): Response {
 
 async function communityList(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
 	const filters = readFilters(url.searchParams);
-	const address = listAddress(filters);
-	if (address !== url.pathname + url.search) {
-		return redirect(address);
+	const lastPage = (await currentVisitorSettings(env.DB))?.visitor_pages_per_list ?? Infinity;
+	if (filters.page > lastPage) {
+		return redirect(listAddress({ ...filters, page: 1 }));
 	}
 	const today = Math.floor(Date.now() / 86_400_000);
 	const onlySecondHand = filters.evidence !== undefined;
@@ -72,16 +75,12 @@ async function communityList(url: URL, env: Env, ctx: ExecutionContext): Promise
 	}
 	const body =
 		list === undefined
-			? secondHandListPage(filters, heard, options, today)
-			: communityListPage(filters, list, heard, options, today);
+			? secondHandListPage(filters, heard, options, today, lastPage)
+			: communityListPage(filters, list, heard, options, today, lastPage);
 	return page(body, { "X-Robots-Tag": "noindex" });
 }
 
-async function community(id: number, url: URL, env: Env): Promise<Response> {
-	const address = communityAddress(id);
-	if (address !== url.pathname + url.search) {
-		return redirect(address);
-	}
+async function community(id: number, env: Env): Promise<Response> {
 	const now = Math.floor(Date.now() / 1000);
 	const today = Math.floor(now / 86_400);
 	const measured = await findCommunity(env.DB, id, today);
@@ -138,6 +137,45 @@ export class FilterOptions extends WorkerEntrypoint<Env> {
 	}
 }
 
+function communityId(url: URL): number | undefined {
+	const id = /^\/communities\/([1-9]\d{0,14})$/.exec(url.pathname)?.[1];
+	return id === undefined ? undefined : Number(id);
+}
+
+/**
+ * The pages with community data. Cloudflare caches them here, behind the visitor check, because a
+ * cache in front of the check would answer without it. Only this Worker can call it.
+ */
+export class CommunityPages extends WorkerEntrypoint<Env> {
+	override async fetch(request: Request): Promise<Response> {
+		const url = new URL(request.url);
+		const id = communityId(url);
+		return id === undefined ? communityList(url, this.env, this.ctx) : community(id, this.env);
+	}
+}
+
+async function guardedPage(
+	request: Request,
+	url: URL,
+	env: Env,
+	ctx: ExecutionContext,
+): Promise<Response> {
+	const address = canonicalAddress(url, communityId(url));
+	if (address !== url.pathname + url.search) {
+		return redirect(address);
+	}
+	const refusal = await guard(request, url, env, ctx);
+	if (refusal !== undefined) {
+		return refusal;
+	}
+	// A new request, so that nothing about the visitor can end up in a cached page.
+	const cached = await ctx.exports.CommunityPages.fetch(new Request(url, { redirect: "manual" }));
+	const response = new Response(cached.body, cached);
+	// Other caches on the way, such as an office proxy, must not hand the page to someone else.
+	response.headers.set("Cache-Control", "private, no-cache");
+	return response;
+}
+
 export default {
 	async fetch(request, env, ctx): Promise<Response> {
 		const url = new URL(request.url);
@@ -145,11 +183,18 @@ export default {
 			return review(request, url, env, securityHeaders);
 		}
 
-		const id = /^\/communities\/([1-9]\d{0,14})$/.exec(url.pathname)?.[1];
+		// All pages with community data are at or below /communities, which is what the check guards.
+		const guarded = url.pathname === "/communities" || communityId(url) !== undefined;
 		const open = openPage(url);
 		const isForm = forms.has(url.pathname);
-		if (open === undefined && !isForm && url.pathname !== "/communities" && id === undefined) {
+		if (open === undefined && !isForm && !guarded) {
 			return request.method === "HEAD" ? new Response(null, notFound()) : notFound();
+		}
+		if (guarded && request.method === "POST") {
+			const answer = await answerCheck(request, url, env, ctx);
+			if (answer !== undefined) {
+				return answer;
+			}
 		}
 		if (!["GET", "HEAD", ...(isForm ? ["POST"] : [])].includes(request.method)) {
 			return new Response("Method not allowed", {
@@ -160,10 +205,8 @@ export default {
 		let response: Response;
 		if (isForm) {
 			response = await form(request, url, env);
-		} else if (id !== undefined) {
-			response = await community(Number(id), url, env);
 		} else if (open === undefined) {
-			response = await communityList(url, env, ctx);
+			response = await guardedPage(request, url, env, ctx);
 		} else {
 			response = page(open.body, open.headers);
 		}

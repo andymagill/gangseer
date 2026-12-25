@@ -99,6 +99,13 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `sorting_min_games` | The fewest unrelated games that the sections must name for a community to be multi-game by content, at least 2 |
 | `sorting_dominant_percent` | The share of the sections, from 1 to 100, from which one game dominates |
 | `sorting_min_purpose_sections` | How many sections have to fit a purpose that the title or description names. 0 trusts the title and description alone. |
+| `status_checked_within_days` | How old the latest check can be for a status. Keep it above `crawler_dormant_every_days`, or dormant communities lose their status between checks. |
+| `status_dormant_after_days`, `status_archived_after_days` | Days without a post after which a community is dormant, and archived. The second has to be higher. |
+| `status_growing_percent` | How many percent more posts than in the four weeks before count as growing |
+| `status_growing_posts` | The fewest posts in the latest four weeks that can count as growing |
+| `status_steady_weeks` | In how many of the last eight weeks a steady community has new posts. With fewer, it is quiet. |
+
+The crawler doesn't need the settings that start with `status_`. While one of them is missing or invalid, every status shows as not yet known, and the log names the setting.
 
 To set one, open the database in the Cloudflare dashboard, under Storage & Databases, D1, and run this in its console:
 

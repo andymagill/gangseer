@@ -6,11 +6,11 @@ function request(path: string, method = "GET"): Promise<Response> {
 }
 
 describe("website", () => {
-	it("shows the placeholder home page", async () => {
+	it("shows the home page", async () => {
 		const response = await request("/");
 		expect(response.status).toBe(200);
 		expect(response.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
-		expect(await response.text()).toContain("<h1>Gangseer</h1>");
+		expect(await response.text()).toContain("<h1>Find your gang</h1>");
 	});
 
 	it("answers HEAD requests without a body", async () => {

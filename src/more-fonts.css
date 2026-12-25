@@ -1,0 +1,5 @@
+/* These list hundreds of files, so pages load them only when they show such text. */
+@import "@fontsource/dotgothic16/400.css";
+@import "@fontsource/noto-sans-jp/400.css";
+@import "@fontsource/noto-sans-kr/400.css";
+@import "@fontsource/noto-sans-arabic/400.css";

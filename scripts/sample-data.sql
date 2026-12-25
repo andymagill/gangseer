@@ -1,0 +1,78 @@
+-- 10,000 made-up communities, for local development and tests. Never put real ones here.
+-- The first few are written by hand to cover several scripts and missing numbers.
+
+DELETE FROM community_tags;
+DELETE FROM community_games;
+DELETE FROM games;
+DELETE FROM history;
+DELETE FROM mentions;
+DELETE FROM community_links;
+DELETE FROM candidates;
+DELETE FROM communities;
+
+INSERT INTO communities
+	(id, url, url_key, name, summary, type, scope, evidence, status, language, region, members, posts_total, last_post_day)
+SELECT column1, 'https://sample-' || column1 || '.example', 'sample-' || column1 || '.example',
+	column2, column3, column4, 'multi', 'measured', 'listed', column5, column6, column7, column8,
+	unixepoch() / 86400 - column9
+FROM (VALUES
+	(10001, 'Cartucho Perdido', 'Lost cartridges, repairs and regional releases from South America.', 'retro', 'es', 'AR', 2140, 88000, 0),
+	(10002, 'The Slow Quest Table', 'Long adventures played one careful turn at a time.', 'genre', 'en', NULL, 512, 40100, 0),
+	(10003, '星屑ゲーム茶房', 'ブラウザゲームと小さな作品を語る喫茶店。', 'web-games', 'ja', 'JP', 860, 23050, 0),
+	(10004, 'Клуб «Дискета»', 'Old computers, floppy disks and the games that came on them.', 'retro', 'uk', 'UA', NULL, 51200, 0),
+	(10005, '골목 오락실', '동네 오락실의 추억과 기록을 나누는 곳.', 'regional', 'ko', 'KR', 3312, 97000, 0),
+	(10006, 'مجلس اللاعبين', 'ملتقى للاعبين من كل مكان، لكل أنواع الألعاب.', 'regional', 'ar', 'EG', 1204, 30500, 0),
+	(10007, 'Quiet Thumbs', 'For players who like short sessions and calm games.', 'audience', 'en', 'NZ', 77, 1900, 0),
+	(10008, 'Fliperama do Bairro', 'Arcade cabinets, high scores and weekend meets.', 'lan', 'pt-BR', 'BR', NULL, NULL, 0),
+	(10009, 'Tin Lantern Company', 'One crew, many games, no shouting.', 'clan', 'en', 'CA', 41, 6200, 0),
+	(10010, 'Kabelsalat LAN', 'Cables, crisps and four days without sleep.', 'lan', 'de', 'DE', 640, 15800, 0)
+);
+
+-- 40 first words, 25 second words and 10 endings make 10,000 names.
+WITH RECURSIVE
+	numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < 9990),
+	words (first, second, ending, languages, regions) AS (SELECT
+		'["Pixel","Dice","Moonlit","Copper","Velvet","Static","Paper","Hollow","Amber","Tidal","Rusty","Silent","Neon","Mossy","Crooked","Lucky","Frozen","Wandering","Gilded","Dusty","Cobalt","Restless","Tiny","Thunder","Marble","Foggy","Electric","Salted","Distant","Woolen","Broken","Clockwork","Scarlet","Sleepy","Bitter","Rolling","Hidden","Northern","Second","Plastic"]',
+		'["Harbor","Lantern","Turnip","Cartridge","Badger","Teapot","Joystick","Meadow","Dungeon","Comet","Anvil","Parade","Ladder","Biscuit","Raven","Orchard","Signal","Compass","Kettle","Circuit","Mole","Bridge","Marble Run","Sandwich","Lighthouse"]',
+		'["Club","Forum","Guild","Society","Den","Corner","League","Union","Lounge","Workshop"]',
+		'["en","en","en-GB","de","fr","es","pt-BR","pl","it","ja","tr","nl"]',
+		'["US","GB","DE","FR","MX","BR","PL","IT","JP","TR","NL","CA"]')
+INSERT INTO communities
+	(id, url, url_key, name, summary, type, scope, evidence, status, language, region, members, posts_total, last_post_day)
+SELECT n, 'https://sample-' || n || '.example', 'sample-' || n || '.example',
+	(first ->> (n % 40)) || ' ' || (second ->> (n / 40 % 25)) || ' ' || (ending ->> (n / 1000)),
+	'A made-up community, number ' || n || ' in the sample data.',
+	CASE WHEN n % 50 > 0 THEN
+		'["retro","genre","regional","web-games","audience","clan","lan"]' ->> (n % 7)
+	END,
+	'multi', 'measured', 'listed',
+	CASE WHEN n % 19 > 0 THEN languages ->> (n * 7 % 12) END,
+	CASE WHEN n % 5 > 0 THEN regions ->> (n * 7 % 12) END,
+	CASE WHEN n % 13 > 0 THEN 1 + n * 7919 % 97 * (n * 31 % 89) * (1 + n % 4) END,
+	CASE WHEN n % 9 > 0 THEN 1000 + n * 7919 % 90000 END,
+	CASE WHEN n % 23 > 0 THEN unixepoch() / 86400 - 1 - n * 7919 % 907 END
+FROM numbers, words;
+
+-- Two readings, thirty days apart. A few communities have only the latest one.
+INSERT INTO history (community_id, day, posts_total, members)
+SELECT id, unixepoch() / 86400, posts_total, members FROM communities;
+INSERT INTO history (community_id, day, posts_total, members)
+SELECT id, unixepoch() / 86400 - 30,
+	posts_total - CASE
+		WHEN id > 10000 THEN 20 + id * 7919 % 1800
+		WHEN last_post_day > unixepoch() / 86400 - 30 THEN id * 7919 % 997
+		ELSE 0
+	END,
+	members
+FROM communities WHERE id % 11 > 0;
+
+INSERT INTO games (id, name) VALUES
+	(1, 'Lantern Keep'), (2, 'Star Ferry'), (3, 'Goblin Bakery'), (4, 'Hex Harbor'),
+	(5, 'Rocket Snails'), (6, 'The Ninth Elevator'), (7, 'Mudlark'), (8, 'Paper Kingdoms');
+INSERT INTO community_games (community_id, game_id)
+SELECT communities.id, games.id FROM communities JOIN games ON (communities.id + games.id) % 5 = 0;
+
+INSERT INTO community_tags (community_id, tag)
+SELECT communities.id, value FROM communities
+JOIN json_each('["beginners","co-op","modding","play-by-post","preservation","speedruns","tournaments","turn-based"]')
+	ON (communities.id + key) % 5 = 0;

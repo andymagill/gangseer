@@ -24,6 +24,7 @@ The project uses Cloudflare's [`cf` command-line tool](https://developers.cloudf
 ```sh
 npm install
 npm run db:migrate
+npm run db:sample
 npm run dev
 ```
 
@@ -33,6 +34,7 @@ Open the address that `npm run dev` prints. No Cloudflare account is needed to r
 | --- | --- |
 | `npm run dev` | Runs the site locally and reloads it when a file changes |
 | `npm run db:migrate` | Creates the local database, or applies new changes to it |
+| `npm run db:sample` | Replaces everything in the local database with 10,000 made-up communities |
 | `npm run typecheck` | Checks types |
 | `npm run lint` | Checks types and code quality |
 | `npm test` | Runs the tests inside Cloudflare's local runtime |

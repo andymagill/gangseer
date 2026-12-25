@@ -4,6 +4,8 @@ import { defineConfig } from "vite-plus";
 
 export default defineConfig({
 	plugins: [cloudflare()],
+	// The content security policy blocks files that are written into the page or style sheet.
+	build: { assetsInlineLimit: 0 },
 	fmt: { useTabs: true, ignorePatterns: ["**/*.md", "assets/**"] },
 	lint: {
 		extends: [workersLint],

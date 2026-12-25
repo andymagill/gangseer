@@ -107,7 +107,7 @@ Leaderboards rank activity, not raw size, so small, lively groups can do well. P
 | Removal | A listing is hidden within 24 hours of an owner's request and is not added again by discovery |
 | Leaderboards | Each rank links to an explanation of what the board measures |
 
-Pages are built on the server and meet WCAG 2.2 AA.
+Pages are built on the server and meet WCAG 2.2 AA. The list is at `/communities`, apart from the home page, because the home page is open to crawlers and the list is not. Cloudflare caches each combination of filters for ten minutes.
 
 ## Architecture
 
@@ -130,6 +130,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `community_links` | Forum, wiki, chat and other addresses for a community |
 | `mentions` | Which community mentioned a group, how, and when. The only evidence for a second-hand listing. |
 | `games`, `community_games` | Which games a community covers |
+| `community_tags` | Short labels for a community, such as "turn-based" |
 | `history` | One small row of whole numbers per reading |
 | `candidates` | Finds waiting for review, where each came from, and the decision |
 | `lanes` | Results for each combination of source, search phrase and language |

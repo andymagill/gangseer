@@ -31,6 +31,9 @@ const madeUpFiles = ["scripts/sample-data.sql"];
 /** Real services that the code itself talks to or recognizes. Never add a community. */
 const allowedHosts = new Set([
 	"cloudflare-dns.com",
+	// Chat invitations, which the code recognizes. Tests only use made-up codes.
+	"discord.gg",
+	"discord.com",
 	"github.com",
 	"gangseer.andymagill.workers.dev",
 	// Platforms that Gangseer links to but never opens. src/discovery/platforms.ts has the list.

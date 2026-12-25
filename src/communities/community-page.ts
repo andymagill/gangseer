@@ -195,6 +195,10 @@ export function topics({ games, tags }: Topics): Html | false {
 export function communityPage(community: CommunityDetails, now: number): string {
 	const { name, summary, language } = community;
 	const kind = kinds.find(({ type }) => type === community.type);
+	const facts = describe(community);
+	if (community.founded_year !== null) {
+		facts.push(`Founded in ${community.founded_year}`);
+	}
 	const weekly = chart(community.weeks);
 	return layout({
 		title: `${name} - Gangseer`,
@@ -211,7 +215,7 @@ export function communityPage(community: CommunityDetails, now: number): string 
 						<bdi>${name}</bdi>
 					</h1>
 					${summary !== null && html`<p class="summary" dir="auto">${summary}</p>`}
-					<p class="quiet">${describe(community).join(", ")}</p>
+					<p class="quiet">${facts.join(", ")}</p>
 					${statusLine(community.status)}
 				</div>
 				${

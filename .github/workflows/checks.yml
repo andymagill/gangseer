@@ -3,6 +3,7 @@ name: Checks
 on:
   # Never pull_request_target: that would give code from forks access to secrets.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
@@ -16,6 +17,8 @@ concurrency:
 jobs:
   checks:
     name: Checks
+    # Drafts are skipped. Marking a pull request ready starts the checks.
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

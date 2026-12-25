@@ -4,7 +4,7 @@ import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { kinds } from "../kinds.ts";
 import { layout } from "../layout.ts";
-import type { CommunityDetails, Link, Week } from "./community.ts";
+import type { CommunityDetails, Link } from "./community.ts";
 import type { Filters } from "./filters.ts";
 import { listAddress } from "./filters.ts";
 import {
@@ -19,6 +19,8 @@ import {
 } from "./format.ts";
 import { activityBar } from "./page.ts";
 import { posters, postersNeedMoreFonts, wall } from "./posters.ts";
+import type { Week } from "./readings.ts";
+import { signalsPanel, statusLine } from "./signals-page.ts";
 import type { Topics } from "./topics.ts";
 
 /** The height of the tallest bar in the chart, in pixels. */
@@ -217,6 +219,7 @@ export function communityPage(community: CommunityDetails, now: number): string 
 					</h1>
 					${summary !== null && html`<p class="summary" dir="auto">${summary}</p>`}
 					<p class="quiet">${describe(community).join(", ")}</p>
+					${statusLine(community.status)}
 				</div>
 				${
 					webHost(community.url) !== null &&
@@ -226,6 +229,7 @@ export function communityPage(community: CommunityDetails, now: number): string 
 				}
 			</section>
 			<div class="pair">${weekly} ${stats(community, now, weekly !== false)}</div>
+			${signalsPanel(community.signals, community.reach)}
 			<div class="pair">${links(community)} ${topics(community)}</div>
 			${community.mentioned.length > 0 && wall(posters(community.mentioned, Math.floor(now / 86_400)))}
 			<p class="panel">

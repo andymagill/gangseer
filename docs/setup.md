@@ -95,6 +95,13 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `second_hand_shown_for_days` | How long a second-hand group is shown after its latest mention. Without this setting, none are shown. The crawler doesn't need it. |
 | `submissions_waiting` | How many suggestions can wait for review before the form takes no more. Without it, the form takes none. |
 | `removals_per_day` | How many removal requests in 24 hours can hide a listing by themselves. Without it, every listing stays up until a person decides. |
+| `status_checked_within_days` | How old the latest check can be for a status. Keep it above `crawler_dormant_every_days`, or dormant communities lose their status between checks. |
+| `status_dormant_after_days`, `status_archived_after_days` | Days without a post after which a community is dormant, and archived. The second has to be higher. |
+| `status_growing_percent` | How many percent more posts than in the four weeks before count as growing |
+| `status_growing_posts` | The fewest posts in the latest four weeks that can count as growing |
+| `status_steady_weeks` | In how many of the last eight weeks a steady community has new posts. With fewer, it is quiet. |
+
+The crawler doesn't need the settings that start with `status_`. While one of them is missing or invalid, every status shows as not yet known, and the log names the setting.
 
 To set one, open the database in the Cloudflare dashboard, under Storage & Databases, D1, and run this in its console:
 

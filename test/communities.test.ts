@@ -199,6 +199,7 @@ describe("list page", () => {
 		members: null,
 		last_post_day: null,
 		postsPerDay: null,
+		status: null,
 	};
 	const options = { languages: [], regions: [], games: [], tags: [] };
 

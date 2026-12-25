@@ -8,6 +8,8 @@ import {
 } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vite-plus/test";
+import type { Errand, ErrandKind, Opened } from "../src/crawler/errands.ts";
+import { errandKinds } from "../src/crawler/errands.ts";
 import { userAgent } from "../src/crawler/fetch.ts";
 import worker from "../src/index.ts";
 import {
@@ -522,6 +524,106 @@ describe("a check that is cut off", () => {
 			crashed: 2,
 			finished: 1,
 		});
+	});
+});
+
+describe("an errand", () => {
+	const seen: Array<{ errand: Errand; opened: Opened }> = [];
+	let next: Array<Awaited<ReturnType<ErrandKind["read"]>>>;
+
+	beforeEach(async () => {
+		seen.length = 0;
+		next = [];
+		errandKinds["made-up"] = {
+			perDay: "made_up_per_day",
+			plan: () => Promise.resolve([{ key: "1", url: "https://tin.example/list", state: 1 }]),
+			read(_, errand, opened) {
+				seen.push({ errand, opened });
+				return Promise.resolve(next.shift());
+			},
+		};
+		await run("INSERT OR REPLACE INTO settings (name, value) VALUES ('made_up_per_day', 3)");
+		answers["https://tin.example/list"] = htmlPage("the list");
+	});
+
+	afterEach(async () => {
+		delete errandKinds["made-up"];
+		await run("DELETE FROM settings WHERE name = 'made_up_per_day'");
+	});
+
+	it("opens a page after robots.txt, and once a day", async () => {
+		await crawl();
+		await crawl();
+		expect(sent).toEqual([
+			{ url: "https://tin.example/robots.txt", at: start },
+			{ url: "https://tin.example/list", at: start + gap },
+		]);
+		expect(seen).toMatchObject([
+			{
+				errand: { key: "1", url: "https://tin.example/list", state: 1 },
+				opened: { page: { text: "the list" } },
+			},
+		]);
+	});
+
+	it("isn't started while its setting is missing, zero or wrong", async () => {
+		vi.spyOn(console, "error").mockReturnValue();
+		await run("DELETE FROM settings WHERE name = 'made_up_per_day'");
+		await crawl();
+		for (const [days, value] of [0, -1, 1.5].entries()) {
+			await run("INSERT OR REPLACE INTO settings VALUES ('made_up_per_day', ?)", value);
+			goToDay(today + days + 1);
+			await crawl();
+		}
+		expect(sent).toEqual([]);
+	});
+
+	it("isn't started while the crawler is off", async () => {
+		await saveSettings({ ...madeUpSettings, crawler_enabled: 0 });
+		await crawl();
+		expect(sent).toEqual([]);
+	});
+
+	it("waits until the readings of the same site are done", async () => {
+		await addCommunity(1, "https://tin.example/");
+		answers["https://tin.example/"] = htmlPage(phpbbPage(phpbbStatistics));
+		await crawl();
+		expect(sent.at(-1)?.url).toBe("https://tin.example/list");
+		expect(await community(1)).toMatchObject({ posts_total: 54_321 });
+	});
+
+	it("goes on to other pages, with the rules of the site they are on", async () => {
+		next = [
+			{ url: "https://tin.example/list?page=2", state: 2 },
+			{ url: "https://copper.example/", state: 3 },
+		];
+		answers["https://copper.example/robots.txt"] = () => new Response("User-agent: *\nDisallow: /");
+		await crawl();
+		expect(sent.map(({ url }) => url)).toEqual([
+			"https://tin.example/robots.txt",
+			"https://tin.example/list",
+			"https://tin.example/list?page=2",
+			"https://copper.example/robots.txt",
+		]);
+		expect(seen.at(-1)).toMatchObject({ errand: { state: 3 }, opened: { problem: "robots" } });
+	});
+
+	it("follows a redirect, but not to a login", async () => {
+		answers["https://tin.example/list"] = redirectTo("https://copper.example/list");
+		answers["https://copper.example/list"] = redirectTo("https://copper.example/login");
+		await crawl();
+		expect(sent.at(-1)?.url).toBe("https://copper.example/list");
+		expect(seen).toMatchObject([{ opened: { problem: "login" } }]);
+	});
+
+	it("ends when what it does with the page keeps failing", async () => {
+		vi.spyOn(console, "error").mockReturnValue();
+		const kind = errandKinds["made-up"];
+		if (kind !== undefined) {
+			kind.read = () => Promise.reject(new Error("made up"));
+		}
+		await crawl();
+		expect(sent.length).toBeLessThan(5);
 	});
 });
 

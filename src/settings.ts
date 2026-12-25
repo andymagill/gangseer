@@ -36,6 +36,28 @@ const statusRules = {
 
 export type StatusSettings = Record<keyof typeof statusRules, number>;
 
+/** What a complete listing is, and how often to look for what it lacks. The crawler works without. */
+const detailRules = {
+	details_points_address: { min: 0 },
+	details_points_type: { min: 0 },
+	details_points_language: { min: 0 },
+	details_points_region: { min: 0 },
+	details_points_activity: { min: 0 },
+	details_points_summary: { min: 0 },
+	details_points_games: { min: 0 },
+	details_points_links: { min: 0 },
+	details_points_founded: { min: 0 },
+	details_fresh_days: { min: 1 },
+	details_activity_days: { min: 1 },
+	details_retry_days: { min: 1 },
+	details_tries: { min: 1 },
+	details_rest_days: { min: 1 },
+	// Each list in src/details/language.ts has this many words.
+	details_language_words: { min: 1, max: 14 },
+} satisfies Record<string, Rule>;
+
+export type DetailSettings = Record<keyof typeof detailRules, number>;
+
 /** Names the setting that is wrong, but never a value, because error messages can end up in public. */
 export class SettingsError extends Error {
 	override name = "SettingsError";
@@ -122,6 +144,74 @@ export async function readStatusSettings(db: D1Database): Promise<StatusSettings
 	}
 }
 
+/** Nothing when a setting is missing or makes no sense. Then no details are filled in. */
+export async function readDetailSettings(db: D1Database): Promise<DetailSettings | undefined> {
+	const values = await readAll(db);
+	const read = (name: keyof DetailSettings): number =>
+		check(name, detailRules[name], values.get(name));
+	try {
+		return {
+			details_points_address: read("details_points_address"),
+			details_points_type: read("details_points_type"),
+			details_points_language: read("details_points_language"),
+			details_points_region: read("details_points_region"),
+			details_points_activity: read("details_points_activity"),
+			details_points_summary: read("details_points_summary"),
+			details_points_games: read("details_points_games"),
+			details_points_links: read("details_points_links"),
+			details_points_founded: read("details_points_founded"),
+			details_fresh_days: read("details_fresh_days"),
+			details_activity_days: read("details_activity_days"),
+			details_retry_days: read("details_retry_days"),
+			details_tries: read("details_tries"),
+			details_rest_days: read("details_rest_days"),
+			details_language_words: read("details_language_words"),
+		};
+	} catch (error) {
+		if (!(error instanceof SettingsError)) {
+			throw error;
+		}
+		console.error(error.message);
+		return undefined;
+	}
+}
+
+/** What the filter calls too little activity. src/discovery/verdict.ts applies it. */
+const filterRules = {
+	filter_active_within_days: { min: 1 },
+	filter_min_active: { min: 1 },
+	filter_event_within_days: { min: 1 },
+	// At least 1, because some of what is filtered always has to go to a person.
+	filter_check_percent: { min: 1, max: 100 },
+} satisfies Record<string, Rule>;
+
+export type FilterSettings = Record<keyof typeof filterRules, number> & {
+	/** Whether finds may leave the queue. Without it, verdicts are only recorded. */
+	isOn: boolean;
+};
+
+/** Nothing when a threshold is missing or makes no sense. Then no find is judged or filtered. */
+export async function readFilterSettings(db: D1Database): Promise<FilterSettings | undefined> {
+	const values = await readAll(db);
+	const read = (name: keyof typeof filterRules): number =>
+		check(name, filterRules[name], values.get(name));
+	try {
+		return {
+			filter_active_within_days: read("filter_active_within_days"),
+			filter_min_active: read("filter_min_active"),
+			filter_event_within_days: read("filter_event_within_days"),
+			filter_check_percent: read("filter_check_percent"),
+			isOn: values.get("filter_enabled") === 1,
+		};
+	} catch (error) {
+		if (!(error instanceof SettingsError)) {
+			throw error;
+		}
+		console.error(error.message);
+		return undefined;
+	}
+}
+
 /** Limits that protect the forms from floods. These are private too. */
 type FormLimit = "submissions_waiting" | "removals_per_day";
 
@@ -132,6 +222,20 @@ export async function readFormLimit(db: D1Database, name: FormLimit): Promise<nu
 		.bind(name)
 		.first<number>("value");
 	if (value === null || !Number.isInteger(value) || value < 0) {
+		console.error(`The setting ${name} must be a whole number of at least 0`);
+		return 0;
+	}
+	return value;
+}
+
+/** How much of a kind of work to start in a day. Zero, which is off, until the setting is right. */
+export async function readDailyLimit(db: D1Database, name: string): Promise<number> {
+	const value =
+		(await db
+			.prepare("SELECT value FROM settings WHERE name = ?")
+			.bind(name)
+			.first<number>("value")) ?? 0;
+	if (!Number.isInteger(value) || value < 0) {
 		console.error(`The setting ${name} must be a whole number of at least 0`);
 		return 0;
 	}

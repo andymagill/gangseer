@@ -27,10 +27,9 @@ export default defineConfig(({ isPreview, mode }) => ({
 		// Previews share the live database, so they must never crawl.
 		triggers: isPreview ? [] : [triggers.scheduled({ schedule: "17 * * * *" })],
 		env: {
-			DB: bindings.d1({
-				name: "gangseer",
-				id: mode === "development" ? localDatabaseId : liveDatabaseId,
-			}),
+			// No name here. Cloudflare doesn't report one back, so after any change in the dashboard,
+			// cf would see a conflict and refuse to deploy.
+			DB: bindings.d1({ id: mode === "development" ? localDatabaseId : liveDatabaseId }),
 			...(mode === "development" && { REVIEW_KEY: bindings.text(localReviewKey) }),
 		},
 	},

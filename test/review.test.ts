@@ -95,7 +95,9 @@ beforeAll(async () => {
 
 beforeEach(async () => {
 	const tables = [
+		"looks",
 		"decisions",
+		"lead_mentions",
 		"removals",
 		"candidates",
 		"checks",
@@ -162,9 +164,15 @@ describe("signing in", () => {
 		},
 	);
 
-	it.each([undefined, "", "short", "x".repeat(31), " ".repeat(40)])(
-		"is closed while the key is missing or too short: %o",
-		async (badKey) => {
+	it.each([
+		[undefined, "missing"],
+		["", "missing"],
+		[" ".repeat(40), "missing"],
+		["short", "too short"],
+		["x".repeat(31), "too short"],
+	])(
+		"is closed while the key is missing or too short, and says which: %o",
+		async (badKey, problem) => {
 			const attempts = [
 				pageWithKey("/review", badKey),
 				pageWithKey("/review/sign-in", badKey, {
@@ -181,7 +189,9 @@ describe("signing in", () => {
 				expect(response.headers.get("Set-Cookie")).toBeNull();
 				expect(response.headers.get("Cache-Control")).toBe("no-store");
 				expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
-				expect(await response.text()).toContain("The review queue is closed");
+				const body = await response.text();
+				expect(body).toContain("The review queue is closed");
+				expect(body).toContain(`Its key is ${problem}.`);
 			}
 		},
 	);
@@ -616,6 +626,109 @@ describe("approving a find", () => {
 		expect(await row("communities", "id = 1")).toMatchObject({ name: "Harbor" });
 		expect(await row("candidates", "id = 1")).toMatchObject({ decision: "pending" });
 	});
+});
+
+const foggyListing = () =>
+	row("communities", "id = (SELECT community_id FROM candidates WHERE id = 5)");
+
+describe("a find that approved communities link to", () => {
+	const day = Math.floor(Date.now() / 86_400_000);
+
+	beforeEach(async () => {
+		await run(`INSERT INTO communities (id, url, url_key, name, evidence, status, language) VALUES
+			(2, 'https://marmor.example/', 'marmor.example', 'Marmor', 'measured', 'listed', 'de')`);
+		await run(`INSERT INTO candidates (id, url, url_key, name, source_id, found_from, unopened) VALUES
+			(5, 'https://fog.example/', 'fog.example', 'Foggy Compass', 1, 1, 'login')`);
+		await run("INSERT INTO lead_mentions VALUES (5, 1, ?1), (5, 2, ?1 - 3)", day);
+	});
+
+	it("comes first when there are several, with who mentioned it and when", async () => {
+		const body = (await (await get("/review")).text()).replaceAll(/\s+/g, " ");
+		expect(body.indexOf("Foggy Compass")).toBeLessThan(body.indexOf("Tin Lantern"));
+		expect(body).toContain("Possible second-hand listing.</strong> It needs a login.");
+		expect(body).toMatch(/Harbor<\/bdi><\/a\s*>, last seen <time datetime="\d{4}-\d\d-\d\d"/);
+		expect(body).toMatch(/<bdi lang="de"\s*>Marmor<\/bdi>/);
+		await run("DELETE FROM lead_mentions WHERE mentioned_by = 2");
+		const single = await (await get("/review")).text();
+		expect(single.indexOf("Foggy Compass")).toBeGreaterThan(single.indexOf("Tin Lantern"));
+	});
+
+	it.each([
+		"UPDATE communities SET status = 'removed' WHERE id = 2",
+		"UPDATE communities SET status = 'hidden' WHERE id = 2",
+		"INSERT INTO removals (url_key) VALUES ('marmor.example')",
+	])("never shows, counts or saves a mention by one that is gone: %s", async (sql) => {
+		await run(sql);
+		await run("UPDATE candidates SET found_from = 2 WHERE id = 5");
+		const body = await (await get("/review")).text();
+		expect(body).not.toContain("Marmor");
+		expect(body.indexOf("Foggy Compass")).toBeGreaterThan(body.indexOf("Tin Lantern"));
+		await approve(5, { decision: "second-hand" });
+		expect(await count("mentions")).toBe(1);
+		expect(await row("mentions", "true")).toMatchObject({ mentioned_by: 1 });
+	});
+
+	it("can be listed as second-hand, with all its mentions", async () => {
+		expect(await (await get("/review/finds/5")).text()).toContain('value="second-hand"');
+		expect((await approve(5, { decision: "second-hand" })).status).toBe(303);
+		const listing = await foggyListing();
+		expect(listing).toMatchObject({
+			url: "https://fog.example/",
+			evidence: "second-hand",
+			status: "listed",
+		});
+		const { results } = await db.prepare("SELECT * FROM mentions ORDER BY mentioned_by").all();
+		const mention = { community_id: listing?.["id"], how: "link", source_id: null };
+		expect(results).toEqual([
+			{ ...mention, mentioned_by: 1, last_seen_day: day },
+			{ ...mention, mentioned_by: 2, last_seen_day: day - 3 },
+		]);
+		const page = await (await get(`/communities/${listing?.["id"]}`, {})).text();
+		expect(page).toContain("Second-hand");
+		expect(page).toContain("Marmor");
+	});
+
+	it("can also be a normal listing, and a second try can change that", async () => {
+		await approve(5);
+		expect(await foggyListing()).toMatchObject({ evidence: "measured" });
+		await undoLatest();
+		await approve(5, { decision: "second-hand" });
+		expect(await foggyListing()).toMatchObject({ evidence: "second-hand" });
+		await undoLatest();
+		await approve(5);
+		expect(await foggyListing()).toMatchObject({ evidence: "measured" });
+		expect(await count("mentions")).toBe(2);
+	});
+
+	it.each([
+		"UPDATE candidates SET unopened = NULL WHERE id = 5",
+		"DELETE FROM lead_mentions",
+		"UPDATE communities SET status = 'removed'",
+	])("isn't second-hand when we opened it or nobody mentions it: %s", async (sql) => {
+		await run(sql);
+		expect(await (await get("/review/finds/5")).text()).not.toContain('value="second-hand"');
+		expect((await approve(5, { decision: "second-hand" })).status).toBe(409);
+		expect(await foggyListing()).toBeNull();
+		expect(await count("decisions")).toBe(0);
+	});
+
+	it("isn't second-hand when its earlier listing has numbers", async () => {
+		await approve(5);
+		await undoLatest();
+		await run(
+			"UPDATE communities SET posts_total = 5, last_checked_at = 5 WHERE status = 'hidden'",
+		);
+		expect((await approve(5, { decision: "second-hand" })).status).toBe(409);
+		expect((await approve(5)).status).toBe(303);
+	});
+});
+
+it("doesn't show or save the mention of a name by a community that was removed", async () => {
+	await run("UPDATE communities SET status = 'removed'");
+	expect(await (await get("/review")).text()).not.toContain("Harbor");
+	expect((await approve(2)).status).toBe(409);
+	expect((await approve(2, { decision: "parked" })).status).toBe(303);
+	expect(await count("mentions")).toBe(0);
 });
 
 describe("two decisions at once", () => {

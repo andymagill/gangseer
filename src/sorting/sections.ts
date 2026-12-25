@@ -8,6 +8,8 @@ export interface Outline {
 	description: string;
 	/** The names of its forums. A page without any gives its menu and headings instead. */
 	sections: Array<string>;
+	/** Whether those really are the names of forums. */
+	hasForums: boolean;
 }
 
 /** Longer texts are sentences, or the rest of a page with a broken link in it. */
@@ -36,7 +38,8 @@ const forumAddress = new RegExp(
 /** Links to a forum that do something else, such as marking it as read. */
 const otherAction = /[?&;](mark|action|do|topic|t|p|sort|wr_id)=/i;
 
-function isForum(href: string, page: URL): boolean {
+/** Whether a link leads to one forum of the site that the page is on. */
+export function isForum(href: string, page: URL): boolean {
 	if (href.length > longestText) {
 		return false;
 	}
@@ -113,6 +116,7 @@ export async function readOutline(page: Pick<Page, "url" | "text">): Promise<Out
 		// A drawing can have a title too, but the page's own comes first.
 		titles: [short(title.texts[0] ?? ""), short(siteName)],
 		description: short(description),
+		hasForums: sections.length > 0,
 		sections: sections.length > 0 ? sections : names([...menu.texts, ...headings.texts]),
 	};
 }

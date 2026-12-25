@@ -1,6 +1,7 @@
 import { addressKey, isPublicAddress, parseAddress } from "../address.ts";
 import { communityAddress } from "../communities/filters.ts";
 import { shown } from "../communities/query.ts";
+import { sendToPerson } from "../discovery/looks.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { layout } from "../layout.ts";
@@ -18,7 +19,7 @@ import {
 const longestName = 100;
 
 /** The row in `sources` for everything that arrives through the form. */
-const sourceName = "Suggestion form";
+export const sourceName = "Suggestion form";
 
 interface Suggestion {
 	address: string;
@@ -170,6 +171,10 @@ export async function submit(db: D1Database, values: URLSearchParams): Promise<A
 	const known = await findKnown(db, key);
 	const problem = known === null ? undefined : knownProblem(known);
 	if (problem !== undefined) {
+		if (known?.decision === "pending") {
+			// What people suggest goes to a person, also when discovery had found it first.
+			await sendToPerson(db, key);
+		}
 		return refuse(409, problem);
 	}
 	if ((known?.waiting ?? 0) >= (await readFormLimit(db, "submissions_waiting"))) {

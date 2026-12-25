@@ -1,3 +1,5 @@
+import { canBeSecondHand, copyMentions, isLeftOut } from "../discovery/mentions.ts";
+import { keepForPerson } from "../discovery/looks.ts";
 import type { Details } from "./details.ts";
 import { recordSources } from "./sources.ts";
 
@@ -30,6 +32,8 @@ export interface Obstacles {
 	url: string | null;
 	/** Empty too when its source may not be displayed, because the mention can't be shown. */
 	foundFrom: number | null;
+	/** 1 for a find with an address that can still be listed as second-hand. */
+	canBeSecondHand: number;
 	/** Someone asked us to leave this community out. */
 	isRemoved: number;
 	/** The listing that already has this address, unless it came from this same find. */
@@ -52,12 +56,14 @@ const otherListing = `(
 
 const mentionedBy = `(
 	SELECT find.found_from FROM sources WHERE sources.id = find.source_id AND can_display = 1
+		AND NOT ${isLeftOut("find.found_from")}
 )`;
 
 export async function findObstacles(db: D1Database, id: number): Promise<Obstacles | null> {
 	return await db
 		.prepare(
 			`SELECT decision, url, ${mentionedBy} AS foundFrom, ${isRemoved} AS isRemoved,
+				${canBeSecondHand} AS canBeSecondHand,
 				${otherListing} AS listing
 			FROM candidates AS find WHERE id = ?`,
 		)
@@ -74,6 +80,8 @@ const suggested = `(
  * Approves a find, or parks it as single-game. Its listing is new, or the one it had before an
  * earlier decision was undone, which keeps its number and history.
  *
+ * A find without an address is always second-hand. `secondHand` is for one that has an address.
+ *
  * This never adds a row to `checks`: that is a separate decision, to let the crawler visit.
  */
 export function list(
@@ -81,6 +89,7 @@ export function list(
 	id: number,
 	decision: "approved" | "parked",
 	details: Details,
+	secondHand = false,
 ): Promise<boolean> {
 	const approved = decision === "approved";
 	return decide(db, [
@@ -91,16 +100,17 @@ export function list(
 					SELECT id FROM candidates AS find
 					WHERE id = ?1 AND decision = 'pending' AND NOT ${isRemoved} AND ${otherListing} IS NULL
 						AND (?2 = 'parked' OR url IS NOT NULL OR ${mentionedBy} IS NOT NULL)
+						AND (?3 = 0 OR ${canBeSecondHand})
 				), ?2, ${suggested})`,
 			)
-			.bind(id, decision),
+			.bind(id, decision, Number(secondHand)),
 		db
 			.prepare(
 				`INSERT INTO communities (url, url_key, name, evidence)
-				SELECT url, url_key, ?2, iif(url IS NULL, 'second-hand', 'measured')
+				SELECT url, url_key, ?2, iif(url IS NULL OR ?3, 'second-hand', 'measured')
 				FROM candidates WHERE id = ?1 AND community_id IS NULL`,
 			)
-			.bind(id, details.name),
+			.bind(id, details.name, Number(secondHand)),
 		db
 			.prepare(
 				`UPDATE candidates SET decision = ?2, decided_at = unixepoch(),
@@ -113,7 +123,12 @@ export function list(
 		db
 			.prepare(
 				`UPDATE communities
-				SET name = ?2, summary = ?3, type = ?4, language = ?5, region = ?6, scope = ?7, status = ?8
+				SET name = ?2, summary = ?3, type = ?4, language = ?5, region = ?6, scope = ?7, status = ?8,
+					evidence = CASE
+						WHEN ?9 THEN 'second-hand'
+						WHEN (SELECT url FROM candidates WHERE id = ?1) IS NOT NULL THEN 'measured'
+						ELSE evidence
+					END
 				WHERE id = (SELECT community_id FROM candidates WHERE id = ?1)`,
 			)
 			.bind(
@@ -125,15 +140,17 @@ export function list(
 				details.region,
 				approved ? "multi" : "single",
 				approved ? "listed" : "parked",
+				Number(secondHand),
 			),
 		db
 			.prepare(
 				`INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day, source_id)
 				SELECT community_id, found_from, 'name', found_at / 86400, source_id FROM candidates
-				WHERE id = ? AND url IS NULL AND found_from IS NOT NULL
+				WHERE id = ? AND url IS NULL AND found_from IS NOT NULL AND NOT ${isLeftOut("found_from")}
 				ON CONFLICT DO NOTHING`,
 			)
 			.bind(id),
+		copyMentions(db, id),
 	]);
 }
 
@@ -229,6 +246,7 @@ function undoFind(db: D1Database, made: number, id: number): Promise<boolean> {
 		db
 			.prepare("UPDATE candidates SET decision = 'pending', decided_at = NULL WHERE id = ?")
 			.bind(id),
+		keepForPerson(db, id),
 		db
 			.prepare(
 				`UPDATE communities SET status = 'hidden'

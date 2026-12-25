@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import type { Settings, StatusSettings } from "../src/settings.ts";
+import type { DetailSettings, Settings, StatusSettings } from "../src/settings.ts";
 
 /** Obviously made up. The real values are private and must never be copied here. */
 export const madeUpSettings: Settings = {
@@ -27,7 +27,9 @@ export const madeUpStatusSettings: StatusSettings = {
 	status_steady_weeks: 5,
 };
 
-export async function saveSettings(settings: Settings | StatusSettings): Promise<void> {
+export async function saveSettings(
+	settings: Settings | StatusSettings | DetailSettings | Record<string, number>,
+): Promise<void> {
 	await env.DB.batch(
 		Object.entries(settings).map(([name, value]) =>
 			env.DB.prepare(
@@ -67,3 +69,22 @@ export const xenforoPage = (statistics: string): string => `<!DOCTYPE html>
 export const discoursePage = `<!DOCTYPE html><html lang="en"><head><title>Foggy Compass</title>
 <meta name="generator" content="Discourse 3.9.0 - https://github.com/discourse/discourse version 0f0f">
 </head><body></body></html>`;
+
+/** Obviously made up too. */
+export const madeUpDetailSettings: DetailSettings = {
+	details_points_address: 9,
+	details_points_type: 8,
+	details_points_language: 7,
+	details_points_region: 6,
+	details_points_activity: 5,
+	details_points_summary: 4,
+	details_points_games: 3,
+	details_points_links: 2,
+	details_points_founded: 1,
+	details_fresh_days: 700,
+	details_activity_days: 70,
+	details_retry_days: 7,
+	details_tries: 2,
+	details_rest_days: 77,
+	details_language_words: 4,
+};

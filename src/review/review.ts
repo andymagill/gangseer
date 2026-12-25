@@ -1,6 +1,9 @@
+import { restore } from "../discovery/looks.ts";
 import type { FindDecision } from "./decide.ts";
 import { decideRemoval, findObstacles, list, turnDown, undo } from "./decide.ts";
 import { checkDetails, readDetails } from "./details.ts";
+import { compareFilter, filteredFinds } from "./filter.ts";
+import { filteredPage } from "./filter-page.ts";
 import type { Notice } from "./pages.ts";
 import {
 	decisionsPage,
@@ -92,9 +95,12 @@ function wholeNumber(text: string | null): number | undefined {
 }
 
 async function decideFind(env: ReviewEnv, id: number, values: URLSearchParams): Promise<Response> {
-	const decision = (["approved", "parked", "rejected", "adult"] satisfies Array<FindDecision>).find(
-		(known) => known === values.get("decision"),
-	);
+	const secondHand = values.get("decision") === "second-hand";
+	const decision = secondHand
+		? "approved"
+		: (["approved", "parked", "rejected", "adult"] satisfies Array<FindDecision>).find(
+				(known) => known === values.get("decision"),
+			);
 	if (decision === undefined) {
 		return invalid();
 	}
@@ -109,8 +115,10 @@ async function decideFind(env: ReviewEnv, id: number, values: URLSearchParams): 
 	const typed = readDetails(values);
 	const { details, problems } = checkDetails(typed);
 	const mayList =
-		obstacle(obstacles) === undefined && (decision === "parked" || hasEvidence(obstacles));
-	if (mayList && details !== undefined && (await list(env.DB, id, decision, details))) {
+		obstacle(obstacles) === undefined &&
+		(decision === "parked" || hasEvidence(obstacles)) &&
+		(!secondHand || obstacles.canBeSecondHand === 1);
+	if (mayList && details !== undefined && (await list(env.DB, id, decision, details, secondHand))) {
 		return goToNotice("/review", decision);
 	}
 	// Reads it again, because something else may have been decided a moment ago.
@@ -159,6 +167,15 @@ async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promis
 				? goToNotice("/review/decisions", "undone")
 				: tooLate("/review/decisions");
 		}
+		case "/review/filtered": {
+			const find = wholeNumber(values.get("restore"));
+			if (find === undefined) {
+				return invalid();
+			}
+			return (await restore(env.DB, find))
+				? goToNotice(url.pathname, "restored")
+				: tooLate(url.pathname);
+		}
 		case "/review/sign-out":
 			return goTo("/review", { "Set-Cookie": endedCookie });
 		default:
@@ -196,6 +213,13 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 			const removals = await waitingRemovals(env.DB, page);
 			return listPage(removals, () => removalsPage(removals, waiting, page, notice));
 		}
+		case "/review/filtered": {
+			const [finds, comparison] = await Promise.all([
+				filteredFinds(env.DB, page),
+				compareFilter(env.DB),
+			]);
+			return listPage(finds, () => filteredPage(finds, comparison, waiting, page, notice));
+		}
 		case "/review/decisions": {
 			const [made, agreement] = await Promise.all([
 				decisionsMade(env.DB, page),
@@ -215,7 +239,7 @@ async function respond(request: Request, url: URL, env: ReviewEnv): Promise<Resp
 			503,
 			messagePage(
 				"The review queue is closed",
-				"Its key is missing or too short. docs/setup.md explains how to add one.",
+				`Its key is ${env.REVIEW_KEY?.trim() ? "too short" : "missing"}. docs/setup.md explains how to add one.`,
 			),
 		);
 	}

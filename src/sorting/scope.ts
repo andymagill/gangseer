@@ -81,7 +81,8 @@ function nameOf({ names }: Series): string {
 	return shortest.slice(0, 80);
 }
 
-function judge(
+/** Judges an outline whose titles include the name of the lead or listing. */
+export function judge(
 	{ titles, description, sections }: Outline,
 	games: GameNames,
 	limits: SortingLimits,

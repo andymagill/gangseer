@@ -1003,6 +1003,15 @@ h3:has(+ .topics) {
 	overflow-wrap: anywhere;
 }
 
+#comparison ~ h3 {
+	margin-top: 18px;
+	font-size: 14px;
+}
+
+#comparison ~ .quiet {
+	margin-top: 12px;
+}
+
 .review-item h4,
 #find h4 {
 	margin: 0 0 4px;

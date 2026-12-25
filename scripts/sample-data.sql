@@ -6,7 +6,10 @@ DELETE FROM community_games;
 DELETE FROM games;
 DELETE FROM history;
 DELETE FROM mentions;
+DELETE FROM lead_mentions;
+DELETE FROM link_looks;
 DELETE FROM community_links;
+DELETE FROM looks;
 DELETE FROM decisions;
 DELETE FROM candidates;
 DELETE FROM detail_status;
@@ -30,6 +33,8 @@ FROM (VALUES
 	(10009, 'Tin Lantern Company', 'One crew, many games, no shouting.', 'clan', 'en', 'CA', 41, 6200, 0),
 	(10010, 'Kabelsalat LAN', 'Cables, crisps and four days without sleep.', 'lan', 'de', 'DE', 640, 15800, 0)
 );
+
+UPDATE communities SET founded_year = 1988 + id % 100 * 2 WHERE id > 10000 AND id % 3 > 0;
 
 -- 40 first words, 25 second words and 10 endings make 10,000 names.
 WITH RECURSIVE

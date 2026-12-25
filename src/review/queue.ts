@@ -1,3 +1,8 @@
+import type { LeadMentions } from "../discovery/mentions.ts";
+import { findLeadMentions, isLeftOut, mentionedBySeveral } from "../discovery/mentions.ts";
+import type { Unopened } from "../discovery/unopened.ts";
+import { isFiltered, isFilteredFind } from "../discovery/looks.ts";
+import type { Reason } from "../discovery/verdict.ts";
 import type { Scope } from "../sorting/scope.ts";
 import type { TypedDetails } from "./details.ts";
 import { isLatest } from "./decide.ts";
@@ -10,6 +15,8 @@ const duplicatesShown = 5;
 export interface Waiting {
 	finds: number;
 	removals: number;
+	/** Finds that the filter keeps out of the queue. */
+	filtered: number;
 }
 
 export interface Find {
@@ -32,8 +39,15 @@ export interface Find {
 	from_name: string | null;
 	from_language: string | null;
 	from_status: string | null;
+	/** Why the crawler can't open it, which makes it a possible second-hand listing. */
+	unopened: Unopened | null;
+	/** The approved communities that link to it. */
+	mentions: LeadMentions;
 	duplicates: Duplicates;
 }
+
+/** What the database says about a find by itself. */
+type PlainFind = Omit<Find, "duplicates" | "mentions">;
 
 /** Something we already know that could be the same community. */
 export interface Duplicate {
@@ -73,6 +87,10 @@ export interface Made {
 	/** What sorting had suggested by then. */
 	suggested: Scope | null;
 	is_removal: number;
+	/** What the filter had made of it. Empty while the find waits again, or without a look. */
+	filter_reason: Reason | null;
+	/** 1 when it came to a person only to check the filter. */
+	is_check: number | null;
 	name: string | null;
 	language: string | null;
 	address: string | null;
@@ -82,19 +100,25 @@ export interface Made {
 export async function countWaiting(db: D1Database): Promise<Waiting> {
 	const row = await db
 		.prepare(
-			`SELECT (SELECT count(*) FROM candidates WHERE decision = 'pending') AS finds,
-				(SELECT count(*) FROM removals WHERE status = 'pending') AS removals`,
+			`WITH filtered AS (
+				SELECT count(*) AS n FROM looks JOIN candidates ON candidates.id = candidate_id
+				WHERE ${isFiltered} AND decision = 'pending'
+			)
+			SELECT (SELECT count(*) FROM candidates WHERE decision = 'pending') - n AS finds, n AS filtered,
+				(SELECT count(*) FROM removals WHERE status = 'pending') AS removals
+			FROM filtered`,
 		)
 		.first<Waiting>();
-	return row ?? { finds: 0, removals: 0 };
+	return row ?? { finds: 0, removals: 0, filtered: 0 };
 }
 
 const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.scope, find.scope_reason,
-		find.found_at, find.decision, find.community_id, sources.name AS source, sources.can_display,
+		find.found_at, find.decision, find.community_id, find.unopened, sources.name AS source, sources.can_display,
 		origin.id AS from_id,
 		origin.name AS from_name, origin.language AS from_language, origin.status AS from_status
 	FROM candidates AS find JOIN sources ON sources.id = find.source_id
-	LEFT JOIN communities AS origin ON origin.id = find.found_from`;
+	LEFT JOIN communities AS origin ON origin.id = find.found_from
+		AND NOT ${isLeftOut("find.found_from")}`;
 
 /**
  * Spellings of a name to look for. The database ignores case in A to Z only, so other alphabets
@@ -123,7 +147,8 @@ const known = {
 	find: {
 		table: "candidates",
 		columns:
-			"known.id, known.name, NULL AS language, known.url, known.url_key, known.decision AS status",
+			"known.id, known.name, NULL AS language, known.url, known.url_key, iif(known.decision = 'pending' AND " +
+			`${isFilteredFind("known.id")}, 'filtered', known.decision) AS status`,
 		other: "known.id <> wanted.find",
 	},
 	removal: {
@@ -142,7 +167,7 @@ type Match = Omit<Duplicate, "kind" | "why"> & { find: number; exact: number };
 
 async function findDuplicates(
 	db: D1Database,
-	finds: Array<Omit<Find, "duplicates">>,
+	finds: Array<PlainFind>,
 ): Promise<Map<number, Duplicates>> {
 	const sites = finds.flatMap(({ id, url_key: key, community_id: own }) =>
 		key === null ? [] : [{ find: id, own, key, text: /^[^/?]*/.exec(key)?.[0] }],
@@ -217,35 +242,42 @@ async function findDuplicates(
 	);
 }
 
-async function withDuplicates(
-	db: D1Database,
-	finds: Array<Omit<Find, "duplicates">>,
-): Promise<Array<Find>> {
-	const duplicates = finds.length === 0 ? undefined : await findDuplicates(db, finds);
+async function withDetails(db: D1Database, finds: Array<PlainFind>): Promise<Array<Find>> {
+	const [duplicates, mentions] =
+		finds.length === 0
+			? []
+			: await Promise.all([
+					findDuplicates(db, finds),
+					findLeadMentions(
+						db,
+						finds.map(({ id }) => id),
+					),
+				]);
 	return finds.map((find) => ({
 		...find,
+		mentions: mentions?.get(find.id) ?? { shown: [], total: 0 },
 		duplicates: duplicates?.get(find.id) ?? { shown: [], more: false },
 	}));
 }
 
-/** The finds that wait for a decision, oldest first. */
+/** The finds that wait for a decision: those that several communities mention, then the oldest. */
 export async function waitingFinds(db: D1Database, page: number): Promise<Array<Find>> {
 	const { results } = await db
 		.prepare(
-			`${findColumns} WHERE find.decision = 'pending'
-			ORDER BY find.found_at, find.id LIMIT ? OFFSET ?`,
+			`${findColumns} WHERE find.decision = 'pending' AND NOT ${isFilteredFind("find.id")}
+			ORDER BY ${mentionedBySeveral} DESC, find.found_at, find.id LIMIT ? OFFSET ?`,
 		)
 		.bind(pageSize, (page - 1) * pageSize)
-		.all<Omit<Find, "duplicates">>();
-	return withDuplicates(db, results);
+		.all<PlainFind>();
+	return withDetails(db, results);
 }
 
 export async function oneFind(db: D1Database, id: number): Promise<Find | undefined> {
 	const { results } = await db
 		.prepare(`${findColumns} WHERE find.id = ?`)
 		.bind(id)
-		.all<Omit<Find, "duplicates">>();
-	const [find] = await withDuplicates(db, results);
+		.all<PlainFind>();
+	const [find] = await withDetails(db, results);
 	return find;
 }
 
@@ -294,11 +326,13 @@ export async function decisionsMade(db: D1Database, page: number): Promise<Array
 		.prepare(
 			`SELECT made.id, made.decision, made.decided_at, made.suggested,
 				made.removal_key IS NOT NULL AS is_removal,
+				iif(find.decision = 'pending', NULL, looks.reason) AS filter_reason, looks.is_check,
 				coalesce(listing.name, find.name) AS name, listing.language,
 				coalesce(find.url, made.removal_key) AS address,
 				made.decision = coalesce(find.decision, removals.status) AND ${isLatest} AS can_undo
 			FROM (SELECT * FROM decisions ORDER BY id DESC LIMIT ? OFFSET ?) AS made
 			LEFT JOIN candidates AS find ON find.id = made.candidate_id
+			LEFT JOIN looks ON looks.candidate_id = made.candidate_id
 			LEFT JOIN removals ON removals.url_key = made.removal_key
 			LEFT JOIN communities AS listing
 				ON listing.id = find.community_id OR listing.url_key = made.removal_key

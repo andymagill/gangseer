@@ -1,9 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 import { siteOf } from "../address.ts";
 import type { Settings } from "../settings.ts";
-import { readCrawlerSettings, SettingsError } from "../settings.ts";
+import { readCrawlerSettings, readDailyLimit, SettingsError } from "../settings.ts";
 import type { DueCheck, Reading } from "./checks.ts";
 import { findDueChecks, saveProblem, saveReading, secondsPerDay } from "./checks.ts";
+import type { Errand, Opened } from "./errands.ts";
+import { errandKinds } from "./errands.ts";
 import type { FetchResult, Problem } from "./fetch.ts";
 import { fetchPage, isLoginAddress } from "./fetch.ts";
 import type { Counts, Software } from "./forums.ts";
@@ -35,6 +37,13 @@ interface Job {
 	crashes: number;
 }
 
+/** An errand waiting for its turn. */
+interface ErrandJob extends Errand {
+	kind: string;
+	redirects: number;
+	crashes: number;
+}
+
 /** Everything known about one site. Its jobs wait for each other, so requests never overlap. */
 interface Site {
 	host: string;
@@ -46,6 +55,8 @@ interface Site {
 	/** Where robots.txt was redirected to. */
 	robotsRedirect?: { url: string; count: number };
 	jobs: Array<Job>;
+	/** These wait until the site has no more jobs. Missing in what older versions stored. */
+	errands?: Array<ErrandJob>;
 }
 
 interface Day {
@@ -124,6 +135,8 @@ export class Crawler extends DurableObject<Env> {
 		const now = Date.now();
 		const ready = this.#waiting()
 			.filter((site) => site.nextAt <= now)
+			// Due readings go first.
+			.toSorted((a, b) => Number(b.jobs.length > 0) - Number(a.jobs.length > 0))
 			.slice(0, limits.crawler_sites_at_once);
 		await Promise.all(ready.map((site) => this.#visit(site, limits)));
 		if (this.#day !== undefined) {
@@ -137,7 +150,7 @@ export class Crawler extends DurableObject<Env> {
 
 	#waiting(): Array<Site> {
 		return [...this.#sites.values()]
-			.filter((site) => site.jobs.length > 0)
+			.filter((site) => site.jobs.length > 0 || (site.errands ?? []).length > 0)
 			.toSorted((a, b) => a.nextAt - b.nextAt);
 	}
 
@@ -196,9 +209,38 @@ export class Crawler extends DurableObject<Env> {
 				changed.add(await this.#add(check, today, settings));
 			}
 		}
+		await this.#planErrands(today, changed);
 		for (const site of changed) {
 			this.#save(site);
 		}
+	}
+
+	/** Adds the errands for today, of the kinds that are switched on. */
+	async #planErrands(today: number, changed: Set<Site>): Promise<void> {
+		const waiting = [...this.#sites.values()].flatMap((site) => site.errands ?? []);
+		for (const [kind, kindOf] of Object.entries(errandKinds)) {
+			const queued = new Set(waiting.flatMap((errand) => (errand.kind === kind ? errand.key : [])));
+			try {
+				const limit = (await readDailyLimit(this.env.DB, kindOf.perDay)) - queued.size;
+				const errands = limit > 0 ? await kindOf.plan(this.env.DB, today, limit) : [];
+				for (const { key, url, state } of errands.slice(0, limit)) {
+					const parsed = URL.parse(url);
+					if (parsed !== null && !queued.has(key)) {
+						queued.add(key);
+						const errand = { kind, key, url, state, redirects: 0, crashes: 0 };
+						changed.add(this.#addErrand(this.#site(siteOf(parsed)), errand));
+					}
+				}
+			} catch (error) {
+				// Readings matter more, so they go on without it.
+				console.error(`Could not plan the errands of the kind ${kind}`, error);
+			}
+		}
+	}
+
+	#addErrand(site: Site, errand: ErrandJob): Site {
+		site.errands = [...(site.errands ?? []), errand];
+		return site;
 	}
 
 	async #add(check: DueCheck, day: number, settings: Settings): Promise<Site> {
@@ -240,6 +282,7 @@ export class Crawler extends DurableObject<Env> {
 	async #visit(site: Site, settings: Settings): Promise<void> {
 		const [job] = site.jobs;
 		if (job === undefined) {
+			await this.#visitForErrand(site, settings);
 			return;
 		}
 		try {
@@ -255,9 +298,14 @@ export class Crawler extends DurableObject<Env> {
 				}
 			}
 			const url = new URL(job.url);
-			await (this.#robotsFor(site, url) === undefined
-				? this.#openRobots(site, job, url, settings)
-				: this.#openPage(site, job, url, settings));
+			if (this.#robotsFor(site, url) === undefined) {
+				const problem = await this.#openRobots(site, url, settings);
+				if (problem !== undefined) {
+					await this.#fail(site, job, problem, settings);
+				}
+			} else {
+				await this.#openPage(site, job, url, settings);
+			}
 			site.started = false;
 		} catch (error) {
 			// The job stays marked as started, so it is tried once more and then given up.
@@ -291,7 +339,8 @@ export class Crawler extends DurableObject<Env> {
 		return result;
 	}
 
-	async #openRobots(site: Site, job: Job, page: URL, settings: Settings): Promise<void> {
+	/** Returns the problem when the site has to be left alone. */
+	async #openRobots(site: Site, page: URL, settings: Settings): Promise<Problem | undefined> {
 		const url = new URL(site.robotsRedirect?.url ?? new URL("/robots.txt", page));
 		const result = await this.#request(site, url, settings);
 		const redirects = site.robotsRedirect?.count ?? 0;
@@ -299,18 +348,128 @@ export class Crawler extends DurableObject<Env> {
 
 		if (result.kind === "redirect" && siteOf(result.to) === site.host && redirects < maxRedirects) {
 			site.robotsRedirect = { url: result.to.href, count: redirects + 1 };
-			return;
+			return undefined;
 		}
 		if (result.kind === "problem" && result.problem !== "not-found") {
 			// Without an answer, everything counts as closed.
 			const unreadable = result.problem === "too-large" || result.problem === "wrong-type";
-			await this.#fail(site, job, unreadable ? "robots" : result.problem, settings);
-			return;
+			return unreadable ? "robots" : result.problem;
 		}
 		// No file, or one that leads nowhere, means no rules.
 		const rules = result.kind === "page" ? parseRobots(result.page.text) : { rules: [] };
 		site.robots = { host: page.host, at: nowSeconds(), rules };
 		site.nextAt = Math.max(site.nextAt, Date.now() + (rules.delay ?? 0) * 1000);
+		return undefined;
+	}
+
+	/** Moves a site's first errand one step forward, with at most one request. */
+	async #visitForErrand(site: Site, settings: Settings): Promise<void> {
+		const [errand] = site.errands ?? [];
+		if (errand === undefined) {
+			return;
+		}
+		try {
+			if (site.started) {
+				site.started = false;
+				errand.crashes += 1;
+				this.#count({ crashed: 1 });
+				if (errand.crashes > 1) {
+					await this.#readErrand(site, errand, { problem: "crashed" });
+					this.#save(site);
+					return;
+				}
+			}
+			const url = new URL(errand.url);
+			if (this.#robotsFor(site, url) === undefined) {
+				if (!(await this.#mayRequest(errand))) {
+					site.started = false;
+					this.#endErrand(site, errand);
+					this.#save(site);
+					return;
+				}
+				const problem = await this.#openRobots(site, url, settings);
+				if (problem !== undefined) {
+					await this.#readErrand(site, errand, { problem });
+				}
+			} else {
+				await this.#openForErrand(site, errand, url, settings);
+			}
+			site.started = false;
+		} catch (error) {
+			if (errand.crashes > 0) {
+				this.#endErrand(site, errand);
+				site.started = false;
+			} else {
+				site.started = true;
+			}
+			console.error(`An errand of the kind ${errand.kind} stopped unexpectedly`, error);
+			site.nextAt = Math.max(site.nextAt, Date.now() + settings.crawler_site_gap_seconds * 1000);
+		}
+		this.#save(site);
+	}
+
+	async #mayRequest({ kind, key, url, state }: ErrandJob): Promise<boolean> {
+		const allowed = errandKinds[kind]?.mayRequest?.(this.env.DB, { key, url, state }, nowSeconds());
+		return (await allowed) ?? true;
+	}
+
+	async #openForErrand(site: Site, errand: ErrandJob, url: URL, settings: Settings): Promise<void> {
+		const robots = this.#robotsFor(site, url);
+		if (robots === undefined || !isAllowed(robots, url)) {
+			await this.#readErrand(site, errand, { problem: "robots" });
+			return;
+		}
+		if (!(await this.#mayRequest(errand))) {
+			this.#endErrand(site, errand);
+			return;
+		}
+		const result = await this.#request(site, url, settings);
+		if (result.kind !== "redirect") {
+			await this.#readErrand(site, errand, result);
+			return;
+		}
+		errand.redirects += 1;
+		if (isLoginAddress(result.to)) {
+			await this.#readErrand(site, errand, { problem: "login" });
+		} else if (errand.redirects > maxRedirects) {
+			await this.#readErrand(site, errand, { problem: "too-many-redirects" });
+		} else {
+			this.#sendErrand(site, errand, result.to);
+		}
+	}
+
+	/** Hands over what was opened, and goes on to the next page if there is one. */
+	async #readErrand(site: Site, errand: ErrandJob, opened: Opened): Promise<void> {
+		const { key, url, state } = errand;
+		const next = await errandKinds[errand.kind]?.read(
+			this.env.DB,
+			{ key, url, state },
+			opened,
+			nowSeconds(),
+		);
+		const to = next === undefined ? null : URL.parse(next.url);
+		// Nothing more is opened after a crash, which could go on forever.
+		if (next === undefined || to === null || errand.crashes > 1) {
+			this.#endErrand(site, errand);
+			return;
+		}
+		errand.state = next.state;
+		errand.redirects = 0;
+		this.#sendErrand(site, errand, to);
+	}
+
+	/** Another site has its own rules and its own waiting time. */
+	#sendErrand(site: Site, errand: ErrandJob, to: URL): void {
+		errand.url = to.href;
+		const host = siteOf(to);
+		if (host !== site.host) {
+			this.#endErrand(site, errand);
+			this.#save(this.#addErrand(this.#site(host), errand));
+		}
+	}
+
+	#endErrand(site: Site, errand: ErrandJob): void {
+		site.errands = site.errands?.filter((other) => other !== errand);
 	}
 
 	async #openPage(site: Site, job: Job, url: URL, settings: Settings): Promise<void> {

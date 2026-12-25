@@ -1,0 +1,14 @@
+{
+	"extends": "../../tsconfig.json",
+	"compilerOptions": {
+		"composite": true,
+		"noEmit": false,
+		"emitDeclarationOnly": true,
+		"outDir": "../../dist",
+		"lib": ["es2024", "dom", "dom.iterable"],
+		"types": []
+	},
+	"include": [".", "../assets.d.ts", "../../assets/street/*.json"],
+	"exclude": [],
+	"references": []
+}

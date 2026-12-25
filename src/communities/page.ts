@@ -2,12 +2,13 @@ import all from "../../assets/icons/all.png";
 import pointer from "../../assets/icons/pointer.png";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
-import { kinds } from "../kinds.ts";
+import { kinds, secondHand } from "../kinds.ts";
 import { layout } from "../layout.ts";
 import type { Filters } from "./filters.ts";
 import { communityAddress, listAddress, sizes, sorts } from "./filters.ts";
 import {
 	daysAgo,
+	describe,
 	languageNames,
 	nameOf,
 	needsMoreFonts,
@@ -16,8 +17,11 @@ import {
 	regionNames,
 	wholeNumber,
 } from "./format.ts";
-import type { Community, CommunityList, FilterOptions } from "./query.ts";
+import type { FilterOptions } from "./filter-options.ts";
+import { posters, postersNeedMoreFonts, wall } from "./posters.ts";
+import type { Community, CommunityList } from "./query.ts";
 import { pageSize } from "./query.ts";
+import type { SecondHandList } from "./second-hand.ts";
 
 /** Logarithmic, so that small groups still show a bar. 255 posts a day fills it. */
 function barWidth(postsPerDay: number): number {
@@ -50,9 +54,7 @@ function row(community: Community, today: number): Html {
 	const kind = kinds.find(({ type }) => type === community.type);
 	const name = html`<bdi>${community.name}</bdi>`;
 	const details = [
-		kind?.label ?? "Kind unknown",
-		community.language === null ? "Language unknown" : nameOf(languageNames, community.language),
-		community.region === null ? "Region unknown" : nameOf(regionNames, community.region),
+		...describe(community),
 		community.members === null ? "Members unknown" : plural(community.members, "member", "members"),
 	];
 	return html`<li class="community">
@@ -113,12 +115,19 @@ function named(
 }
 
 function kindLinks(filters: Filters): Html {
-	const link = (type: string | undefined, label: string, icon: string): Html => {
-		const selected = filters.type === type;
+	const link = (
+		type: string | undefined,
+		label: string,
+		icon: string,
+		evidence?: "second-hand",
+	): Html => {
+		const selected =
+			filters.evidence === evidence && (evidence !== undefined || filters.type === type);
+		const name = evidence ?? type;
 		return html`<li>
 			<a
-				href="${listAddress({ ...filters, type, page: 1 })}"
-				${type !== undefined && html` data-kind="${type}"`}
+				href="${listAddress({ ...filters, evidence, type, page: 1 })}"
+				${name !== undefined && html` data-kind="${name}"`}
 				${selected && html` aria-current="true"`}
 				>${
 					selected && html`<img class="pointer" src="${pointer}" alt="" width="32" height="32" />`
@@ -131,30 +140,49 @@ function kindLinks(filters: Filters): Html {
 		<ul class="kinds">
 			${link(undefined, "All", all)}
 			${kinds.map(({ type, label, icon }) => link(type, label, icon))}
+			${link(undefined, secondHand.label, secondHand.icon, "second-hand")}
 		</ul>
 	</nav>`;
 }
 
 function filterForm(filters: Filters, options: FilterOptions): Html {
+	const heard = filters.evidence !== undefined;
 	return html`<form class="panel filters" action="/communities" aria-label="Filters">
-		${filters.type !== undefined && html`<input type="hidden" name="type" value="${filters.type}" />`}
+		${
+			heard
+				? html`<input type="hidden" name="evidence" value="second-hand" /> ${choice(
+							"Kind",
+							"type",
+							filters.type,
+							kinds.map(({ type, label }) => ({ value: type, label })),
+							"Any kind",
+						)}`
+				: filters.type !== undefined &&
+					html`<input type="hidden" name="type" value="${filters.type}" />`
+		}
 		${suggest("Game", "game", filters.game, options.games)}
 		${choice("Language", "language", filters.language, named(languageNames, options.languages, filters.language), "Any language")}
 		${choice("Region", "region", filters.region, named(regionNames, options.regions, filters.region), "Any region")}
-		${choice(
-			"Size",
-			"size",
-			filters.size,
-			sizes.map(({ size, label }) => ({ value: size, label })),
-			"Any size",
-		)}
+		${
+			!heard &&
+			choice(
+				"Size",
+				"size",
+				filters.size,
+				sizes.map(({ size, label }) => ({ value: size, label })),
+				"Any size",
+			)
+		}
 		${suggest("Tag", "tag", filters.tag, options.tags)}
-		${choice(
-			"Sort by",
-			"sort",
-			filters.sort,
-			sorts.map(({ sort, label }) => ({ value: sort, label })),
-		)}
+		${
+			!heard &&
+			choice(
+				"Sort by",
+				"sort",
+				filters.sort,
+				sorts.map(({ sort, label }) => ({ value: sort, label })),
+			)
+		}
 		<button class="button main-button" type="submit">Show results</button>
 	</form>`;
 }
@@ -172,41 +200,105 @@ function pageLinks(filters: Filters, total: number): Html | false {
 	);
 }
 
-export function communityListPage(
+function listPage(
 	filters: Filters,
-	list: CommunityList,
 	options: FilterOptions,
-	today: number,
+	title: string,
+	moreFonts: boolean,
+	results: Html,
 ): string {
-	const unfiltered = listAddress({ sort: filters.sort, page: 1 });
-	const filtered = listAddress({ ...filters, page: 1 }) !== unfiltered;
-	const kind = kinds.find(({ type }) => type === filters.type);
 	return layout({
-		title: `${kind === undefined ? "Communities" : `${kind.label} communities`} - Gangseer`,
-		moreFonts: list.communities.some(({ name, summary }) => needsMoreFonts(name + (summary ?? ""))),
+		title: `${title} - Gangseer`,
+		moreFonts,
 		content: html`<h1 class="sr-only">Find your gang</h1>
 			<div class="columns">
 				${kindLinks(filters)}
 				<div class="results">
-					${filterForm(filters, options)}
-					<section class="panel" aria-labelledby="count">
-						<div class="count">
-							<h2 id="count">${plural(list.total, "community", "communities")}</h2>
-							${filtered && html`<a href="${unfiltered}">Clear filters</a>`}
-						</div>
-						${
-							list.total === 0
-								? html`<p>
-										${filtered ? "Nobody on this block. Try fewer filters." : "Nothing is listed yet."}
-									</p>`
-								: html`<ul class="communities">
-										${list.communities.map((community) => row(community, today))}
-									</ul>`
-						}
-					</section>
-					${pageLinks(filters, list.total)}
+					${filterForm(filters, options)} ${results}
 					<p class="panel">Is one missing? <a href="/submit">Suggest a community</a>.</p>
 				</div>
 			</div>`,
 	});
+}
+
+/** The list without its filters, or undefined when it has none. */
+function unfiltered({ evidence, sort, ...filters }: Filters): string | undefined {
+	const address = listAddress({ evidence, sort, page: 1 });
+	return listAddress({ ...filters, evidence, sort, page: 1 }) === address ? undefined : address;
+}
+
+/** Measured communities, with a few second-hand groups below the first page. */
+export function communityListPage(
+	filters: Filters,
+	list: CommunityList,
+	heard: SecondHandList,
+	options: FilterOptions,
+	today: number,
+): string {
+	const clear = unfiltered(filters);
+	const kind = kinds.find(({ type }) => type === filters.type);
+	const nothing =
+		clear === undefined ? "Nothing is listed yet." : "Nobody on this block. Try fewer filters.";
+	return listPage(
+		filters,
+		options,
+		kind === undefined ? "Communities" : `${kind.label} communities`,
+		list.communities.some(({ name, summary }) => needsMoreFonts(name + (summary ?? ""))) ||
+			postersNeedMoreFonts(heard.groups),
+		html`<section class="panel" aria-labelledby="count">
+				<div class="count">
+					<h2 id="count">${plural(list.total, "community", "communities")}</h2>
+					${clear !== undefined && html`<a href="${clear}">Clear filters</a>`}
+				</div>
+				${
+					list.total === 0
+						? html`<p>${nothing}</p>`
+						: html`<ul class="communities">
+								${list.communities.map((community) => row(community, today))}
+							</ul>`
+				}
+			</section>
+			${pageLinks(filters, list.total)}
+			${
+				heard.groups.length > 0 &&
+				wall(
+					html`${posters(heard.groups, today)}
+					${
+						heard.total > heard.groups.length &&
+						html`<p class="wall-more">
+							<a
+								class="button"
+								href="${listAddress({ ...filters, evidence: "second-hand", sort: "latest", page: 1 })}"
+								>See all second-hand groups</a
+							>
+						</p>`
+					}`,
+				)
+			}`,
+	);
+}
+
+/** Only second-hand groups. */
+export function secondHandListPage(
+	filters: Filters,
+	list: SecondHandList,
+	options: FilterOptions,
+	today: number,
+): string {
+	const clear = unfiltered(filters);
+	const nothing =
+		clear === undefined
+			? "No second-hand groups are listed yet."
+			: "Nobody on this block. Try fewer filters.";
+	return listPage(
+		filters,
+		options,
+		"Second-hand groups",
+		postersNeedMoreFonts(list.groups),
+		html`${wall(
+			list.total === 0 ? html`<p class="poster">${nothing}</p>` : posters(list.groups, today),
+			clear !== undefined && html`<a href="${clear}">Clear filters</a>`,
+		)}
+		${pageLinks(filters, list.total)}`,
+	);
 }

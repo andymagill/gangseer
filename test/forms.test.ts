@@ -1,6 +1,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vite-plus/test";
+import { secondHandPage } from "../src/communities/second-hand-page.ts";
 
 const db = env.DB;
 const site = "https://gangseer.example";
@@ -264,6 +265,25 @@ describe("a removal request", () => {
 });
 
 describe("the link on a community page", () => {
+	it.each(["https://rumor.example/", null])(
+		"is on second-hand pages with an address: %s",
+		(url) => {
+			const group = {
+				id: 9,
+				name: "Rumor",
+				summary: null,
+				type: null,
+				language: null,
+				region: null,
+				url,
+				mentions: [],
+				games: [],
+				tags: [],
+			};
+			expect(secondHandPage(group, 20_000).includes("/remove?address=")).toBe(url !== null);
+		},
+	);
+
 	it("opens the form with the address filled in, out of search engines", async () => {
 		const community = await exports.default.fetch(new Request(`${site}/communities/1`));
 		const link = /href="(\/remove\?[^"]+)"/.exec(await community.text())?.[1] ?? "";

@@ -2,9 +2,12 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { findCommunity } from "./communities/community.ts";
 import { communityPage } from "./communities/community-page.ts";
 import { communityAddress, listAddress, readFilters } from "./communities/filters.ts";
-import { communityListPage } from "./communities/page.ts";
-import type { FilterOptions as Options } from "./communities/query.ts";
-import { findCommunities, findFilterOptions } from "./communities/query.ts";
+import { communityListPage, secondHandListPage } from "./communities/page.ts";
+import type { FilterOptions as Options } from "./communities/filter-options.ts";
+import { findFilterOptions } from "./communities/filter-options.ts";
+import { findCommunities, pageSize } from "./communities/query.ts";
+import { findSecondHandGroup, findSecondHandGroups, wallSize } from "./communities/second-hand.ts";
+import { secondHandPage } from "./communities/second-hand-page.ts";
 import { crawlerPage } from "./crawler/page.ts";
 import { readRemoval, remove, removePage } from "./forms/remove.ts";
 import { submit, submitPage } from "./forms/submit.ts";
@@ -54,14 +57,22 @@ async function communityList(url: URL, env: Env, ctx: ExecutionContext): Promise
 		return redirect(address);
 	}
 	const today = Math.floor(Date.now() / 86_400_000);
-	const [list, options] = await Promise.all([
-		findCommunities(env.DB, filters, today),
+	const onlySecondHand = filters.evidence !== undefined;
+	const [list, heard, options] = await Promise.all([
+		onlySecondHand ? undefined : findCommunities(env.DB, filters, today),
+		onlySecondHand
+			? findSecondHandGroups(env.DB, filters, today, pageSize, (filters.page - 1) * pageSize)
+			: findSecondHandGroups(env.DB, filters, today, wallSize),
 		ctx.exports.FilterOptions.fetch(new URL("/", url)).then((response) => response.json<Options>()),
 	]);
-	if (list.total === 0 && filters.page > 1) {
+	if ((list ?? heard).total === 0 && filters.page > 1) {
 		return redirect(listAddress({ ...filters, page: 1 }));
 	}
-	return page(communityListPage(filters, list, options, today), { "X-Robots-Tag": "noindex" });
+	const body =
+		list === undefined
+			? secondHandListPage(filters, heard, options, today)
+			: communityListPage(filters, list, heard, options, today);
+	return page(body, { "X-Robots-Tag": "noindex" });
 }
 
 async function community(id: number, url: URL, env: Env): Promise<Response> {
@@ -70,10 +81,15 @@ async function community(id: number, url: URL, env: Env): Promise<Response> {
 		return redirect(address);
 	}
 	const now = Math.floor(Date.now() / 1000);
-	const found = await findCommunity(env.DB, id, Math.floor(now / 86_400));
-	return found === null
+	const today = Math.floor(now / 86_400);
+	const measured = await findCommunity(env.DB, id, today);
+	if (measured !== null) {
+		return page(communityPage(measured, now), { "X-Robots-Tag": "noindex" });
+	}
+	const secondHand = await findSecondHandGroup(env.DB, id, today);
+	return secondHand === null
 		? notFound()
-		: page(communityPage(found, now), { "X-Robots-Tag": "noindex" });
+		: page(secondHandPage(secondHand, today), { "X-Robots-Tag": "noindex" });
 }
 
 /** Shows a form, or takes in what was sent. */
@@ -111,9 +127,12 @@ async function form(request: Request, url: URL, env: Env): Promise<Response> {
  */
 export class FilterOptions extends WorkerEntrypoint<Env> {
 	override async fetch(): Promise<Response> {
-		return Response.json(await findFilterOptions(this.env.DB), {
-			headers: { "Cache-Control": "public, max-age=3600" },
-		});
+		return Response.json(
+			await findFilterOptions(this.env.DB, Math.floor(Date.now() / 86_400_000)),
+			{
+				headers: { "Cache-Control": "public, max-age=3600" },
+			},
+		);
 	}
 }
 

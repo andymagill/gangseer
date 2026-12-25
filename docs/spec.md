@@ -56,7 +56,9 @@ Some groups are known only because other communities mention them, such as priva
 - It shows the name, the link if there is one, the topic and language as described, who mentioned it and when.
 - It never shows members, activity, a status or a rank.
 - It is hidden when no approved community has mentioned it for a long time.
-- It becomes a normal listing if the site becomes readable.
+- It becomes a normal listing, at the same address, if the site becomes readable.
+
+A few appear below the first page of each list, on the page of a community that mentioned them, and all together at `/communities?evidence=second-hand`. The latest mention comes first. Only mentions by listed communities count, and how long they count is a private setting.
 
 ## Finding communities
 

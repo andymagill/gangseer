@@ -11,15 +11,15 @@ import {
 	dayName,
 	dayRange,
 	daysAgo,
-	languageNames,
-	nameOf,
+	describe,
 	needsMoreFonts,
 	rate,
-	regionNames,
 	timeAgo,
 	wholeNumber,
 } from "./format.ts";
 import { activityBar } from "./page.ts";
+import { posters, postersNeedMoreFonts, wall } from "./posters.ts";
+import type { Topics } from "./topics.ts";
 
 /** The height of the tallest bar in the chart, in pixels. */
 const chartHeight = 200;
@@ -33,7 +33,7 @@ const linkLabels: Record<Link["kind"], string> = {
 };
 
 /** The host of a web address, or null for anything that isn't one. */
-function webHost(address: string): string | null {
+export function webHost(address: string): string | null {
 	const url = URL.parse(address);
 	return url !== null && /^https?:$/.test(url.protocol) ? url.host : null;
 }
@@ -187,7 +187,7 @@ function topicList(label: string, items: Array<string>, filter: "game" | "tag"):
 	);
 }
 
-function topics({ games, tags }: CommunityDetails): Html | false {
+export function topics({ games, tags }: Topics): Html | false {
 	return (
 		games.length + tags.length > 0 &&
 		html`<section class="panel" aria-labelledby="topics">
@@ -198,17 +198,14 @@ function topics({ games, tags }: CommunityDetails): Html | false {
 }
 
 export function communityPage(community: CommunityDetails, now: number): string {
-	const { name, summary, language, region } = community;
+	const { name, summary, language } = community;
 	const kind = kinds.find(({ type }) => type === community.type);
-	const details = [
-		kind?.label ?? "Kind unknown",
-		language === null ? "Language unknown" : nameOf(languageNames, language),
-		region === null ? "Region unknown" : nameOf(regionNames, region),
-	];
 	const weekly = chart(community.weeks);
 	return layout({
 		title: `${name} - Gangseer`,
-		moreFonts: needsMoreFonts([name, summary, ...community.games, ...community.tags].join("")),
+		moreFonts:
+			needsMoreFonts([name, summary, ...community.games, ...community.tags].join("")) ||
+			postersNeedMoreFonts(community.mentioned),
 		content: html`<section class="panel profile">
 				<span class="slot"><img src="${kind?.icon ?? all}" alt="" width="96" height="96" /></span>
 				<div class="about">
@@ -219,7 +216,7 @@ export function communityPage(community: CommunityDetails, now: number): string 
 						<bdi>${name}</bdi>
 					</h1>
 					${summary !== null && html`<p class="summary" dir="auto">${summary}</p>`}
-					<p class="quiet">${details.join(", ")}</p>
+					<p class="quiet">${describe(community).join(", ")}</p>
 				</div>
 				${
 					webHost(community.url) !== null &&
@@ -230,6 +227,7 @@ export function communityPage(community: CommunityDetails, now: number): string 
 			</section>
 			<div class="pair">${weekly} ${stats(community, now, weekly !== false)}</div>
 			<div class="pair">${links(community)} ${topics(community)}</div>
+			${community.mentioned.length > 0 && wall(posters(community.mentioned, Math.floor(now / 86_400)))}
 			<p class="panel">
 				Do you run this community?
 				<a href="${removalAddress(community.url)}" rel="nofollow">Ask us to remove it</a>.

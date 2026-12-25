@@ -1,4 +1,6 @@
 import { readStatusSettings } from "../settings.ts";
+import type { Credit } from "./credits.ts";
+import { findCredits } from "./credits.ts";
 import type { Filters, Sort } from "./filters.ts";
 import { sizes } from "./filters.ts";
 import { findReadings } from "./history.ts";
@@ -29,10 +31,15 @@ export interface CommunityList {
 	/** How many communities match, on all pages. */
 	total: number;
 	communities: Array<Community>;
+	credits: Array<Credit>;
 }
 
+/** Leaves out a listing whose address or name came from a source that may not be displayed. */
+export const listed = `status = 'listed' AND communities.id NOT IN (
+	SELECT community_id FROM detail_sources WHERE withheld = 1 AND detail IN ('address', 'name'))`;
+
 /** Second-hand groups are never mixed in with measured ones. */
-export const shown = "status = 'listed' AND evidence = 'measured'";
+export const shown = `${listed} AND evidence = 'measured'`;
 
 // Ties are broken by ID, so that no community appears on two pages or is skipped.
 const orders: Record<Sort, string> = {
@@ -46,9 +53,9 @@ const orders: Record<Sort, string> = {
 /** The filters as SQL, added to a condition that says which listings can be shown. */
 export function conditions(
 	filters: Filters,
-	listed: string,
+	canShow: string,
 ): { where: string; values: Array<string | number> } {
-	const where = [listed];
+	const where = [canShow];
 	const values: Array<string | number> = [];
 	const add = (sql: string, ...bound: Array<string | number>): void => {
 		where.push(sql);
@@ -92,7 +99,7 @@ export async function findCommunities(
 	const { where, values } = conditions(filters, shown);
 	const search = filters.q === undefined ? undefined : readSearch(filters.q);
 	if (search === null) {
-		return { total: 0, communities: [] };
+		return { total: 0, communities: [], credits: [] };
 	}
 	// Counting in the same query means the table is read once.
 	const found = db
@@ -119,11 +126,11 @@ export async function findCommunities(
 		>();
 	const [{ results }, settings] = await Promise.all([found, readStatusSettings(db)]);
 
-	const readings = await findReadings(
-		db,
-		results.map(({ id }) => id),
-		today,
-	);
+	const ids = results.map(({ id }) => id);
+	const [readings, credits] = await Promise.all([
+		findReadings(db, ids, today),
+		findCredits(db, { listings: ids }),
+	]);
 	return {
 		total: results[0]?.total ?? 0,
 		communities: results.map((row) => {
@@ -136,5 +143,6 @@ export async function findCommunities(
 				status: findStatus(calculateSignals(row, own, average), checkedAt, today, settings),
 			};
 		}),
+		credits,
 	};
 }

@@ -205,8 +205,14 @@ describe("list page", () => {
 
 	function page(changes: Partial<Community>, query = ""): string {
 		const communities = [{ ...community, ...changes }];
-		const heard = { total: 0, groups: [] };
-		return communityListPage(filters(query), { total: 1, communities }, heard, options, today);
+		const heard = { total: 0, groups: [], credits: [] };
+		return communityListPage(
+			filters(query),
+			{ total: 1, communities, credits: [] },
+			heard,
+			options,
+			today,
+		);
 	}
 
 	it("says when a number is unknown", () => {

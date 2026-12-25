@@ -25,6 +25,8 @@ export interface Find {
 	/** The listing it had before a decision was undone. */
 	community_id: number | null;
 	source: string;
+	/** 0 when nothing from its source may be on the site. */
+	can_display: number;
 	/** The community that mentioned it. */
 	from_id: number | null;
 	from_name: string | null;
@@ -88,7 +90,8 @@ export async function countWaiting(db: D1Database): Promise<Waiting> {
 }
 
 const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.scope, find.scope_reason,
-		find.found_at, find.decision, find.community_id, sources.name AS source, origin.id AS from_id,
+		find.found_at, find.decision, find.community_id, sources.name AS source, sources.can_display,
+		origin.id AS from_id,
 		origin.name AS from_name, origin.language AS from_language, origin.status AS from_status
 	FROM candidates AS find JOIN sources ON sources.id = find.source_id
 	LEFT JOIN communities AS origin ON origin.id = find.found_from`;
@@ -246,14 +249,23 @@ export async function oneFind(db: D1Database, id: number): Promise<Find | undefi
 	return find;
 }
 
-/** What the form starts with: the details of the earlier listing, or what the find itself says. */
+/**
+ * What the form starts with: the details of the earlier listing, or what the find itself says.
+ * A name from a source that may not be displayed is left out, so that the one typed is our own.
+ */
 export async function knownDetails(db: D1Database, find: Find): Promise<TypedDetails> {
 	const earlier = await db
-		.prepare("SELECT name, summary, type, language, region FROM communities WHERE id = ?")
+		.prepare(
+			`SELECT iif(EXISTS (
+					SELECT 1 FROM detail_sources
+					WHERE community_id = id AND detail = 'name' AND withheld = 1
+				), '', name) AS name, summary, type, language, region
+			FROM communities WHERE id = ?`,
+		)
 		.bind(find.community_id)
 		.first<Record<keyof TypedDetails, string | null>>();
 	return {
-		name: earlier?.name ?? find.name ?? "",
+		name: earlier?.name ?? (find.can_display === 1 ? find.name : null) ?? "",
 		summary: earlier?.summary ?? "",
 		type: earlier?.type ?? "",
 		language: earlier?.language ?? "",

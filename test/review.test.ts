@@ -94,11 +94,20 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-	const tables = ["decisions", "removals", "candidates", "checks", "mentions", "communities"];
+	const tables = [
+		"decisions",
+		"removals",
+		"candidates",
+		"checks",
+		"mentions",
+		"detail_sources",
+		"communities",
+	];
 	await db.batch(
 		[...tables, "sources", "settings"].map((table) => db.prepare(`DELETE FROM ${table}`)),
 	);
-	await run(`INSERT INTO sources (id, name) VALUES (1, 'Suggestion form'), (2, 'Mentions')`);
+	await run(`INSERT INTO sources (id, name, can_display) VALUES
+		(1, 'Suggestion form', 1), (2, 'Mentions', 1)`);
 	await run("INSERT INTO settings VALUES ('second_hand_shown_for_days', 1000)");
 	await run(`INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES
 		(1, 'https://harbor.example/', 'harbor.example', 'Harbor', 'measured', 'listed')`);

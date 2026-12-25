@@ -1,4 +1,5 @@
 import type { Details } from "./details.ts";
+import { recordSources } from "./sources.ts";
 
 export type FindDecision = "approved" | "parked" | "rejected" | "adult";
 export type RemovalDecision = "approved" | "rejected";
@@ -27,6 +28,7 @@ async function decide(db: D1Database, statements: Array<D1PreparedStatement>): P
 export interface Obstacles {
 	decision: string;
 	url: string | null;
+	/** Empty too when its source may not be displayed, because the mention can't be shown. */
 	foundFrom: number | null;
 	/** Someone asked us to leave this community out. */
 	isRemoved: number;
@@ -48,10 +50,14 @@ const otherListing = `(
 	SELECT id FROM communities WHERE url_key = find.url_key AND id IS NOT find.community_id
 )`;
 
+const mentionedBy = `(
+	SELECT find.found_from FROM sources WHERE sources.id = find.source_id AND can_display = 1
+)`;
+
 export async function findObstacles(db: D1Database, id: number): Promise<Obstacles | null> {
 	return await db
 		.prepare(
-			`SELECT decision, url, found_from AS foundFrom, ${isRemoved} AS isRemoved,
+			`SELECT decision, url, ${mentionedBy} AS foundFrom, ${isRemoved} AS isRemoved,
 				${otherListing} AS listing
 			FROM candidates AS find WHERE id = ?`,
 		)
@@ -84,7 +90,7 @@ export function list(
 				`INSERT INTO decisions (candidate_id, decision, suggested) VALUES ((
 					SELECT id FROM candidates AS find
 					WHERE id = ?1 AND decision = 'pending' AND NOT ${isRemoved} AND ${otherListing} IS NULL
-						AND (?2 = 'parked' OR url IS NOT NULL OR found_from IS NOT NULL)
+						AND (?2 = 'parked' OR url IS NOT NULL OR ${mentionedBy} IS NOT NULL)
 				), ?2, ${suggested})`,
 			)
 			.bind(id, decision),
@@ -102,6 +108,8 @@ export function list(
 				WHERE id = ?1`,
 			)
 			.bind(id, decision),
+		// Before the details change, because this compares them with what was typed.
+		...recordSources(db, id, details),
 		db
 			.prepare(
 				`UPDATE communities
@@ -120,8 +128,8 @@ export function list(
 			),
 		db
 			.prepare(
-				`INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day)
-				SELECT community_id, found_from, 'name', found_at / 86400 FROM candidates
+				`INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day, source_id)
+				SELECT community_id, found_from, 'name', found_at / 86400, source_id FROM candidates
 				WHERE id = ? AND url IS NULL AND found_from IS NOT NULL
 				ON CONFLICT DO NOTHING`,
 			)

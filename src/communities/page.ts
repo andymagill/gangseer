@@ -4,6 +4,7 @@ import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { kinds, secondHand } from "../kinds.ts";
 import { layout } from "../layout.ts";
+import { creditLines } from "./credits.ts";
 import type { Filters, Sort } from "./filters.ts";
 import {
 	communityAddress,
@@ -366,7 +367,8 @@ export function communityListPage(
 					}`,
 					filters.q !== undefined && html`<p>${orderWords.match}</p>`,
 				)
-			}`,
+			}
+			${creditLines([...list.credits, ...heard.credits])}`,
 	);
 }
 
@@ -392,6 +394,6 @@ export function secondHandListPage(
 			html`${filters.q !== undefined && list.total > 0 && html`<p>${orderWords.match}</p>`}
 			${clear !== undefined && html`<a href="${clear}">Clear filters</a>`}`,
 		)}
-		${pageLinks(filters, list.total)}`,
+		${pageLinks(filters, list.total)} ${creditLines(list.credits)}`,
 	);
 }

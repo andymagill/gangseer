@@ -1,0 +1,68 @@
+import type { Html } from "../html.ts";
+import { html } from "../html.ts";
+import { webHost } from "./format.ts";
+
+/** What a source asks us to show wherever its facts are. */
+export interface Credit {
+	text: string;
+	license: string | null;
+	license_url: string | null;
+}
+
+/** What a page shows about some listings. */
+interface Shown {
+	/** The listings whose details it shows. */
+	listings: Array<number>;
+	/** Listings that it only names, such as one that mentioned a group. */
+	named?: Array<number>;
+	/** The listing whose links it shows. */
+	linksOf?: number;
+}
+
+/**
+ * The credits for a page or list, one for each source however many facts came from it.
+ *
+ * A list also credits the sources of games and tags, because its filters and search use them.
+ */
+export async function findCredits(db: D1Database, shown: Shown): Promise<Array<Credit>> {
+	if (shown.listings.length === 0) {
+		return [];
+	}
+	const { results } = await db
+		.prepare(
+			`SELECT DISTINCT credit_text AS text, license, license_url FROM sources
+			WHERE can_display = 1 AND trim(credit_text) <> '' AND id IN (
+				SELECT source_id FROM detail_sources
+				WHERE community_id IN (SELECT value FROM json_each(?1))
+				UNION SELECT source_id FROM detail_sources
+				WHERE community_id IN (SELECT value FROM json_each(?2)) AND detail = 'name'
+				UNION SELECT source_id FROM mentions
+				WHERE community_id IN (SELECT value FROM json_each(?1))
+				UNION SELECT source_id FROM community_links WHERE community_id = ?3
+			)
+			ORDER BY text`,
+		)
+		.bind(JSON.stringify(shown.listings), JSON.stringify(shown.named ?? []), shown.linksOf ?? null)
+		.all<Credit>();
+	return results;
+}
+
+function line({ text, license, license_url: url }: Credit): Html {
+	const terms =
+		url !== null && webHost(url) !== null
+			? html`<a href="${url}" rel="license nofollow noopener">${license ?? "License"}</a>`
+			: license;
+	return html`<p class="quiet">${text}${terms !== null && html` (${terms})`}</p>`;
+}
+
+/** Below the facts. Two lists on one page can credit the same source, which is then named once. */
+export function creditLines(credits: Array<Credit>): Html | false {
+	const different = new Map(credits.map((credit) => [JSON.stringify(credit), credit]));
+	return (
+		different.size > 0 &&
+		html`<section class="panel credits" aria-labelledby="credits">
+			<h2 id="credits">Credits</h2>
+			${[...different.values()].map((credit) => line(credit))}
+		</section>`
+	);
+}

@@ -515,6 +515,7 @@ describe("saving a suggestion", () => {
 			"decisions",
 			"candidates",
 			"mentions",
+			"detail_sources",
 			"communities",
 			"sources",
 			"settings",
@@ -522,7 +523,7 @@ describe("saving a suggestion", () => {
 		];
 		await db.batch([
 			...tables.map((table) => db.prepare(`DELETE FROM ${table}`)),
-			db.prepare("INSERT INTO sources (id, name) VALUES (1, 'Mentions')"),
+			db.prepare("INSERT INTO sources (id, name, can_display) VALUES (1, 'Mentions', 1)"),
 			db.prepare(
 				"INSERT INTO communities (id, url, url_key, name, evidence) VALUES (9, 'https://harbor.example/', 'harbor.example', 'Harbor', 'measured')",
 			),

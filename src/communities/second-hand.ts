@@ -1,5 +1,7 @@
+import type { Credit } from "./credits.ts";
+import { findCredits } from "./credits.ts";
 import type { Filters } from "./filters.ts";
-import { conditions, pageSize, shown } from "./query.ts";
+import { conditions, listed, pageSize, shown } from "./query.ts";
 import { matches, matchOrder, matchValues, readSearch } from "./search.ts";
 import type { Topics } from "./topics.ts";
 import { findTopics } from "./topics.ts";
@@ -34,14 +36,20 @@ export interface SecondHandList {
 	/** How many groups match, on all pages. */
 	total: number;
 	groups: Array<SecondHandGroup>;
+	credits: Array<Credit>;
 }
 
 export interface SecondHandDetails
 	extends Omit<SecondHandGroup, "heard" | "heardFromOthers">, Topics {
 	mentions: Array<Mention>;
+	credits: Array<Credit>;
 }
 
-const secondHand = "status = 'listed' AND evidence = 'second-hand'";
+const secondHand = `${listed} AND evidence = 'second-hand'`;
+
+/** Leaves out mentions from a source that may not be displayed. */
+const canShowMention = `(mentions.source_id IS NULL
+	OR mentions.source_id IN (SELECT id FROM sources WHERE can_display = 1))`;
 
 /**
  * The groups with a recent enough mention, and the latest one. Only listed communities count.
@@ -52,7 +60,7 @@ function recentlyHeard(where = "true"): string {
 	return `SELECT community_id AS group_id, mentioned_by AS heard_from,
 			max(last_seen_day) AS heard_day, count(*) AS mentions
 		FROM mentions JOIN communities ON communities.id = mentioned_by
-		WHERE ${shown} AND ${where}
+		WHERE ${shown} AND ${canShowMention} AND ${where}
 		GROUP BY community_id
 		HAVING heard_day >= ? - (SELECT value FROM settings WHERE name = 'second_hand_shown_for_days')`;
 }
@@ -77,7 +85,7 @@ async function find(
 	limit: number,
 	offset: number,
 	query?: string,
-): Promise<SecondHandList> {
+): Promise<Omit<SecondHandList, "credits">> {
 	const search = query === undefined ? undefined : readSearch(query);
 	if (search === null) {
 		return { total: 0, groups: [] };
@@ -136,17 +144,23 @@ export async function findSecondHandGroups(
 	limit: number,
 	offset = 0,
 ): Promise<SecondHandList> {
-	// We don't know how big any of them are.
-	return filters.size === undefined
-		? find(
-				db,
-				{ sql: recentlyHeard(), values: [today] },
-				conditions(filters, secondHand),
-				limit,
-				offset,
-				filters.q,
-			)
-		: { total: 0, groups: [] };
+	if (filters.size !== undefined) {
+		// We don't know how big any of them are.
+		return { total: 0, groups: [], credits: [] };
+	}
+	const { total, groups } = await find(
+		db,
+		{ sql: recentlyHeard(), values: [today] },
+		conditions(filters, secondHand),
+		limit,
+		offset,
+		filters.q,
+	);
+	const credits = await findCredits(db, {
+		listings: groups.map(({ id }) => id),
+		named: groups.map(({ heard }) => heard.id),
+	});
+	return { total, groups, credits };
 }
 
 /** The groups that one community mentioned recently. */
@@ -177,7 +191,7 @@ export async function findSecondHandGroup(
 				AND id IN (SELECT group_id FROM (${recentlyHeard("community_id = ?")}))`,
 		)
 		.bind(id, id, today)
-		.first<Omit<SecondHandDetails, "mentions" | keyof Topics>>();
+		.first<Omit<SecondHandDetails, "mentions" | "credits" | keyof Topics>>();
 	if (group === null) {
 		return null;
 	}
@@ -186,12 +200,16 @@ export async function findSecondHandGroup(
 			.prepare(
 				`SELECT id, name, language, how, last_seen_day AS day
 				FROM mentions JOIN communities ON communities.id = mentioned_by
-				WHERE community_id = ? AND ${shown}
+				WHERE community_id = ? AND ${shown} AND ${canShowMention}
 				ORDER BY last_seen_day DESC, name COLLATE NOCASE`,
 			)
 			.bind(id)
 			.all<Mention>(),
 		findTopics(db, id),
 	]);
-	return { ...group, mentions: mentions.results, ...topics };
+	const credits = await findCredits(db, {
+		listings: [id],
+		named: mentions.results.map((mention) => mention.id),
+	});
+	return { ...group, mentions: mentions.results, credits, ...topics };
 }

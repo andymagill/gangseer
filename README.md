@@ -27,4 +27,10 @@ The code is public and the data is not. Community data, source lists, scoring we
 
 ## License
 
-No license has been chosen yet. Until one is added, the code is publicly visible but no permission is given to reuse it. The license will cover the code only, and the data will have separate terms.
+The code is licensed under the [Apache License 2.0](LICENSE).
+
+The license does not cover:
+
+- **Community data.** It is not in this repository, and it will have separate terms.
+- **The logo and the drawn art**, including the scripts in `art/` that draw it. They are all rights reserved. The [credits](CREDITS.md) list who made each picture, font and sprite, and its terms.
+- **The Gangseer name.** The license gives no right to use it, as section 6 of the license says.

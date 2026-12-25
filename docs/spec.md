@@ -185,6 +185,5 @@ Scraping can be slowed but not fully prevented, so the site limits what is open 
 
 ## Open questions
 
-- Which license should the code use?
 - Which languages matter most after English?
 - Can the timer-driven crawler stay within Cloudflare's free plan when reading real pages?

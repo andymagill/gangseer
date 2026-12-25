@@ -1,0 +1,534 @@
+import { webHost } from "../communities/community-page.ts";
+import { communityAddress } from "../communities/filters.ts";
+import { dayRange, needsMoreFonts, plural } from "../communities/format.ts";
+import type { Html } from "../html.ts";
+import { html } from "../html.ts";
+import { kinds } from "../kinds.ts";
+import { layout } from "../layout.ts";
+import type { Obstacles } from "./decide.ts";
+import type { Problems, TypedDetails } from "./details.ts";
+import { longestName, longestSummary } from "./details.ts";
+import type { Duplicate, Find, Made, Removal, Waiting } from "./queue.ts";
+import { pageSize } from "./queue.ts";
+
+/** What the page says after a decision. The address only holds the word, never the text. */
+export const notices = {
+	approved: "Approved. The listing is on the site.",
+	parked: "Parked. It is saved as a single-game community and not shown.",
+	rejected: "Rejected.",
+	adult: "Marked as adult content. It is not listed.",
+	undone: "Undone. It is waiting for a decision again.",
+	accepted: "Request accepted. The listing is off the site and won't be added again.",
+	refused: "Request rejected. If it had hidden the listing, that is shown again.",
+} as const;
+
+export type Notice = keyof typeof notices;
+
+export function signInPage(problem?: string): string {
+	return layout({
+		title: `${problem === undefined ? "" : "Not sent: "}Sign in - Gangseer`,
+		content: html`<section class="panel intro">
+			<h1>Sign in</h1>
+			<p>This page is for the owner of the site.</p>
+			<form class="form" method="post" action="/review/sign-in#main">
+				<div class="field">
+					<label for="key">Key</label>
+					${problem !== undefined && html`<p class="problem" id="key-problem"><strong>Not sent.</strong> ${problem}</p>`}
+					<input
+						id="key"
+						name="key"
+						type="password"
+						required
+						autocomplete="current-password"
+						${problem !== undefined && html` aria-invalid="true" aria-describedby="key-problem"`}
+					/>
+				</div>
+				<button class="button main-button" type="submit">Sign in</button>
+			</form>
+		</section>`,
+	});
+}
+
+/** A short answer, such as when a page doesn't exist. */
+export function messagePage(title: string, text: string, back = "/review"): string {
+	return layout({
+		title: `${title} - Gangseer`,
+		content: html`<section class="panel intro">
+			<h1>${title}</h1>
+			<p>${text}</p>
+			<p><a class="button" href="${back}">Back to the queue</a></p>
+		</section>`,
+	});
+}
+
+const tabs = [
+	{ address: "/review", label: "Finds", count: "finds" },
+	{ address: "/review/removals", label: "Removals", count: "removals" },
+	{ address: "/review/decisions", label: "Decisions", count: undefined },
+] as const;
+
+type Tab = (typeof tabs)[number]["address"];
+
+function shell(page: {
+	tab?: Tab;
+	title: string;
+	waiting: Waiting;
+	notice?: string;
+	moreFonts: boolean;
+	content: Html;
+}): string {
+	const { waiting, notice } = page;
+	return layout({
+		title: `${notice === undefined ? "" : `${notice} `}${page.title} - Gangseer`,
+		moreFonts: page.moreFonts,
+		content: html`<section class="panel intro">
+				<div class="count">
+					<h1>Review queue</h1>
+					<form method="post" action="/review/sign-out">
+						<button class="button" type="submit">Sign out</button>
+					</form>
+				</div>
+				${notice !== undefined && html`<p class="notice"><strong>${notice}</strong></p>`}
+				<p>
+					<strong>${plural(waiting.finds, "find", "finds")}</strong> and
+					<strong>${plural(waiting.removals, "removal request", "removal requests")}</strong>
+					${waiting.finds + waiting.removals === 1 ? "is" : "are"} waiting. Public pages can take
+					ten minutes to follow a decision.
+				</p>
+				<nav aria-label="Review queue">
+					<ul class="review-tabs">
+						${tabs.map(
+							({ address, label, count }) =>
+								html`<li>
+									<a
+										class="button"
+										href="${address}"
+										${address === page.tab && html` aria-current="page"`}
+										>${label}${count !== undefined && ` (${waiting[count]})`}</a
+									>
+								</li>`,
+						)}
+					</ul>
+				</nav>
+			</section>
+			${page.content}`,
+	});
+}
+
+function pages(address: Tab, page: number, hasNext: boolean): Html | false {
+	return (
+		(page > 1 || hasNext) &&
+		html`<nav class="pages" aria-label="Pages">
+			${page > 1 && html`<a class="button" href="${address}?page=${page - 1}">Previous</a>`}
+			<span>Page ${page}</span>
+			${hasNext && html`<a class="button" href="${address}?page=${page + 1}">Next</a>`}
+		</nav>`
+	);
+}
+
+function date(at: number): Html {
+	const day = Math.floor(at / 86_400);
+	return html`<time datetime="${new Date(at * 1000).toISOString()}">${dayRange(day, day)}</time>`;
+}
+
+/** The whole address, because its path matters. Only a web address becomes a link. */
+function outside(address: string): Html {
+	return webHost(address) === null
+		? html`<span class="address">${address}</span>`
+		: html`<a class="address" href="${address}" rel="noreferrer noopener">${address}</a>`;
+}
+
+function title(name: string | null, language: string | null = null): Html {
+	return name === null
+		? html`<h3>No name given</h3>`
+		: html`<h3
+				${needsMoreFonts(name) && html` class="other-script"`}
+				${language !== null && html` lang="${language}"`}
+			>
+				<bdi>${name}</bdi>
+			</h3>`;
+}
+
+function named(name: string, language: string | null): Html {
+	return html`<bdi ${language !== null && html` lang="${language}"`}>${name}</bdi>`;
+}
+
+const kindsOfDuplicate = { listing: "Listing", find: "Find", removal: "Removal request" };
+
+const findStatuses: Record<string, string> = {
+	pending: "waiting",
+	approved: "approved",
+	parked: "parked as single-game",
+	rejected: "rejected",
+	adult: "marked as adult content",
+};
+
+function duplicate(known: Duplicate): Html {
+	const status =
+		known.kind === "find" ? (findStatuses[known.status] ?? known.status) : known.status;
+	const address = known.url ?? known.url_key;
+	return html`<li>
+		${kindsOfDuplicate[known.kind]}, ${status}, ${known.why.join(" and ")}:
+		${known.name !== null && named(known.name, known.language)}
+		${address !== null && outside(address)}
+		${
+			known.kind === "listing" &&
+			known.status === "listed" &&
+			known.id !== null &&
+			html`(<a href="${communityAddress(known.id)}">its page here</a>)`
+		}
+	</li>`;
+}
+
+/** Where a find came from, and what else we know that looks like it. */
+function about(find: Find): Html {
+	return html`${find.url === null ? html`<p>No address, known only by name</p>` : html`<p>${outside(find.url)}</p>`}
+		<p class="quiet">
+			From ${find.source},
+			${
+				find.from_id !== null &&
+				find.from_name !== null &&
+				html`mentioned by
+				${
+					find.from_status === "listed"
+						? html`<a href="${communityAddress(find.from_id)}"
+								>${named(find.from_name, find.from_language)}</a
+							>`
+						: html`${named(find.from_name, find.from_language)} (${find.from_status})`
+				},`
+			}
+			found ${date(find.found_at)}
+		</p>
+		${find.scope === "single" && html`<p>It looks like a single-game community.</p>`}
+		${find.community_id !== null && html`<p>It had a listing before. Approving it brings that back, with its number and history.</p>`}
+		${
+			find.duplicates.shown.length > 0 &&
+			html`<div>
+				<h4>Possible duplicates</h4>
+				<ul class="bullets">
+					${find.duplicates.shown.map((known) => duplicate(known))}
+					${find.duplicates.more && html`<li>And more</li>`}
+				</ul>
+			</div>`
+		}`;
+}
+
+/** Tells the buttons apart for people who hear them one by one. */
+function forWhat(name: string | null, address: string | null): Html {
+	return html`<span class="sr-only"> ${name ?? address}</span>`;
+}
+
+function turnDownButtons(find: Find): Html {
+	const what = forWhat(find.name, find.url);
+	return html`<button class="button" name="decision" value="rejected">Reject${what}</button>
+		<button class="button" name="decision" value="adult">Adult content${what}</button>`;
+}
+
+function anyNeedMoreFonts(texts: Array<string | null>): boolean {
+	return needsMoreFonts(texts.join(""));
+}
+
+function findTexts(find: Find): Array<string | null> {
+	return [find.name, find.from_name, ...find.duplicates.shown.map(({ name }) => name)];
+}
+
+export function findsPage(
+	finds: Array<Find>,
+	waiting: Waiting,
+	page: number,
+	notice?: string,
+): string {
+	return shell({
+		tab: "/review",
+		title: "Review queue",
+		waiting,
+		notice,
+		moreFonts: anyNeedMoreFonts(finds.flatMap((find) => findTexts(find))),
+		content: html`<section class="panel" aria-labelledby="finds">
+				<h2 id="finds">Finds, oldest first</h2>
+				${finds.length === 0 && html`<p>No finds are waiting.</p>`}
+				<ul>
+					${finds.map(
+						(find) =>
+							html`<li class="review-item">
+								${title(find.name)} ${about(find)}
+								<form class="review-actions" method="post" action="/review/finds/${find.id}">
+									<a class="button" href="/review/finds/${find.id}"
+										>Approve or park${forWhat(find.name, find.url)}</a
+									>
+									${turnDownButtons(find)}
+								</form>
+							</li>`,
+					)}
+				</ul>
+			</section>
+			${pages("/review", page, page * pageSize < waiting.finds)}`,
+	});
+}
+
+/** Why a find can't be approved, or nothing when it can. */
+export function obstacle(obstacles: Obstacles): Html | string | undefined {
+	const { decision, url, listing } = obstacles;
+	if (decision !== "pending") {
+		return `Someone decided this already: it is ${findStatuses[decision] ?? decision}. You can undo that under Decisions.`;
+	}
+	if (url !== null && webHost(url) === null) {
+		return "Its address is not a web address, so it can't be listed.";
+	}
+	if (obstacles.isRemoved === 1) {
+		return "Someone asked us to leave this community out, so it can't be listed. If that request was a prank, reject the request first.";
+	}
+	return listing === null
+		? undefined
+		: "Another listing already has this address, so it can't be listed again. You can reject this find.";
+}
+
+/** Without an address, a mention is all the evidence there can be. */
+export function hasEvidence({ url, foundFrom }: Obstacles): boolean {
+	return url !== null || foundFrom !== null;
+}
+
+function detailField(
+	name: "name" | "language" | "region",
+	label: string,
+	hint: string,
+	longest: number,
+	typed: TypedDetails,
+	problems: Problems,
+): Html {
+	const problem = problems[name];
+	return html`<div class="field">
+		<label for="${name}">${label}</label>
+		<p class="quiet" id="${name}-hint">${hint}</p>
+		${problemText(name, problem)}
+		<input
+			id="${name}"
+			name="${name}"
+			value="${typed[name]}"
+			maxlength="${longest}"
+			autocomplete="off"
+			${name === "name" ? html` required dir="auto"` : html` autocapitalize="none" spellcheck="false"`}
+			aria-describedby="${name}-hint${problem !== undefined && ` ${name}-problem`}"
+			${problem !== undefined && html` aria-invalid="true"`}
+		/>
+	</div>`;
+}
+
+function problemText(name: string, problem: string | undefined): Html | false {
+	return (
+		problem !== undefined &&
+		html`<p class="problem" id="${name}-problem"><strong>Not sent.</strong> ${problem}</p>`
+	);
+}
+
+/** The details of a find, with the form that lists it. */
+export function findPage(
+	find: Find,
+	obstacles: Obstacles,
+	waiting: Waiting,
+	typed: TypedDetails,
+	problems: Problems = {},
+): string {
+	const blocked = obstacle(obstacles);
+	const canApprove = hasEvidence(obstacles);
+	const hasProblems = Object.keys(problems).length > 0;
+	const form = html`<form class="form" method="post" action="/review/finds/${find.id}#find">
+		${detailField("name", "Name", "As the community writes it", longestName, typed, problems)}
+		<div class="field">
+			<label for="summary">Summary (optional)</label>
+			<p class="quiet" id="summary-hint">
+				One sentence in your own words, up to ${longestSummary} characters
+			</p>
+			${problemText("summary", problems.summary)}
+			<textarea
+				id="summary"
+				name="summary"
+				rows="3"
+				maxlength="${longestSummary}"
+				dir="auto"
+				aria-describedby="summary-hint${problems.summary !== undefined && " summary-problem"}"
+				${problems.summary !== undefined && html` aria-invalid="true"`}
+			>
+${typed.summary}</textarea>
+		</div>
+		<div class="field">
+			<label for="type">Kind of group</label>
+			${problemText("type", problems.type)}
+			<select
+				id="type"
+				name="type"
+				${problems.type !== undefined && html` aria-invalid="true" aria-describedby="type-problem"`}
+			>
+				<option value="">Unknown</option>
+				${kinds.map(
+					({ type, label }) =>
+						html`<option value="${type}" ${type === typed.type && html` selected`}>
+							${label}
+						</option>`,
+				)}
+			</select>
+		</div>
+		${detailField("language", "Language (optional)", "A code, such as en, ja or pt-BR", 35, typed, problems)}
+		${detailField("region", "Country or region (optional)", "Two letters, such as BR. Leave it empty for a worldwide community.", 2, typed, problems)}
+		${!canApprove && html`<p>We have no address for it and nobody mentioned it, so there is nothing to base a listing on. It can only be parked.</p>`}
+		<div class="review-actions">
+			${canApprove && html`<button class="button main-button" name="decision" value="approved">Approve and list</button>`}
+			<button class="button" name="decision" value="parked">Park as single-game</button>
+		</div>
+		<p class="quiet">
+			${
+				find.url === null
+					? "It will be listed as second-hand, because we know it only from a mention. It shows while the community that mentioned it is listed and the mention is recent enough."
+					: "It will be listed without numbers. The crawler doesn't visit it until you allow that, which docs/setup.md explains."
+			}
+		</p>
+	</form>`;
+	return shell({
+		title: `${hasProblems ? "Not sent: " : ""}Approve or park`,
+		waiting,
+		moreFonts: anyNeedMoreFonts([...findTexts(find), typed.name, typed.summary]),
+		content: html`<section class="panel intro" id="find" aria-labelledby="find-heading">
+			<h2 id="find-heading">Approve or park</h2>
+			${title(find.name)} ${about(find)}
+			${blocked === undefined ? form : html`<p class="problem">${blocked}</p>`}
+			${
+				find.decision === "pending" &&
+				html`<h2>Or leave it out</h2>
+					<form class="review-actions" method="post" action="/review/finds/${find.id}">
+						${turnDownButtons(find)}
+					</form>`
+			}
+		</section>`,
+	});
+}
+
+/** What a request did to the listing, and what deciding it does. */
+function removalState(removal: Removal): string {
+	switch (removal.status) {
+		case null:
+			return "We have no listing at this address. Accepting the request keeps it from being added later.";
+		case "listed":
+			return "The listing is still on the site. Accepting the request takes it off.";
+		case "hidden":
+			return removal.hid_listing === 1
+				? "The request hid the listing. Rejecting the request shows it again."
+				: "The listing was already hidden before the request.";
+		default:
+			return `The listing is not on the site: it is ${removal.status}.`;
+	}
+}
+
+export function removalsPage(
+	removals: Array<Removal>,
+	waiting: Waiting,
+	page: number,
+	notice?: string,
+): string {
+	return shell({
+		tab: "/review/removals",
+		title: "Removal requests",
+		waiting,
+		notice,
+		moreFonts: anyNeedMoreFonts(removals.flatMap(({ name, note }) => [name, note])),
+		content: html`<section class="panel" aria-labelledby="removals">
+				<h2 id="removals">Removal requests, oldest first</h2>
+				<p>
+					The note is deleted as soon as you decide, so check it first. Undoing can't bring it back.
+				</p>
+				${removals.length === 0 && html`<p>No requests are waiting.</p>`}
+				<ul>
+					${removals.map((removal) => {
+						const what = forWhat(removal.name, removal.url_key);
+						return html`<li class="review-item">
+							${title(removal.name ?? removal.url_key, removal.language)}
+							<p>${outside(removal.url ?? `https://${removal.url_key}`)}</p>
+							<p class="quiet">Asked on ${date(removal.requested_at)}</p>
+							<p>${removalState(removal)}</p>
+							${
+								removal.note === null
+									? html`<p>No note on how to check it.</p>`
+									: html`<div>
+											<h4>How to check it</h4>
+											<p dir="auto">${removal.note}</p>
+										</div>`
+							}
+							<form class="review-actions" method="post" action="/review/removals">
+								<input type="hidden" name="key" value="${removal.url_key}" />
+								<input type="hidden" name="requested" value="${removal.requested_at}" />
+								<button class="button" name="decision" value="approved">Accept${what}</button>
+								<button class="button" name="decision" value="rejected">Reject${what}</button>
+							</form>
+						</li>`;
+					})}
+				</ul>
+			</section>
+			${pages("/review/removals", page, page * pageSize < waiting.removals)}`,
+	});
+}
+
+function madeText({ decision, is_removal: isRemoval }: Made): string {
+	if (isRemoval === 1) {
+		return {
+			approved: "Removal request accepted",
+			rejected: "Removal request rejected",
+			undone: "Removal request put back",
+			parked: "",
+			adult: "",
+		}[decision];
+	}
+	return {
+		approved: "Approved",
+		parked: "Parked as single-game",
+		rejected: "Rejected",
+		adult: "Marked as adult content",
+		undone: "Put back in the queue",
+	}[decision];
+}
+
+export function decisionsPage(
+	made: Array<Made>,
+	waiting: Waiting,
+	page: number,
+	notice?: string,
+): string {
+	const shown = made.slice(0, pageSize);
+	return shell({
+		tab: "/review/decisions",
+		title: "Decisions",
+		waiting,
+		notice,
+		moreFonts: anyNeedMoreFonts(shown.map(({ name }) => name)),
+		content: html`<section class="panel" aria-labelledby="decisions">
+				<h2 id="decisions">Decisions, latest first</h2>
+				<p>
+					Undo puts a find back in the queue and takes its listing off the site, or makes a removal
+					request wait again with its listing as it was.
+				</p>
+				${shown.length === 0 && html`<p>Nothing has been decided here yet.</p>`}
+				<ul>
+					${shown.map(
+						(item) =>
+							html`<li class="review-item">
+								${title(item.name ?? item.address, item.language)}
+								<p><strong>${madeText(item)}</strong> on ${date(item.decided_at)}</p>
+								${
+									item.name !== null &&
+									item.address !== null &&
+									html`<p class="quiet address">${item.address}</p>`
+								}
+								${
+									item.can_undo === 1 &&
+									item.decision !== "undone" &&
+									html`<form class="review-actions" method="post" action="/review/undo">
+										<button class="button" name="decision" value="${item.id}">
+											Undo${forWhat(item.name, item.address)}
+										</button>
+									</form>`
+								}
+							</li>`,
+					)}
+				</ul>
+			</section>
+			${pages("/review/decisions", page, made.length > pageSize)}`,
+	});
+}

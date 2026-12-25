@@ -9,6 +9,10 @@ const localDatabaseId = "7d3a1c52-6f0e-4b8a-9c41-2e5b8f90a6d7";
 // The db:migrate:live script uses the same one.
 const liveDatabaseId = "285ddf3c-a716-467e-ab51-5dc0c69263aa";
 
+// Opens the review queue on your own computer. The live key is a secret in Cloudflare, and
+// src/review/session.ts says why it isn't declared here.
+const localReviewKey: string = "made-up-review-key-for-local-use-only";
+
 export default defineConfig(({ isPreview, mode }) => ({
 	worker: {
 		name: "gangseer",
@@ -27,6 +31,7 @@ export default defineConfig(({ isPreview, mode }) => ({
 				name: "gangseer",
 				id: mode === "development" ? localDatabaseId : liveDatabaseId,
 			}),
+			...(mode === "development" && { REVIEW_KEY: bindings.text(localReviewKey) }),
 		},
 	},
 }));

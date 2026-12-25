@@ -37,6 +37,7 @@ beforeEach(async () => {
 		"removals",
 		"candidates",
 		"history",
+		"checks",
 		"community_tags",
 		"community_games",
 		"games",
@@ -59,15 +60,18 @@ describe("migrations", () => {
 			.all<{ name: string }>();
 		expect(results.map(({ name }) => name)).toEqual([
 			"candidates",
+			"checks",
 			"communities",
 			"community_games",
 			"community_links",
 			"community_tags",
+			"crawl_days",
 			"d1_migrations",
 			"games",
 			"history",
 			"mentions",
 			"removals",
+			"settings",
 			"sources",
 		]);
 	});

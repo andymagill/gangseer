@@ -1,6 +1,6 @@
 # Reading forum totals
 
-This page is the groundwork for [#11](https://github.com/andymagill/gangseer/issues/11). It says how to recognize each common forum package, where it shows public totals, and what to read when it shows none.
+This page is the reference for `src/crawler/forums.ts`. It says how to recognize each common forum package, where it shows public totals, and what to read when it shows none.
 
 Discourse, phpBB and SMF were checked against their source code in December 2026: Discourse `main`, phpBB `3.3.x` and SMF `release-2.1`. XenForo and Invision Community are closed source, and their sites refuse automated visits, so those sections are marked **Unconfirmed**. Check them against a test install before relying on them.
 
@@ -88,6 +88,7 @@ The info center also shows "Most Online Today" and "Most Online Ever" with a dat
 
 **Unconfirmed.** Nothing here has been checked against XenForo's code or pages.
 
+- **What the code reads:** totals from `dl` elements with the classes `count--messages` and `count--users`, which don't depend on the language. The latest date comes from `<time datetime="…">`.
 - **Recognize it:** the `<html>` tag carries `id="XF"` and a `data-xf` attribute with the version, such as `data-xf="2.3"`. The footer often says "Community platform by XenForo®".
 - **Totals:** a "Forum statistics" widget on the forum list, with label and value pairs for threads, messages and members, likely in `<dl class="pairs">` markup. "Messages" includes the first post of each thread. A second widget gives members and guests online.
 - **Numbers:** written in the board language's style. Thread lists abbreviate counts, such as "1.2K", so read totals only from the widget.
@@ -127,7 +128,7 @@ To read a total:
 
 Use the page's `lang` attribute to check the result. A German page with `1,234` is unusual and worth logging.
 
-**To decide:** how to store a rounded figure such as "12.3k". Storing it as 12,300 with a "rounded" mark would keep Invision boards in the list. Storing it as missing would be safer, but would leave Invision boards with no totals.
+Rounded figures count as missing. A rounded total hides most of the change between two readings, so it can't show activity. Invision boards therefore have dates but no totals.
 
 ## What never to store
 
@@ -135,11 +136,4 @@ Every package shows names next to its totals: the newest member, members online,
 
 ## Made-up test pages
 
-The tests for #11 need one small made-up page per package, following the snippets above. Each should use an invented community name and invented numbers, and include:
-
-- the statistics block with numbers in at least two styles, such as `12,345` and `12.345`
-- a newest member and an online list, so a test can show the names are dropped
-- a version with the block missing, which should give missing totals, not zeros
-- for SMF, a translation that puts the numbers in a different order
-
-Do not copy real pages, even in part.
+The tests use small made-up pages with invented names and numbers, in `test/made-up.ts`. Do not copy real pages, even in part.

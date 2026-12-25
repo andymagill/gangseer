@@ -9,6 +9,8 @@ import { findCommunities, pageSize } from "./communities/query.ts";
 import { findSecondHandGroup, findSecondHandGroups, wallSize } from "./communities/second-hand.ts";
 import { secondHandPage } from "./communities/second-hand-page.ts";
 import { crawlerPage } from "./crawler/page.ts";
+import { readRemoval, remove, removePage } from "./forms/remove.ts";
+import { submit, submitPage } from "./forms/submit.ts";
 import { homePage } from "./home.ts";
 import { answerCheck, guard } from "./visitors/guard.ts";
 import { currentVisitorSettings } from "./visitors/settings.ts";
@@ -26,6 +28,11 @@ const securityHeaders = {
 // Cloudflare keeps a page for ten minutes. Browsers always ask again, because a page they had
 // saved could refer to files that a newer version of the site has replaced.
 const pageCache = "public, max-age=0, s-maxage=600";
+
+const forms = new Set(["/submit", "/remove"]);
+
+/** In bytes. Letters outside English take up to nine in a sent form. */
+const longestForm = 10_000;
 
 function page(body: string, headers?: Record<string, string>): Response {
 	return new Response(body, {
@@ -82,6 +89,34 @@ async function community(id: number, env: Env): Promise<Response> {
 	return secondHand === null
 		? notFound()
 		: page(secondHandPage(secondHand, today), { "X-Robots-Tag": "noindex" });
+}
+
+/** Shows a form, or takes in what was sent. */
+async function form(request: Request, url: URL, env: Env): Promise<Response> {
+	const removal = url.pathname === "/remove";
+	if (request.method !== "POST") {
+		return removal
+			? page(
+					removePage(readRemoval(url.searchParams)),
+					url.search === "" ? {} : { "X-Robots-Tag": "noindex" },
+				)
+			: page(submitPage());
+	}
+	// Browsers always say which site a form was sent from.
+	if (request.headers.get("Origin") !== url.origin) {
+		return new Response("Please send this from the form on our own site", {
+			status: 403,
+			headers: securityHeaders,
+		});
+	}
+	const body = await request.arrayBuffer();
+	if (body.byteLength > longestForm) {
+		return new Response("That is too much text", { status: 413, headers: securityHeaders });
+	}
+	const values = new URLSearchParams(new TextDecoder().decode(body));
+	const answer = await (removal ? remove : submit)(env.DB, values);
+	const response = page(answer.body, { "Cache-Control": "no-store" });
+	return new Response(response.body, { status: answer.status, headers: response.headers });
 }
 
 /**
@@ -145,7 +180,8 @@ export default {
 
 		// All pages with community data are at or below /communities, which is what the check guards.
 		const guarded = url.pathname === "/communities" || communityId(url) !== undefined;
-		if (!["/", "/crawler"].includes(url.pathname) && !guarded) {
+		const isForm = forms.has(url.pathname);
+		if (!["/", "/crawler"].includes(url.pathname) && !guarded && !isForm) {
 			return notFound();
 		}
 		if (guarded && request.method === "POST") {
@@ -154,15 +190,20 @@ export default {
 				return answer;
 			}
 		}
-		if (request.method !== "GET" && request.method !== "HEAD") {
+		if (!["GET", "HEAD", ...(isForm ? ["POST"] : [])].includes(request.method)) {
 			return new Response("Method not allowed", {
 				status: 405,
-				headers: { ...securityHeaders, Allow: "GET, HEAD" },
+				headers: { ...securityHeaders, Allow: isForm ? "GET, HEAD, POST" : "GET, HEAD" },
 			});
 		}
-		const response = guarded
-			? await guardedPage(request, url, env, ctx)
-			: page(url.pathname === "/" ? homePage() : crawlerPage());
+		let response: Response;
+		if (guarded) {
+			response = await guardedPage(request, url, env, ctx);
+		} else if (isForm) {
+			response = await form(request, url, env);
+		} else {
+			response = page(url.pathname === "/" ? homePage() : crawlerPage());
+		}
 		return request.method === "HEAD" ? new Response(null, response) : response;
 	},
 

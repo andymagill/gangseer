@@ -16,6 +16,7 @@ export function homePage(): string {
 					groups.
 				</p>
 				<p><a class="button main-button" href="/communities">See all communities</a></p>
+				<p>Know one that we're missing? <a href="/submit">Suggest a community</a>.</p>
 			</section>
 			<nav class="panel" aria-labelledby="kinds">
 				<h2 id="kinds">Kinds of group</h2>

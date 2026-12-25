@@ -1,3 +1,4 @@
+import { removalAddress } from "../forms/remove.ts";
 import { html } from "../html.ts";
 import { secondHand } from "../kinds.ts";
 import { layout } from "../layout.ts";
@@ -57,6 +58,13 @@ export function secondHandPage(group: SecondHandDetails, today: number): string 
 					</ul>
 				</section>
 				${topics(group)}
-			</div>`,
+			</div>
+			${
+				url !== null &&
+				html`<p class="panel">
+					Do you run this group?
+					<a href="${removalAddress(url)}" rel="nofollow">Ask us to remove it</a>.
+				</p>`
+			}`,
 	});
 }

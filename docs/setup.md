@@ -53,7 +53,7 @@ Keep local keys in `.dev.vars` or `.env`. Git ignores both, along with the local
 
 Cloudflare is connected to this repository through [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/). Every merge to `main` builds and deploys the site to <https://gangseer.andymagill.workers.dev>. Cloudflare holds the key it deploys with, so GitHub stores none. Don't add a deploy job to GitHub Actions, because the two would deploy over each other.
 
-The settings are in the Cloudflare dashboard, under Workers & Pages, `gangseer`, Settings, Build. Keep **Enable Preview Builds** off: it builds every branch, drafts included, and the previews would use the live database. Keys used by the running site go in Cloudflare's secret storage.
+The settings are in the Cloudflare dashboard, under Workers & Pages, `gangseer`, Settings, Build. Preview builds are on: Cloudflare builds every branch, drafts included, and the previews use the live database. Keys used by the running site go in Cloudflare's secret storage.
 
 ### Database changes
 
@@ -89,6 +89,8 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `visitor_pass_hours` | How long a pass lasts, up to 24 |
 | `visitor_pages_per_list` | How many pages of a list can be opened |
 | `second_hand_shown_for_days` | How long a second-hand group is shown after its latest mention. Without this setting, none are shown. The crawler doesn't need it. |
+| `submissions_waiting` | How many suggestions can wait for review before the form takes no more. Without it, the form takes none. |
+| `removals_per_day` | How many removal requests in 24 hours can hide a listing by themselves. Without it, every listing stays up until a person decides. |
 
 To set one, open the database in the Cloudflare dashboard, under Storage & Databases, D1, and run this in its console:
 
@@ -127,6 +129,30 @@ UPDATE communities SET evidence = 'measured', url = 'https://forum.example/', ur
 ```
 
 `url_key` is the address as `addressKey` in `src/address.ts` writes it. If the change is refused because that key is taken, the group already has a listing, so set the second-hand row's `status` to `hidden`. Numbers appear after the crawler has checked it, which needs a row in `checks`.
+
+### Suggestions and removal requests
+
+Until the [review queue](https://github.com/andymagill/gangseer/issues/15) is built, look at them in the database's console:
+
+```sql
+SELECT id, url, name, datetime(found_at, 'unixepoch') FROM candidates WHERE decision = 'pending';
+SELECT url_key, note, hid_listing, datetime(requested_at, 'unixepoch') FROM removals WHERE status = 'pending';
+```
+
+To accept a removal request:
+
+```sql
+UPDATE communities SET status = 'removed' WHERE url_key = 'forum.example';
+UPDATE removals SET status = 'approved', decided_at = unixepoch(), note = NULL WHERE url_key = 'forum.example';
+```
+
+To reject one and show the listing again if the request had hidden it:
+
+```sql
+UPDATE communities SET status = 'listed' WHERE status = 'hidden'
+	AND url_key = (SELECT url_key FROM removals WHERE url_key = 'forum.example' AND hid_listing = 1);
+UPDATE removals SET status = 'rejected', decided_at = unixepoch(), note = NULL, hid_listing = 0 WHERE url_key = 'forum.example';
+```
 
 ### Undo a bad deployment
 

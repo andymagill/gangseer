@@ -110,7 +110,7 @@ describe("visitor check", () => {
 		expect(text).not.toContain(secret);
 	});
 
-	it.each(["/", "/crawler"])("leaves %s open to everyone", async (path) => {
+	it.each(["/", "/crawler", "/submit", "/remove"])("leaves %s open to everyone", async (path) => {
 		const response = await open(path);
 		expect(response.status).toBe(200);
 		expect(await response.text()).not.toContain("Quick check");

@@ -382,6 +382,7 @@ h2 {
 .filters input,
 .filters select,
 .field input,
+.field select,
 .field textarea {
 	width: 100%;
 	height: 46px;
@@ -780,6 +781,63 @@ h3:has(+ .topics) {
 	justify-content: center;
 	gap: 14px;
 	color: #fff;
+}
+
+/* Review queue */
+
+.review-tabs,
+.review-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 14px;
+}
+
+.review-tabs [aria-current] {
+	background-color: var(--selected);
+}
+
+.notice {
+	padding: 8px 12px;
+	border-left: 6px solid var(--text);
+	background: var(--slot);
+}
+
+.review-item {
+	display: grid;
+	gap: 8px;
+	padding: 18px 0;
+	overflow-wrap: anywhere;
+}
+
+.review-item + .review-item {
+	border-top: 3px solid var(--slot);
+}
+
+.review-item h3,
+#find h3 {
+	font-size: 16px;
+	overflow-wrap: anywhere;
+}
+
+.review-item h4,
+#find h4 {
+	margin: 0 0 4px;
+}
+
+.review-item .review-actions {
+	margin-top: 6px;
+}
+
+.review-item h3.other-script,
+#find h3.other-script {
+	font-family: var(--other-script-font);
+	font-size: 23px;
+	line-height: 1.2;
+}
+
+.review-item .address,
+.intro .address {
+	overflow-wrap: anywhere;
 }
 
 @media (min-width: 1700px) {

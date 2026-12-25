@@ -7,6 +7,7 @@ export default defineConfig({
 			config: true,
 			miniflare: {
 				bindings: {
+					REVIEW_KEY: "made-up-review-key-for-the-tests-only",
 					TURNSTILE_SITE_KEY: "made-up-site-key",
 					TURNSTILE_SECRET_KEY: "made-up-secret",
 				},

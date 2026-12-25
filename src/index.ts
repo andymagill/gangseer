@@ -12,6 +12,7 @@ import { crawlerPage } from "./crawler/page.ts";
 import { readRemoval, remove, removePage } from "./forms/remove.ts";
 import { submit, submitPage } from "./forms/submit.ts";
 import { homePage } from "./home.ts";
+import { isReview, review } from "./review/review.ts";
 import { answerCheck, guard } from "./visitors/guard.ts";
 import { currentVisitorSettings } from "./visitors/settings.ts";
 
@@ -177,6 +178,9 @@ async function guardedPage(
 export default {
 	async fetch(request, env, ctx): Promise<Response> {
 		const url = new URL(request.url);
+		if (isReview(url)) {
+			return review(request, url, env, securityHeaders);
+		}
 
 		// All pages with community data are at or below /communities, which is what the check guards.
 		const guarded = url.pathname === "/communities" || communityId(url) !== undefined;

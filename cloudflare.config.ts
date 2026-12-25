@@ -16,6 +16,10 @@ const testKeys = {
 	TURNSTILE_SECRET_KEY: bindings.text("1x0000000000000000000000000000000AA"),
 };
 
+// Opens the review queue on your own computer. The live key is a secret in Cloudflare, and
+// src/review/session.ts says why it isn't declared here.
+const localReviewKey: string = "made-up-review-key-for-local-use-only";
+
 export default defineConfig(({ isPreview, mode }) => ({
 	worker: {
 		name: "gangseer",
@@ -40,7 +44,7 @@ export default defineConfig(({ isPreview, mode }) => ({
 				name: "gangseer",
 				id: mode === "development" ? localDatabaseId : liveDatabaseId,
 			}),
-			...(mode === "development" && testKeys),
+			...(mode === "development" && { ...testKeys, REVIEW_KEY: bindings.text(localReviewKey) }),
 		},
 	},
 }));

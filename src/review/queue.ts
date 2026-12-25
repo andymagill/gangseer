@@ -1,3 +1,4 @@
+import type { Scope } from "../sorting/scope.ts";
 import type { TypedDetails } from "./details.ts";
 import { isLatest } from "./decide.ts";
 
@@ -16,8 +17,9 @@ export interface Find {
 	url: string | null;
 	url_key: string | null;
 	name: string | null;
-	/** What discovery made of it, before anyone looked. */
-	scope: "multi" | "single" | "unclear";
+	/** What sorting made of it, and why. Without a reason it was never sorted. */
+	scope: Scope;
+	scope_reason: string | null;
 	found_at: number;
 	decision: string;
 	/** The listing it had before a decision was undone. */
@@ -68,6 +70,8 @@ export interface Made {
 	id: number;
 	decision: "approved" | "parked" | "rejected" | "adult" | "undone";
 	decided_at: number;
+	/** What sorting had suggested by then. */
+	suggested: Scope | null;
 	is_removal: number;
 	name: string | null;
 	language: string | null;
@@ -85,8 +89,9 @@ export async function countWaiting(db: D1Database): Promise<Waiting> {
 	return row ?? { finds: 0, removals: 0 };
 }
 
-const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.scope, find.found_at,
-		find.decision, find.community_id, sources.name AS source, sources.can_display, origin.id AS from_id,
+const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.scope, find.scope_reason,
+		find.found_at, find.decision, find.community_id, sources.name AS source, sources.can_display,
+		origin.id AS from_id,
 		origin.name AS from_name, origin.language AS from_language, origin.status AS from_status
 	FROM candidates AS find JOIN sources ON sources.id = find.source_id
 	LEFT JOIN communities AS origin ON origin.id = find.found_from`;
@@ -287,7 +292,8 @@ export async function waitingRemovals(db: D1Database, page: number): Promise<Arr
 export async function decisionsMade(db: D1Database, page: number): Promise<Array<Made>> {
 	const { results } = await db
 		.prepare(
-			`SELECT made.id, made.decision, made.decided_at, made.removal_key IS NOT NULL AS is_removal,
+			`SELECT made.id, made.decision, made.decided_at, made.suggested,
+				made.removal_key IS NOT NULL AS is_removal,
 				coalesce(listing.name, find.name) AS name, listing.language,
 				coalesce(find.url, made.removal_key) AS address,
 				made.decision = coalesce(find.decision, removals.status) AND ${isLatest} AS can_undo

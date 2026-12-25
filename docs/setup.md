@@ -95,6 +95,17 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `second_hand_shown_for_days` | How long a second-hand group is shown after its latest mention. Without this setting, none are shown. The crawler doesn't need it. |
 | `submissions_waiting` | How many suggestions can wait for review before the form takes no more. Without it, the form takes none. |
 | `removals_per_day` | How many removal requests in 24 hours can hide a listing by themselves. Without it, every listing stays up until a person decides. |
+| `sorting_min_sections` | The fewest sections a page must show before [sorting](#sorting-finds) judges it. A game also has to be compared with this many sections that aren't general, such as news, before it can dominate. |
+| `sorting_min_games` | The fewest unrelated games that the sections must name for a community to be multi-game by content, at least 2 |
+| `sorting_dominant_percent` | The share of the sections, from 1 to 100, from which one game dominates |
+| `sorting_min_purpose_sections` | How many sections have to fit a purpose that the title or description names. 0 trusts the title and description alone. |
+| `status_checked_within_days` | How old the latest check can be for a status. Keep it above `crawler_dormant_every_days`, or dormant communities lose their status between checks. |
+| `status_dormant_after_days`, `status_archived_after_days` | Days without a post after which a community is dormant, and archived. The second has to be higher. |
+| `status_growing_percent` | How many percent more posts than in the four weeks before count as growing |
+| `status_growing_posts` | The fewest posts in the latest four weeks that can count as growing |
+| `status_steady_weeks` | In how many of the last eight weeks a steady community has new posts. With fewer, it is quiet. |
+
+The crawler doesn't need the settings that start with `status_`. While one of them is missing or invalid, every status shows as not yet known, and the log names the setting.
 
 To set one, open the database in the Cloudflare dashboard, under Storage & Databases, D1, and run this in its console:
 
@@ -183,6 +194,15 @@ What each decision does:
 - Approving never lets the crawler visit. Until you add a row to [`checks`](#the-crawler), the listing has no numbers. Undoing an approval deletes that row.
 - Public pages can take ten minutes to follow.
 - Decisions made with SQL in the console are not in the list and can't be undone there.
+
+### Sorting finds
+
+Sorting suggests whether a find is multi-game, single-game or unclear. It is not in use yet: nothing opens the pages of finds, because the crawler is approved for its trial only. The code that opens them later has to call `sortFetchedLead` in `src/sorting/sort.ts` with each page.
+
+- While one of the four `sorting_` settings is missing or makes no sense, every suggestion is unclear.
+- It only recognizes games in the `games` table, so it needs names there, also in other languages, before it can tell much. A site about games it doesn't know is unclear.
+- It doesn't recognize publishers yet. A publisher's community is multi-game only if its sections show that.
+- The first page under **Decisions** shows how often you agreed. Each decision keeps the suggestion it was made with, so sorting a find again later doesn't change the count.
 
 ### Undo a bad deployment
 

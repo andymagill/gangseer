@@ -13,7 +13,7 @@ This is the public specification. It describes the product and the method. Tunab
 
 ### Later
 
-- Leaderboards and status labels, once enough readings have built up
+- Leaderboards, once enough readings have built up
 - Owners claiming a community. At first they can only submit one or ask for its removal.
 - Single-game communities, which are saved when found but not shown
 - An interface in languages other than English
@@ -44,7 +44,7 @@ A community counts as multi-game when either is true:
 - **Purpose:** it is about a genre, platform, publisher, language, region, audience or play style.
 - **Content:** its sections cover several unrelated games, and no single game dominates.
 
-A series counts as one game. Unclear cases go to a person. Single-game finds are stored as "parked", so they can be shown later without being found again.
+A series counts as one game. Each find gets a suggestion, multi-game, single-game or unclear, from the title, description and section names of its forum index or front page. The words for genres, platforms and so on are public, and the thresholds are private. A single sign is not enough: when little can be read, when nothing on the page is known, or when the signs disagree, the answer is unclear. Unclear cases go to a person. Single-game finds are stored as "parked", so they can be shown later without being found again.
 
 Adult-content communities are left out of the first release.
 
@@ -114,9 +114,11 @@ Anyone can suggest a community at `/submit` and ask for a removal at `/remove`. 
 The owner decides about finds and removal requests at `/review`. There are no accounts: one private key opens it, and it is closed while no key is set.
 
 - Each find shows its address, where it came from and possible duplicates: listings, other finds and removals at the same site, and listings and finds with the same name.
+- A find that was sorted shows the suggestion and the reason for it. The suggestion decides nothing.
 - A find is approved, rejected, parked as single-game or marked as adult content. A community that asked to be removed can't be approved.
 - A find with an address becomes a measured listing. One known only by name becomes a second-hand listing, and needs a mention by another community.
 - Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
+- The page with decisions counts how often the reviewer agreed with the suggestions, so that their accuracy is known. Undone decisions, rejected finds and adult content don't count.
 - Approving a community doesn't let the crawler visit it. That is a separate decision.
 
 ## Calculated signals
@@ -126,11 +128,24 @@ The owner decides about finds and removal requests at `/review`. There are no ac
 | Posts per day | How busy it is |
 | Freshness | Time since the latest post |
 | Intensity | Posts compared with the number of members |
-| Steadiness | How regularly there are new posts |
-| Trend | Recent activity compared with the period before |
+| Steadiness | In how many of the last eight full weeks there were new posts |
+| Trend | Posts in the latest four weeks compared with the four before |
 | Reach | How many listed communities link to it |
 
-A status label sums these up: growing, steady, quiet, dormant or archived.
+A status label sums these up:
+
+| Status | Meaning |
+| --- | --- |
+| Growing | Clearly more posts in the latest four weeks than in the four before |
+| Steady | Not growing, with new posts in enough of the last eight weeks |
+| Quiet | New posts in fewer weeks than that |
+| Dormant | No new post for a long time |
+| Archived | No new post for so long that it is probably only there to read |
+
+- A signal is not yet known until there are enough readings, close enough together, to show it. Nor is it known when deleted posts made the total fall during the time it covers.
+- A status is not yet known when the readings fit more than one, when the latest check is too old, or when a private threshold is missing.
+- The latest visible post isn't trusted when the total rose after it, because the total also counts hidden sections.
+- Signals are worked out when a page is built. The code that does so is in `src/communities/signals.ts` and doesn't read the database.
 
 Leaderboards rank activity, not raw size, so small, lively groups can do well. Planned boards are liveliness, hidden gems, growing and longest running. The website explains what each board measures. Exact weights stay private to make the boards harder to game.
 
@@ -173,8 +188,8 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `community_tags` | Short labels for a community, such as "turn-based" |
 | `community_search` | The full-text index of names, summaries, games and tags |
 | `history` | One small row of whole numbers per reading |
-| `candidates` | Finds waiting for review, where each came from, which lane found it, and the decision |
-| `decisions` | What was decided in the review queue and when, undone decisions included |
+| `candidates` | Finds waiting for review, where each came from, which lane found it, the suggested scope and why, and the decision |
+| `decisions` | What was decided in the review queue and when, undone decisions included, and what the sorting had suggested |
 | `lanes` | Each combination of source, search phrase and language that discovery can use |
 | `lane_weeks` | What each lane cost and produced, in one row per week |
 | `detail_status` | When each detail of a community was last looked for and confirmed, and whether a person corrected it. Never written at an activity reading. |

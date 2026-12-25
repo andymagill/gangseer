@@ -1,13 +1,15 @@
+import { readStatusSettings } from "../settings.ts";
 import type { Credit } from "./credits.ts";
 import { findCredits } from "./credits.ts";
 import type { Filters, Sort } from "./filters.ts";
 import { sizes } from "./filters.ts";
+import { findReadings } from "./history.ts";
+import { recentAverage, totalHeldUntil } from "./readings.ts";
 import { matches, matchOrder, matchValues, readSearch } from "./search.ts";
+import type { Status } from "./signals.ts";
+import { calculateSignals, findStatus } from "./signals.ts";
 
 export const pageSize = 25;
-
-/** Posts a day are averaged over readings from this many days. */
-export const averageDays = 30;
 
 export interface Community {
 	id: number;
@@ -21,6 +23,8 @@ export interface Community {
 	last_post_day: number | null;
 	/** Null until there are two readings to compare. */
 	postsPerDay: number | null;
+	/** Null when it is not yet known. */
+	status: Status | null;
 }
 
 export interface CommunityList {
@@ -87,77 +91,6 @@ export function conditions(
 	return { where: where.join(" AND "), values };
 }
 
-interface Reading {
-	community_id: number;
-	day: number;
-	posts_total: number;
-}
-
-/** Average posts a day, and the days it covers. */
-export interface Average {
-	postsPerDay: number;
-	first: number;
-	last: number;
-}
-
-/**
- * Average posts a day over some readings, oldest first. Null when they can't show it.
- *
- * A check that finds the same total adds no reading, so the last total holds until the latest check.
- */
-export function averagePosts(
-	readings: Array<Pick<Reading, "day" | "posts_total">>,
-	checkedAt: number | null,
-): Average | null {
-	const start = readings[0];
-	const end = readings.at(-1);
-	if (start === undefined || end === undefined) {
-		return null;
-	}
-	const last = Math.max(end.day, Math.floor((checkedAt ?? 0) / 86_400));
-	const posts = end.posts_total - start.posts_total;
-	// A falling total means posts were deleted, which says nothing about how busy it is.
-	return last > start.day && posts >= 0
-		? { postsPerDay: posts / (last - start.day), first: start.day, last }
-		: null;
-}
-
-/**
- * Average posts a day for each community that was checked at least twice. It starts from the total
- * at the start of the period, which can come from an earlier reading.
- */
-async function postsPerDay(
-	db: D1Database,
-	communities: Array<{ id: number; last_checked_at: number | null }>,
-	today: number,
-): Promise<Map<number, number>> {
-	const averages = new Map<number, number>();
-	if (communities.length === 0) {
-		return averages;
-	}
-	const { results } = await db
-		.prepare(
-			`SELECT community_id, day, posts_total FROM history
-			WHERE community_id IN (SELECT value FROM json_each(?1)) AND posts_total IS NOT NULL
-				AND day >= coalesce((
-					SELECT max(day) FROM history AS earlier
-					WHERE earlier.community_id = history.community_id AND day <= ?2 AND posts_total IS NOT NULL
-				), ?2)
-			ORDER BY community_id, day`,
-		)
-		.bind(JSON.stringify(communities.map(({ id }) => id)), today - averageDays)
-		.all<Reading>();
-
-	const readings = Map.groupBy(results, (reading) => reading.community_id);
-	for (const { id, last_checked_at: checkedAt } of communities) {
-		const average = averagePosts(readings.get(id) ?? [], checkedAt);
-		if (average !== null) {
-			averages.set(id, average.postsPerDay);
-		}
-	}
-	return averages;
-}
-
 export async function findCommunities(
 	db: D1Database,
 	filters: Filters,
@@ -169,11 +102,11 @@ export async function findCommunities(
 		return { total: 0, communities: [], credits: [] };
 	}
 	// Counting in the same query means the table is read once.
-	const { results } = await db
+	const found = db
 		.prepare(
 			`${search === undefined ? "" : `WITH ${matches}`}
 			SELECT id, url, name, summary, type, language, region, members, last_post_day,
-				last_checked_at, count(*) OVER () AS total
+				posts_total, last_checked_at, count(*) OVER () AS total
 			FROM communities ${search === undefined ? "" : "JOIN matches ON match_id = id"}
 			WHERE ${where}
 			ORDER BY ${orders[filters.sort]} LIMIT ? OFFSET ?`,
@@ -184,18 +117,32 @@ export async function findCommunities(
 			pageSize,
 			(filters.page - 1) * pageSize,
 		)
-		.all<Omit<Community, "postsPerDay"> & { last_checked_at: number | null; total: number }>();
+		.all<
+			Omit<Community, "postsPerDay" | "status"> & {
+				posts_total: number | null;
+				last_checked_at: number | null;
+				total: number;
+			}
+		>();
+	const [{ results }, settings] = await Promise.all([found, readStatusSettings(db)]);
 
-	const [averages, credits] = await Promise.all([
-		postsPerDay(db, results, today),
-		findCredits(db, { listings: results.map(({ id }) => id) }),
+	const ids = results.map(({ id }) => id);
+	const [readings, credits] = await Promise.all([
+		findReadings(db, ids, today),
+		findCredits(db, { listings: ids }),
 	]);
 	return {
 		total: results[0]?.total ?? 0,
-		communities: results.map(({ total: _, last_checked_at: __, ...community }) => ({
-			...community,
-			postsPerDay: averages.get(community.id) ?? null,
-		})),
+		communities: results.map((row) => {
+			const { total: _, posts_total: __, last_checked_at: checkedAt, ...community } = row;
+			const own = readings.get(row.id) ?? [];
+			const average = recentAverage(own, totalHeldUntil(row), today);
+			return {
+				...community,
+				postsPerDay: average?.postsPerDay ?? null,
+				status: findStatus(calculateSignals(row, own, average), checkedAt, today, settings),
+			};
+		}),
 		credits,
 	};
 }

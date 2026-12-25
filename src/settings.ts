@@ -23,13 +23,25 @@ const rules = {
 type SettingName = keyof typeof rules;
 export type Settings = Record<SettingName, number>;
 
+/** What tells one status from another. The crawler works without these. */
+const statusRules = {
+	status_checked_within_days: { min: 1 },
+	status_dormant_after_days: { min: 1 },
+	status_archived_after_days: { min: 2 },
+	status_growing_percent: { min: 1 },
+	status_growing_posts: { min: 1 },
+	// The signals cover eight weeks.
+	status_steady_weeks: { min: 1, max: 8 },
+} satisfies Record<string, Rule>;
+
+export type StatusSettings = Record<keyof typeof statusRules, number>;
+
 /** Names the setting that is wrong, but never a value, because error messages can end up in public. */
 export class SettingsError extends Error {
 	override name = "SettingsError";
 }
 
-function check(name: SettingName, value: number | undefined): number {
-	const rule: Rule = rules[name];
+function check(name: string, rule: Rule, value: number | undefined): number {
 	if (value === undefined) {
 		throw new SettingsError(`The setting ${name} is missing`);
 	}
@@ -51,7 +63,7 @@ async function readAll(db: D1Database): Promise<Map<string, number>> {
 }
 
 function checkAll(values: Map<string, number>): Settings {
-	const read = (name: SettingName): number => check(name, values.get(name));
+	const read = (name: SettingName): number => check(name, rules[name], values.get(name));
 	return {
 		crawler_enabled: read("crawler_enabled"),
 		crawler_checks_per_day: read("crawler_checks_per_day"),
@@ -79,6 +91,35 @@ export async function readSettings(db: D1Database): Promise<Settings> {
 export async function readCrawlerSettings(db: D1Database): Promise<Settings | undefined> {
 	const values = await readAll(db);
 	return (values.get("crawler_enabled") ?? 0) === 0 ? undefined : checkAll(values);
+}
+
+/** Nothing when a setting is missing or makes no sense. Then no status is known. */
+export async function readStatusSettings(db: D1Database): Promise<StatusSettings | undefined> {
+	const values = await readAll(db);
+	const read = (name: keyof StatusSettings): number =>
+		check(name, statusRules[name], values.get(name));
+	try {
+		const settings = {
+			status_checked_within_days: read("status_checked_within_days"),
+			status_dormant_after_days: read("status_dormant_after_days"),
+			status_archived_after_days: read("status_archived_after_days"),
+			status_growing_percent: read("status_growing_percent"),
+			status_growing_posts: read("status_growing_posts"),
+			status_steady_weeks: read("status_steady_weeks"),
+		};
+		if (settings.status_archived_after_days <= settings.status_dormant_after_days) {
+			throw new SettingsError(
+				"The setting status_archived_after_days must be more than status_dormant_after_days",
+			);
+		}
+		return settings;
+	} catch (error) {
+		if (!(error instanceof SettingsError)) {
+			throw error;
+		}
+		console.error(error.message);
+		return undefined;
+	}
 }
 
 /** Limits that protect the forms from floods. These are private too. */

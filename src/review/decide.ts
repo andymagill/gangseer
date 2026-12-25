@@ -65,6 +65,11 @@ export async function findObstacles(db: D1Database, id: number): Promise<Obstacl
 		.first<Obstacles>();
 }
 
+/** What sorting suggested, kept with the decision. Empty when the find was never sorted. */
+const suggested = `(
+	SELECT scope FROM candidates WHERE id = ?1 AND scope_reason IS NOT NULL
+)`;
+
 /**
  * Approves a find, or parks it as single-game. Its listing is new, or the one it had before an
  * earlier decision was undone, which keeps its number and history.
@@ -82,11 +87,11 @@ export function list(
 		// A group known only by name needs a mention, which is all the evidence there is for it.
 		db
 			.prepare(
-				`INSERT INTO decisions (candidate_id, decision) VALUES ((
+				`INSERT INTO decisions (candidate_id, decision, suggested) VALUES ((
 					SELECT id FROM candidates AS find
 					WHERE id = ?1 AND decision = 'pending' AND NOT ${isRemoved} AND ${otherListing} IS NULL
 						AND (?2 = 'parked' OR url IS NOT NULL OR ${mentionedBy} IS NOT NULL)
-				), ?2)`,
+				), ?2, ${suggested})`,
 			)
 			.bind(id, decision),
 		db
@@ -140,8 +145,9 @@ export function turnDown(
 	return decide(db, [
 		db
 			.prepare(
-				`INSERT INTO decisions (candidate_id, decision)
-				VALUES ((SELECT id FROM candidates WHERE id = ?1 AND decision = 'pending'), ?2)`,
+				`INSERT INTO decisions (candidate_id, decision, suggested) VALUES (
+					(SELECT id FROM candidates WHERE id = ?1 AND decision = 'pending'), ?2, ${suggested}
+				)`,
 			)
 			.bind(id, decision),
 		db

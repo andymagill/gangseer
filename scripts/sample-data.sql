@@ -69,14 +69,33 @@ SELECT id, unixepoch() / 86400 - 30,
 	members
 FROM communities WHERE id % 11 > 0;
 
--- Weekly readings for some of the first few, so that their pages have a chart.
+-- Weekly readings for some of the first few, so that their pages have a chart and a status.
+-- These grow.
 INSERT INTO history (community_id, day, posts_total, members)
 SELECT communities.id, unixepoch() / 86400 - value,
 	posts_total - (20 + communities.id * 7919 % 1800) * value * (150 - value) / 3600, members
-FROM communities JOIN json_each('[7,14,21,28,35,42,49,56]')
+FROM communities JOIN json_each('[7,14,21,28,35,42,49,56,63,70]')
 WHERE communities.id IN (10001, 10003, 10005, 10006);
 
-UPDATE communities SET last_checked_at = unixepoch() - 7200 - id % 40 * 3600;
+-- These keep an even pace, and the last one has a new post only now and then.
+INSERT INTO history (community_id, day, posts_total, members)
+SELECT communities.id, unixepoch() / 86400 - value,
+	posts_total - (20 + communities.id * 7919 % 1800) * value / 30, members
+FROM communities JOIN json_each('[7,14,21,28,35,42,49,56,63,70]')
+WHERE communities.id IN (10002, 10004);
+INSERT INTO history (community_id, day, posts_total, members)
+SELECT id, unixepoch() / 86400 - 70, posts_total - 3, members
+FROM communities WHERE id = 10010;
+INSERT INTO history (community_id, day, posts_total, members)
+SELECT id, unixepoch() / 86400 - 29, posts_total, members FROM communities WHERE id = 10010;
+
+UPDATE communities SET last_checked_at =
+	max(unixepoch() - 7200 - id % 40 * 3600, coalesce(last_post_day, 0) * 86400);
+
+-- Some of the first few link to each other.
+INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day)
+SELECT 10001 + value % 5, 10006 + value % 4, iif(value % 3 = 0, 'name', 'link'),
+	unixepoch() / 86400 - value FROM json_each('[0,1,2,3,4,5,6,7,8]');
 
 -- Second-hand groups, known only from mentions. The first few are written by hand.
 INSERT INTO communities
@@ -105,7 +124,14 @@ SELECT id, 10009, 'name', unixepoch() / 86400 - 200 FROM communities
 WHERE evidence = 'second-hand' AND id % 3 = 0 AND id < 20060;
 
 -- Made up, like everything here. The live value is private.
-INSERT INTO settings VALUES ('second_hand_shown_for_days', 1000)
+INSERT INTO settings VALUES
+	('second_hand_shown_for_days', 1000),
+	('status_checked_within_days', 77),
+	('status_dormant_after_days', 111),
+	('status_archived_after_days', 555),
+	('status_growing_percent', 33),
+	('status_growing_posts', 22),
+	('status_steady_weeks', 5)
 ON CONFLICT DO UPDATE SET value = excluded.value;
 
 INSERT INTO community_links (community_id, url, kind) VALUES

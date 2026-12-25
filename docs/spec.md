@@ -196,7 +196,9 @@ Scraping can be slowed but not fully prevented, so the site limits what is open 
 | Submission and removal pages | Leaderboards |
 
 - The same rule applies to every crawler, search engines included.
-- `robots.txt` states the rule, and the site map lists only open pages.
+- `robots.txt` states the rule, and the site map lists only open pages. Both come from the table in `src/open/pages.ts`.
+- A search engine can still show the bare address of a closed page that others link to, but none of its contents. Addresses of community pages hold a number and no name.
+- Open pages never read the database.
 - Open pages hold no community names, counts or rankings. People and crawlers see the same page at the same address.
 - Closed pages have bot checks and rate limits. The settings are private.
 - There is no public data file and no open data API.

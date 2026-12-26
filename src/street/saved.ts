@@ -9,7 +9,8 @@ export interface Saved extends LeftSound {
 	city: SavedCity;
 	/** The middle of the view, on screens that show only a part of the street. */
 	look: number;
-	moving: boolean;
+	/** Only if the visitor chose it. Otherwise each page follows the device. */
+	moving?: boolean;
 }
 
 /** What is left of an entry after its checks. Only the city itself can check the city. */

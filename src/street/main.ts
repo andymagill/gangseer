@@ -65,7 +65,10 @@ async function start(): Promise<void> {
 	city.restore(saved.city);
 	// A narrow screen starts at the pizza shop, whose roof has the clock.
 	let look = saved.look ?? 226;
-	let moving = saved.moving ?? !lessMotion.matches;
+	/** What the visitor chose with the button. Until then, the city follows the device. */
+	let chosen = saved.moving;
+	const shouldMove = (): boolean => chosen ?? !lessMotion.matches;
+	let moving = shouldMove();
 	let onScreen = true;
 	/** The visitor is on another page, and the browser keeps this one for the Back button. */
 	let away = false;
@@ -153,7 +156,7 @@ async function start(): Promise<void> {
 		const state: Saved = {
 			city: city.save(),
 			look,
-			moving,
+			...(chosen !== undefined && { moving: chosen }),
 			sound: sound.wanted,
 			leftAt: Date.now(),
 		};
@@ -191,10 +194,16 @@ async function start(): Promise<void> {
 
 	button.addEventListener("click", () => {
 		moving = !moving;
+		// What the device asks for anyway is no choice, so a later change on the device still counts.
+		chosen = moving === lessMotion.matches ? moving : undefined;
 		update();
 	});
 	lessMotion.addEventListener("change", () => {
-		moving = !lessMotion.matches;
+		if (lessMotion.matches) {
+			// Asking the device for less motion is the newer choice.
+			chosen = undefined;
+		}
+		moving = shouldMove();
 		update();
 	});
 	new MutationObserver(changeTheme).observe(root, { attributeFilter: ["data-theme"] });
@@ -228,7 +237,8 @@ async function start(): Promise<void> {
 		const latest = readSaved(storage());
 		if (city.restore(latest.city)) {
 			look = latest.look ?? look;
-			moving = latest.moving ?? moving;
+			chosen = latest.moving;
+			moving = shouldMove();
 		}
 		resize();
 		draw();

@@ -159,7 +159,7 @@ The rain loop needs ffmpeg too, and the recording it is made from: `python3 art/
 
 ## Motion and sound
 
-- Nothing moves for people who ask their device for less motion, until they press play.
+- Nothing moves for people who ask their device for less motion, until they press play. The city only remembers a choice that the visitor made, so a later change on the device counts on the next page.
 - Pause stops all movement and sound.
 - Sound is off on every visit until someone turns it on. One press turns it on and one press turns it off.
 - Sound goes on when the visitor follows a link to the next page, unless the browser asks for a new press. Coming back to the site after more than a minute counts as a new visit.

@@ -60,6 +60,8 @@
 
 :root {
 	view-transition-name: none;
+	/* Leaves room above and below what the keyboard moves to, for the focus ring and a label. */
+	scroll-padding-block: 48px 14px;
 }
 
 header {
@@ -397,8 +399,15 @@ main {
 
 .intro {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 14px;
 	padding: 28px;
+}
+
+/* Small enough for the longest word on a phone. */
+.intro h1 {
+	font-size: clamp(20px, 7vw, 34px);
+	overflow-wrap: anywhere;
 }
 
 .intro p {
@@ -408,6 +417,7 @@ main {
 /* Turnstile's flexible size fills its box, so the box sets how wide it is: 300 pixels at least. */
 .check {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 14px;
 	justify-items: center;
 	justify-self: center;
@@ -415,8 +425,10 @@ main {
 	max-width: 400px;
 }
 
+/* On a narrow phone it reaches over the padding of the panel, and never off the screen. */
 .check .cf-turnstile {
-	width: 100%;
+	width: max(100%, 300px);
+	margin-inline: min(0px, (100% - 300px) / 2);
 }
 
 h2 {

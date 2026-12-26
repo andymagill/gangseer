@@ -9,7 +9,7 @@ Gangseer looks like a 16-bit arcade game set on a city street. The mood is a lit
 1. **The list comes first.** The street sets the mood in the header. Below it, pages are plain panels that are quick to scan.
 2. **Pixels stay square.** Show pixel art at two or three times its size, never in between, with `image-rendering: pixelated`.
 3. **Pixel lettering is for short text.** Names, numbers, headings and buttons use it. Sentences never do.
-4. **Unknown is a real answer.** A missing number says "Unknown". It is never left out, guessed or shown as zero.
+4. **Unknown is a real answer.** A missing number says "Unknown". It is never left out, guessed or shown as zero. The one exception is a community without a first reading: one line says so, in place of all its numbers.
 5. **Color never works alone.** Every bar has its number, and every status has its word.
 
 ## Logo
@@ -76,6 +76,8 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 **Weekly chart.** One bar for each of the last eight weeks, in the activity bar's colors, with the number above it. The scale starts at zero. A week that the readings can't show gets a question mark and no bar.
 
 **Stat.** A sunken box with a label, the number, and a line that says where the number came from and how old it is. When a number is unknown, the line says why.
+
+**No reading yet.** Before the first reading, "New here. First reading soon." takes the place of the stats, the signals and the status. Reach needs no reading, so it still shows when another community links there. If no visit is planned, or the site turned the crawler away, it says "No readings yet." instead. Never promise a reading that isn't coming.
 
 **Status.** The word, such as "Status: Steady", after a small square lamp: full and lime for growing, full and amber for steady, half full for quiet, and empty for dormant and archived. An unknown status says "Not yet known" and has no lamp.
 

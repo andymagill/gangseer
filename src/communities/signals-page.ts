@@ -1,6 +1,7 @@
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { dayRange, plural, wholeNumber } from "./format.ts";
+import type { Reading } from "./query.ts";
 import { chartWeeks } from "./readings.ts";
 import type { Signals, Status, Steadiness, Trend } from "./signals.ts";
 
@@ -16,6 +17,13 @@ export function statusLine(status: Status | null): Html {
 	return html`<p class="status status-${status ?? "unknown"}">
 		Status: <strong>${status === null ? "Not yet known" : statusLabels[status]}</strong>
 	</p>`;
+}
+
+/** Stands in for every number of a community that has no reading yet. */
+export function readingLine(reading: Exclude<Reading, "taken">): Html {
+	return reading === "soon"
+		? html`<p><strong>New here.</strong> First reading soon.</p>`
+		: html`<p>No readings yet.</p>`;
 }
 
 function signal(label: string, value: string | null, note: string): Html {
@@ -49,6 +57,27 @@ function monthly(posts: number): string {
 	return posts > 0 && posts < 1 ? "Under 1 post" : plural(Math.round(posts), "post", "posts");
 }
 
+function reachSignal(reach: number): Html {
+	return signal(
+		"Reach",
+		reach === 0 ? "None found" : wholeNumber.format(reach),
+		reach === 0
+			? "We haven't seen a listed community link to it"
+			: `Listed ${reach === 1 ? "community that links" : "communities that link"} to it`,
+	);
+}
+
+/** The one signal that needs no reading. Nothing when no listed community links to it. */
+export function reachPanel(reach: number): Html | false {
+	return (
+		reach > 0 &&
+		html`<section class="panel" aria-labelledby="signals">
+			<h2 id="signals">Signals</h2>
+			<dl class="stats signals">${reachSignal(reach)}</dl>
+		</section>`
+	);
+}
+
 /** The signals that the other panels don't show. Posts a day and the last post are in the stats. */
 export function signalsPanel(signals: Signals, reach: number): Html {
 	const { trend, steadiness, intensity } = signals;
@@ -77,13 +106,7 @@ export function signalsPanel(signals: Signals, reach: number): Html {
 					? "It needs both posts a day and members"
 					: "A month for every 100 members, at the current pace",
 			)}
-			${signal(
-				"Reach",
-				reach === 0 ? "None found" : wholeNumber.format(reach),
-				reach === 0
-					? "We haven't seen a listed community link to it"
-					: `Listed ${reach === 1 ? "community that links" : "communities that link"} to it`,
-			)}
+			${reachSignal(reach)}
 		</dl>
 	</section>`;
 }

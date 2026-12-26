@@ -17,7 +17,7 @@ import type { Problems, TypedDetails } from "./details.ts";
 import { longestName, longestSummary } from "./details.ts";
 import { mentionPanel } from "./mentioned.ts";
 import { madeByFilter } from "./filter.ts";
-import { findStatuses, hasEvidence, obstacle } from "./obstacle.ts";
+import { canVisit, findStatuses, hasEvidence, obstacle } from "./obstacle.ts";
 import type { Recommended } from "./prepared.ts";
 import type { Duplicate, Find, Made, Removal, Waiting } from "./queue.ts";
 import { pageSize } from "./queue.ts";
@@ -227,8 +227,12 @@ export function forWhat(name: string | null, address: string | null): Html {
 	return html`<span class="sr-only"> ${name ?? address}</span>`;
 }
 
-const decisions: Array<{ decision: FindDecision; label: string }> = [
-	{ decision: "approved", label: "Approve" },
+/** Says that approving also lets the crawler visit, when it does. */
+const approveLabel = (find: Find): string =>
+	canVisit(find.obstacles) ? "Approve and crawl" : "Approve";
+
+const decisions: Array<{ decision: FindDecision; label: string | ((find: Find) => string) }> = [
+	{ decision: "approved", label: approveLabel },
 	{ decision: "parked", label: "Park as single-game" },
 	{ decision: "rejected", label: "Reject" },
 	{ decision: "adult", label: "Adult content" },
@@ -266,7 +270,7 @@ function decideForm(find: Find): Html {
 					name="decision"
 					value="${decision}"
 				>
-					${label}${what}
+					${typeof label === "string" ? label : label(find)}${what}
 				</button>`,
 		)}
 		${obstacles.canBeSecondHand === 1 && !blocked && html`<button class="button" name="decision" value="second-hand">Approve as second-hand${what}</button>`}
@@ -347,8 +351,17 @@ function findTexts(find: Find): Array<string | null> {
 	];
 }
 
+function crawlerVisits(visits: number, all: number): string {
+	if (visits === 0) {
+		return `The crawler won't visit ${all === 1 ? "it" : "them"}.`;
+	}
+	const which = all === 1 ? "it" : visits === all ? "them" : `${visits} of them`;
+	return `It also lets the crawler visit ${which}, to read the numbers.`;
+}
+
 /** How many finds are recommended, with a button that approves them all. */
 function recommendedPanel({ items, until }: Recommended): Html | false {
+	const visits = items.filter(({ visit }) => visit).length;
 	return (
 		items.length > 0 &&
 		html`<section class="panel intro" aria-labelledby="recommended">
@@ -356,8 +369,8 @@ function recommendedPanel({ items, until }: Recommended): Html | false {
 				${plural(items.length, "find is", "finds are")} recommended for approval
 			</h2>
 			<p>
-				This lists ${items.length === 1 ? "it" : "all of them"} with the details shown here. You can
-				undo each one under Decisions.
+				This lists ${items.length === 1 ? "it" : "all of them"} with the details shown here.
+				${crawlerVisits(visits, items.length)} You can undo each one under Decisions.
 			</p>
 			<form class="review-actions" method="post" action="/review/recommended">
 				<input type="hidden" name="until" value="${until}" />
@@ -499,7 +512,7 @@ ${typed.summary}</textarea>
 		${detailField("region", "Country or region (optional)", "Two letters, such as BR. Leave it empty for a worldwide community.", 2, typed, problems)}
 		${!canApprove && html`<p>We have no address for it and no mention that we can show, so there is nothing to base a listing on. It can only be parked.</p>`}
 		<div class="review-actions">
-			${canApprove && html`<button class="button main-button" name="decision" value="approved">Approve and list</button>`}
+			${canApprove && html`<button class="button main-button" name="decision" value="approved">${approveLabel(find)}</button>`}
 			${obstacles.canBeSecondHand === 1 && html`<button class="button" name="decision" value="second-hand">Approve as second-hand</button>`}
 			<button class="button" name="decision" value="parked">Park as single-game</button>
 		</div>
@@ -507,7 +520,9 @@ ${typed.summary}</textarea>
 			${
 				find.url === null
 					? "It will be listed as second-hand, because we know it only from a mention. It shows while the community that mentioned it is listed and the mention is recent enough."
-					: "It will be listed without numbers. The crawler doesn't visit it until you allow that, which docs/setup.md explains."
+					: canVisit(obstacles)
+						? "Approving also lets the crawler visit it. Its numbers appear after the first reading, usually within a day or two."
+						: "It will be listed without numbers, because the crawler can't open it."
 			}
 			${obstacles.canBeSecondHand === 1 && "As second-hand, it says that we have not seen the group ourselves, and shows who mentioned it, for as long as such a mention is recent enough."}
 		</p>

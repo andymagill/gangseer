@@ -200,6 +200,7 @@ describe("list page", () => {
 		last_post_day: null,
 		postsPerDay: null,
 		status: null,
+		reading: "taken",
 	};
 	const options = { languages: [], regions: [], games: [], tags: [] };
 
@@ -222,6 +223,20 @@ describe("list page", () => {
 		expect(body).toContain("Last post: Unknown");
 		expect(body).not.toContain("<svg");
 	});
+
+	it.each([
+		["soon", "First reading soon."],
+		["none", "No readings yet."],
+	] as const)(
+		"has one line in place of the numbers before the first reading: %s",
+		(reading, line) => {
+			const body = page({ reading });
+			expect(body).toContain(line);
+			expect(body).not.toContain("Members unknown");
+			expect(body).not.toContain("<strong>Unknown</strong>");
+			expect(body).not.toContain("Not yet known");
+		},
+	);
 
 	it("marks the language of a name", () => {
 		expect(page({})).toContain('<h3 lang="pt-BR"><a');

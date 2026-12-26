@@ -195,7 +195,7 @@ export const linkErrands: ErrandKind = {
 		if (days === 0) {
 			return [];
 		}
-		// Approving a listing doesn't let the crawler visit. Only a row in `checks` does, and a site
+		// Only a row in `checks` lets the crawler visit, and not every approved listing has one. A site
 		// that failed or refused its last check is left alone for as long as that says.
 		const { results } = await db
 			.prepare(

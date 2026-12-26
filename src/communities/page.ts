@@ -31,7 +31,7 @@ import type { Community, CommunityList } from "./query.ts";
 import { pageSize } from "./query.ts";
 import { readSearch } from "./search.ts";
 import type { SecondHandList } from "./second-hand.ts";
-import { statusLine } from "./signals-page.ts";
+import { readingLine, statusLine } from "./signals-page.ts";
 
 /** Logarithmic, so that small groups still show a bar. 255 posts a day fills it. */
 function barWidth(postsPerDay: number): number {
@@ -46,6 +46,9 @@ export function activityBar(postsPerDay: number): Html {
 }
 
 function activity(community: Community, today: number): Html {
+	if (community.reading !== "taken") {
+		return html`<div class="activity">${readingLine(community.reading)}</div>`;
+	}
 	const { postsPerDay, last_post_day: lastPostDay } = community;
 	return html`<div class="activity">
 		${
@@ -64,10 +67,14 @@ function activity(community: Community, today: number): Html {
 function row(community: Community, today: number): Html {
 	const kind = kinds.find(({ type }) => type === community.type);
 	const name = html`<bdi>${community.name}</bdi>`;
-	const details = [
-		...describe(community),
-		community.members === null ? "Members unknown" : plural(community.members, "member", "members"),
-	];
+	const details = describe(community);
+	if (community.reading === "taken") {
+		details.push(
+			community.members === null
+				? "Members unknown"
+				: plural(community.members, "member", "members"),
+		);
+	}
 	return html`<li class="community">
 <span class="slot"><img src="${kind?.icon ?? all}" alt="" width="48" height="48"></span>
 <div class="about">

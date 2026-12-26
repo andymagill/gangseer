@@ -22,7 +22,7 @@ import {
 import { activityBar } from "./page.ts";
 import { posters, postersNeedMoreFonts, wall } from "./posters.ts";
 import type { Week } from "./readings.ts";
-import { signalsPanel, statusLine } from "./signals-page.ts";
+import { reachPanel, readingLine, signalsPanel, statusLine } from "./signals-page.ts";
 import type { Topics } from "./topics.ts";
 
 /** The height of the tallest bar in the chart, in pixels. */
@@ -51,6 +51,12 @@ function stat(label: string, value: string | null, note: string, extra?: Html | 
 }
 
 function stats(community: CommunityDetails, now: number, charted: boolean): Html {
+	if (community.reading !== "taken") {
+		return html`<section class="panel" aria-labelledby="stats">
+			<h2 id="stats">Stats</h2>
+			${readingLine(community.reading)}
+		</section>`;
+	}
 	const { average, last_post_day: lastPostDay } = community;
 	const checkedAt = community.last_checked_at;
 	/** Where a number came from and how old it is, or why it is missing. */
@@ -216,7 +222,7 @@ export function communityPage(community: CommunityDetails, now: number): string 
 					</h1>
 					${summary !== null && html`<p class="summary" dir="auto">${summary}</p>`}
 					<p class="quiet">${facts.join(", ")}</p>
-					${statusLine(community.status)}
+					${community.reading === "taken" && statusLine(community.status)}
 				</div>
 				${
 					webHost(community.url) !== null &&
@@ -226,7 +232,7 @@ export function communityPage(community: CommunityDetails, now: number): string 
 				}
 			</section>
 			<div class="pair">${weekly} ${stats(community, now, weekly !== false)}</div>
-			${signalsPanel(community.signals, community.reach)}
+			${community.reading === "taken" ? signalsPanel(community.signals, community.reach) : reachPanel(community.reach)}
 			<div class="pair">${links(community)} ${topics(community)}</div>
 			${community.mentioned.length > 0 && wall(posters(community.mentioned, Math.floor(now / 86_400)))}
 			${creditLines(community.credits)}

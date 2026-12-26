@@ -4,7 +4,7 @@ import { decideRemoval, list, turnDown, undo } from "./decide.ts";
 import { checkDetails, readDetails } from "./details.ts";
 import { compareFilter, filteredFinds } from "./filter.ts";
 import { filteredPage } from "./filter-page.ts";
-import { hasEvidence, obstacle } from "./obstacle.ts";
+import { canVisit, hasEvidence, obstacle } from "./obstacle.ts";
 import type { Notice } from "./pages.ts";
 import {
 	decisionsPage,
@@ -115,7 +115,7 @@ async function decideFind(env: ReviewEnv, id: number, values: URLSearchParams): 
 	if (
 		mayList &&
 		details !== undefined &&
-		(await list(env.DB, [{ id, details }], decision, secondHand))
+		(await list(env.DB, [{ id, details, visit: canVisit(obstacles) }], decision, secondHand))
 	) {
 		return goToNotice("/review", decision);
 	}

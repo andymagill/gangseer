@@ -1,4 +1,5 @@
 import { webHost } from "../communities/format.ts";
+import { platformGroup } from "../discovery/platforms.ts";
 import type { Obstacles } from "./decide.ts";
 
 /** How a find is called after each decision. */
@@ -31,4 +32,13 @@ export function obstacle(obstacles: Obstacles): string | undefined {
 /** Without an address, a mention is all the evidence there can be. */
 export function hasEvidence({ url, foundFrom }: Obstacles): boolean {
 	return url !== null || foundFrom !== null;
+}
+
+/**
+ * Whether approving a find also lets the crawler visit it. A site that refused the crawler before
+ * is left alone, and platforms such as Discord or Steam are never opened.
+ */
+export function canVisit({ url, unopened }: Obstacles): boolean {
+	const address = URL.parse(url ?? "");
+	return address !== null && unopened === null && platformGroup(address) === undefined;
 }

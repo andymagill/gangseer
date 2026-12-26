@@ -33,4 +33,5 @@ The license does not cover:
 
 - **Community data.** It is not in this repository, and it has [its own terms](https://gangseer.andymagill.workers.dev/terms). The [privacy notice](https://gangseer.andymagill.workers.dev/privacy) says what the site keeps about visitors.
 - **The logo and the drawn art**, including the scripts in `art/` that draw it. They are all rights reserved. The [credits](CREDITS.md) list who made each picture, font and sprite, and its terms.
+- **The sound of the rain**, `assets/street/rain.mp3`. It is under the [Soundza Standard License](https://soundza.com/license), and you may only use it as part of Gangseer, not by itself or in another project.
 - **The Gangseer name.** The license gives no right to use it, as section 6 of the license says.

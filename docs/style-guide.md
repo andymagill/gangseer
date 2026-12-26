@@ -155,6 +155,8 @@ python3 art/people.py
 python3 art/icons.py
 ```
 
+The rain loop needs ffmpeg too, and the recording it is made from: `python3 art/rain.py light-rain-ambience.wav`.
+
 ## Motion and sound
 
 - Nothing moves for people who ask their device for less motion, until they press play.
@@ -162,10 +164,10 @@ python3 art/icons.py
 - Sound is off on every visit until someone turns it on. One press turns it on and one press turns it off.
 - Sound goes on when the visitor follows a link to the next page, unless the browser asks for a new press. Coming back to the site after more than a minute counts as a new visit.
 - The sound button shows waves and "Turn the sound off" only when the city can be heard. It shows a cross and "Turn the sound on" otherwise. While the city is paused the button can't be pressed, and it is hidden in browsers that can't make the sound.
-- Sound also stops when the street is scrolled away or the tab is hidden.
+- Sound also stops when the street is scrolled away or the tab is hidden. It fades out over a few seconds after scrolling, and at once in every other case.
 - Sound is quiet background: vehicles, a horn now and then, shop bells, shutters, bus doors, rain and the arcade. Everything fades in and out, and a limiter holds back the loudest moments. A sound comes from where it happens on the screen.
 - Sound never says anything that the page doesn't also show or write.
-- The sound is made in the browser from noise and simple tones, so there are no recordings to license. If one is ever added, list it in the [credits](../CREDITS.md).
+- The rain is a recording, `assets/street/rain.mp3`, which `art/rain.py` turned into an endless loop. It is only downloaded once the sound is on and it rains. The browser makes all other sounds from noise and simple tones. List every recording in the [credits](../CREDITS.md).
 - Nothing flashes more than three times a second. There is no lightning.
 
 ## Words

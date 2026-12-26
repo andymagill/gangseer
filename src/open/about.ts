@@ -15,8 +15,8 @@ export function aboutPage(): string {
 			<p>
 				Many of these groups run on their own websites, away from the big platforms. Search engines
 				often bury them, and a link from a friend may be the only way in. Gangseer puts them side by
-				side, so that you can filter by tag, language or region and see how busy a place is
-				before you sign up.
+				side, so that you can filter by tag, language or region and see how busy a place is before
+				you sign up.
 			</p>
 			<h2>What you can do here</h2>
 			<ul class="bullets">

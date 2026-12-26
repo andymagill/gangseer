@@ -124,7 +124,7 @@ describe("open pages", () => {
 		const internal = [...links].filter((link) => link.startsWith("/"));
 		// Filters are only linked to at the one address that isn't redirected.
 		expect(internal).toEqual(
-			expect.arrayContaining(["/communities?type=retro", "/communities?language=ja", "/about"]),
+			expect.arrayContaining(["/communities?tag=retro", "/communities?language=ja", "/about"]),
 		);
 		for (const link of internal) {
 			const [address = "", id] = link.split("#");

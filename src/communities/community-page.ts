@@ -171,10 +171,7 @@ function links(community: CommunityDetails): Html | false {
 	);
 }
 
-function topicList(
-	label: string,
-	items: Array<{ label: string; address: string }>,
-): Html | false {
+function topicList(label: string, items: Array<{ label: string; address: string }>): Html | false {
 	return (
 		items.length > 0 &&
 		html`<h3>${label}</h3>

@@ -77,9 +77,9 @@ function matching(value: string | undefined, pattern: RegExp): string | undefine
 
 function readTags(params: URLSearchParams): Array<string> {
 	const kind = tagsForKinds.get(params.get("type") ?? "") ?? "";
-	const words = [kind, ...params.getAll("tag")]
-		.map((word) => word.trim().toLowerCase())
-		.filter((word) => /^[a-z0-9-]{1,40}$/.test(word));
+	const words = [kind, ...params.getAll("tag")].flatMap(
+		(word) => matching(word.trim().toLowerCase(), /^[a-z0-9-]{1,40}$/) ?? [],
+	);
 	return [...new Set(words)].slice(0, maxTags).toSorted();
 }
 

@@ -47,9 +47,11 @@ A community counts as multi-game when either is true:
 
 A series counts as one game. Each find gets a suggestion, multi-game, single-game or unclear, from the title, description and section names of its forum index or front page. The words for genres, platforms and so on are public, and the thresholds are private. A single sign is not enough: when little can be read, when nothing on the page is known, or when the signs disagree, the answer is unclear. Unclear cases go to a person. Single-game finds are stored as "parked", so they can be shown later without being found again.
 
+The type helps with sorting finds and with finding new groups. Visitors don't see it on a listing or filter by it: they use tags.
+
 ### Tags
 
-A listing has one type but any number of tags. Tags overlap on purpose, so that a retro forum for role-playing games can be found as both. The tags are data, not code. The owner edits them at `/review/tags`, as the collection grows:
+A listing can have any number of tags. Tags overlap on purpose, so that a retro forum for role-playing games can be found as both. The tags are data, not code. The owner edits them at `/review/tags`, as the collection grows:
 
 - **Add, rename and group.** A group exists as long as a tag is in it. Renaming a tag changes what people read, never the word in addresses.
 - **Merge.** Listings and waiting finds with one tag get the other, and links to the first find the second.
@@ -57,6 +59,15 @@ A listing has one type but any number of tags. Tags overlap on purpose, so that 
 - **Delete.** The tag is taken off everything.
 
 Language and region are separate details, not tags. A person approves the tags of each listing.
+
+Visitors narrow the list by picking tags, one after another:
+
+- A list with several tags has only the communities with all of them.
+- Tags are shown by group, each with how many communities it would leave. A tag that would leave none isn't offered, so nobody ends up at an empty list by picking tags. The language, region, size and search count too.
+- Each picked tag can be taken off by itself. A switch goes to second-hand groups with the same tags.
+- The tags are in the address, always in the same order, so that each combination has one address. There can be five at most, because combinations must not become a way to copy the whole list.
+- Links to the kinds that the list had before tags go to the tag that fits: retro, browser or in-person events. The others go to the whole list.
+- The home page has shortcuts to a few tags, which the storefronts on the street lead to as well.
 
 Adult-content communities are left out of the first release.
 
@@ -74,7 +85,7 @@ A few appear below the first page of each list, on the page of a community that 
 
 ### Search
 
-Search covers the name, summary, games and tags, and works together with the filters. Every word has to match, at least with its beginning. An exact name comes first, ignoring case and accents, then other names with all the words, then the rest by how well they match. Visitors can pick another order. In scripts without spaces between words, such as Japanese, Chinese and Thai, and in Korean, any part of a name can be found, even one character. Second-hand groups are searched too, and stay in their own section.
+Search covers the name, summary, games and tags, by the names of tags and by their words in addresses. It works together with the filters. Every word has to match, at least with its beginning. An exact name comes first, ignoring case and accents, then other names with all the words, then the rest by how well they match. Visitors can pick another order. In scripts without spaces between words, such as Japanese, Chinese and Thai, and in Korean, any part of a name can be found, even one character. Second-hand groups are searched too, and stay in their own section.
 
 ## Finding communities
 

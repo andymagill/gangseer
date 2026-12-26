@@ -158,7 +158,7 @@ export function languagesPage(): string {
 								)}
 							</ul>
 							<p>
-								<a href="${listAddress({ language: code, sort: "latest", page: 1 })}"
+								<a href="${listAddress({ language: code, tags: [], sort: "latest", page: 1 })}"
 									>Filter the list by ${name}</a
 								>
 							</p>

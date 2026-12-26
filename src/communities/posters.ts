@@ -17,15 +17,16 @@ export function nameLink(group: { id: number; name: string; language: string | n
 
 /** The tags of a listing, where a list shows it. */
 export function tagLine({ tags }: { tags: Array<TagName> }): Html | false {
-	return tags.length > 0 && html`<p class="tag-line">${tags.map(({ label }) => label).join(", ")}</p>`;
+	return (
+		tags.length > 0 && html`<p class="tag-line">${tags.map(({ label }) => label).join(", ")}</p>`
+	);
 }
 
 function poster(group: SecondHandGroup, today: number): Html {
 	const { heard } = group;
 	return html`<li class="poster">
 		<h3 ${needsMoreFonts(group.name) && html` class="other-script"`}>${nameLink(group)}</h3>
-		${group.summary !== null && html`<p dir="auto">${group.summary}</p>`}
-		${tagLine(group)}
+		${group.summary !== null && html`<p dir="auto">${group.summary}</p>`} ${tagLine(group)}
 		<p>${describe(group).join(", ")}</p>
 		<p class="heard">
 			Heard from ${nameLink(heard)}${group.heardFromOthers && " and others"},

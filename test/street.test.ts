@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { kinds } from "../src/kinds.ts";
+import { starts } from "../src/starts.ts";
 import type { CityEvent, Vehicle } from "../src/street/city.ts";
 import { blockWidth, City } from "../src/street/city.ts";
 import { clockDots, clockText } from "../src/street/clock.ts";
@@ -97,9 +97,9 @@ function makeSwitch({ allowed = true, runs = true } = {}) {
 }
 
 describe("storefronts", () => {
-	it("stand for every kind of group, and for second-hand ones", () => {
+	it("each stand for one of the shortcuts", () => {
 		expect(shops.map(({ type }) => type).toSorted()).toEqual(
-			[...kinds.map(({ type }) => type), "second-hand"].toSorted(),
+			starts.map(({ shop }) => shop).toSorted(),
 		);
 	});
 

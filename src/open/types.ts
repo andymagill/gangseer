@@ -244,13 +244,14 @@ export function typesPage(): string {
 		content: html`<section class="panel prose">
 				<h1>Types of gaming community</h1>
 				<p>
-					What holds a community together says more about it than the games it plays, because most of
-					them play several. Each type has a short introduction:
-					what people do there, and what to know before you join.
+					What holds a community together says more about it than the games it plays, because most
+					of them play several. Each type has a short introduction: what people do there, and what
+					to know before you join.
 				</p>
 				<p>
 					Many groups fit more than one type. A Polish forum about old computers is both regional
-					and retro. That is why you can combine tags, languages and regions in the list. Some groups are listed
+					and retro. That is why you can combine tags, languages and regions in the list. Some
+					groups are listed
 					<a href="/method#second-hand">second-hand</a>, which says how we know about them and not
 					what they are like.
 				</p>

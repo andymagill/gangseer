@@ -16,7 +16,7 @@ const turnstileHost = "https://challenges.cloudflare.com";
 
 const checkHeaders = {
 	"Content-Type": "text/html; charset=utf-8",
-	"Content-Security-Policy": `default-src 'none'; style-src 'self'; script-src 'self' ${turnstileHost}; frame-src ${turnstileHost}; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
+	"Content-Security-Policy": `default-src 'none'; style-src 'self'; script-src 'self' ${turnstileHost}; frame-src ${turnstileHost}; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
 	"Referrer-Policy": "strict-origin-when-cross-origin",
 	"X-Content-Type-Options": "nosniff",
 	"X-Robots-Tag": "noindex",

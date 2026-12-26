@@ -175,6 +175,8 @@ describe("visitor check", () => {
 		expect(response.status).toBe(403);
 		expect(response.headers.get("Cache-Control")).toBe("no-store");
 		expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+		// The street in its header loads the sound of the rain from the site.
+		expect(response.headers.get("Content-Security-Policy")).toContain("connect-src 'self'");
 		const text = await response.text();
 		expect(text).toContain('data-sitekey="made-up-site-key"');
 		expect(text).not.toContain("Teapot League");

@@ -1,7 +1,7 @@
 import { plural } from "../communities/format.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
-import { anyNeedMoreFonts, pages, shell } from "./pages.ts";
+import { anyNeedMoreFonts, delay, pages, shell } from "./pages.ts";
 import type { Waiting } from "./queue.ts";
 import type { Tag, Tagged } from "./tags.ts";
 import { byGroup, listingsShown, longestLabel } from "./tags.ts";
@@ -42,17 +42,16 @@ export function tagsPage(tags: Array<Tag>, waiting: Waiting, notice?: string): s
 	return shell({
 		tab: "/review/tags",
 		title: "Tags",
+		lead: html`Choose a tag to rename it, merge it, split it or delete it. ${delay}`,
 		waiting,
 		notice,
 		moreFonts: anyNeedMoreFonts(tags.flatMap(({ label, group }) => [label, group])),
-		content: html`<section class="panel" aria-labelledby="tags">
-				<h2 id="tags">Tags</h2>
-				<p>Choose a tag to rename it, merge it, split it or delete it.</p>
+		content: html`<section class="panel" aria-label="All tags">
 				${tags.length === 0 && html`<p>There are no tags yet.</p>`}
 				${groups.map(
 					({ group, tags: own }, index) =>
 						html`<div class="review-item">
-							<h3>${group}</h3>
+							<h2>${group}</h2>
 							<ul class="review-facts">
 								${own.map(
 									(tag) =>
@@ -116,6 +115,7 @@ export function tagPage(
 	return shell({
 		tab: "/review/tags",
 		title: `Tag: ${tag.label}`,
+		lead: html`${uses(tag)}. <a href="/review/tags">All tags</a>`,
 		waiting,
 		notice,
 		moreFonts: anyNeedMoreFonts([
@@ -123,8 +123,7 @@ export function tagPage(
 			...tagged.flatMap(({ name, summary }) => [name, summary]),
 		]),
 		content: html`<section class="panel intro" aria-labelledby="tag">
-				<h2 id="tag">Tag: ${tag.label}</h2>
-				<p>${uses(tag)}. <a href="/review/tags">All tags</a></p>
+				<h2 id="tag">Name and group</h2>
 				<form class="form" method="post" action="${address}">
 					${textField("label", "label", "Name", tag.label)}
 					${textField("group", "group", "Group, which can be a new one", tag.group, "groups")}

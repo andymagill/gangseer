@@ -413,7 +413,7 @@ describe("the queue", () => {
 		const body = await (await get("/review")).text();
 		expect(body.indexOf("Tin Lantern")).toBeLessThan(body.indexOf("Whisper Den"));
 		expect(body).toContain("<strong>3 finds</strong>");
-		expect(body).toContain("<strong>0 removal requests</strong>");
+		expect(body).toContain("Removals (0)");
 		expect(body).toContain("From Suggestion form");
 		expect(body).toContain("Nov 14, 2023");
 		expect(body).toMatch(/href="https:\/\/tin\.example\/"\s+rel="noreferrer noopener"/);

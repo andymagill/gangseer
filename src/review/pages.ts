@@ -79,7 +79,7 @@ export function messagePage(title: string, text: string, back = "/review"): stri
 		content: html`<section class="panel intro">
 			<h1>${title}</h1>
 			<p>${text}</p>
-			<p><a class="button" href="${back}">Back to the queue</a></p>
+			<p><a class="button" href="${back}">Back</a></p>
 		</section>`,
 	});
 }
@@ -94,50 +94,55 @@ const tabs = [
 
 export type Tab = (typeof tabs)[number]["address"];
 
+/** One admin page: the bar that all of them share, its title, and what it is for. */
 export function shell(page: {
 	tab?: Tab;
 	title: string;
+	lead?: Html;
+	/** A form came back with a problem, which the title of the browser tab says first. */
+	notSent?: boolean;
 	waiting: Waiting;
 	notice?: string;
 	moreFonts: boolean;
 	content: Html;
 }): string {
 	const { waiting, notice } = page;
+	const news = page.notSent === true ? "Not sent: " : notice === undefined ? "" : `${notice} `;
 	return layout({
-		title: `${notice === undefined ? "" : `${notice} `}${page.title} - Gangseer`,
+		title: `${news}${page.title} - Gangseer admin`,
 		moreFonts: page.moreFonts,
-		content: html`<section class="panel intro">
-				<div class="count">
-					<h1>Review queue</h1>
-					<form method="post" action="/review/sign-out">
-						<button class="button" type="submit">Sign out</button>
-					</form>
-				</div>
-				${notice !== undefined && html`<p class="notice"><strong>${notice}</strong></p>`}
-				<p>
-					<strong>${plural(waiting.finds, "find", "finds")}</strong> and
-					<strong>${plural(waiting.removals, "removal request", "removal requests")}</strong>
-					${waiting.finds + waiting.removals === 1 ? "is" : "are"} waiting. Public pages can take
-					ten minutes to follow a decision.
-				</p>
-				<nav aria-label="Review queue">
-					<ul class="review-tabs">
+		content: html`<div class="panel admin-bar">
+				<p>Admin</p>
+				<nav aria-label="Admin">
+					<ul>
 						${tabs.map(
 							({ address, label, count }) =>
 								html`<li>
-									<a
-										class="button"
-										href="${address}"
-										${address === page.tab && html` aria-current="page"`}
+									<a href="${address}" ${address === page.tab && html` aria-current="page"`}
 										>${label}${count !== undefined && ` (${waiting[count]})`}</a
 									>
 								</li>`,
 						)}
 					</ul>
 				</nav>
+				<form method="post" action="/review/sign-out">
+					<button type="submit">Sign out</button>
+				</form>
+			</div>
+			<section class="panel intro">
+				<h1>${page.title}</h1>
+				${notice !== undefined && html`<p class="notice"><strong>${notice}</strong></p>`}
+				${page.lead !== undefined && html`<p>${page.lead}</p>`}
 			</section>
 			${page.content}`,
 	});
+}
+
+/** For the pages whose changes visitors can see. */
+export const delay = "Public pages can take ten minutes to follow.";
+
+function howMany(count: number, one: string, many: string): Html {
+	return html`<strong>${plural(count, one, many)}</strong> ${count === 1 ? "is" : "are"} waiting.`;
 }
 
 export function pages(address: string, page: number, hasNext: boolean): Html | false {
@@ -415,7 +420,8 @@ export function findsPage(
 	const others = finds.filter(({ advice }) => advice === null);
 	return shell({
 		tab: "/review",
-		title: "Review queue",
+		title: "Finds",
+		lead: html`${howMany(waiting.finds, "find", "finds")} ${delay}`,
 		waiting,
 		notice,
 		moreFonts: anyNeedMoreFonts(finds.flatMap((find) => findTexts(find))),
@@ -586,11 +592,12 @@ ${typed.summary}</textarea>
 		</p>
 	</form>`;
 	return shell({
-		title: `${hasProblems ? "Not sent: " : ""}Edit and decide`,
+		title: "Edit and decide",
+		notSent: hasProblems,
 		waiting,
 		moreFonts: anyNeedMoreFonts([...findTexts(find), typed.name, typed.summary]),
 		content: html`<section class="panel intro" id="find" aria-labelledby="find-heading">
-			<h2 id="find-heading">Edit and decide</h2>
+			<h2 id="find-heading">About this find</h2>
 			${title(find.details.name || find.name)}
 			${find.url === null ? html`<p>No address, known only by name</p>` : html`<p>${outside(find.url)}</p>`}
 			${adviceLine(find)} ${about(find)}
@@ -631,14 +638,13 @@ export function removalsPage(
 	return shell({
 		tab: "/review/removals",
 		title: "Removal requests",
+		lead: html`${howMany(waiting.removals, "removal request", "removal requests")} The note is
+		deleted as soon as you decide, so check it first. Undoing can't bring it back. ${delay}`,
 		waiting,
 		notice,
 		moreFonts: anyNeedMoreFonts(removals.flatMap(({ name, note }) => [name, note])),
 		content: html`<section class="panel" aria-labelledby="removals">
-				<h2 id="removals">Removal requests, oldest first</h2>
-				<p>
-					The note is deleted as soon as you decide, so check it first. Undoing can't bring it back.
-				</p>
+				<h2 id="removals">Oldest first</h2>
 				${removals.length === 0 && html`<p>No requests are waiting.</p>`}
 				<ul>
 					${removals.map((removal) => {
@@ -700,16 +706,14 @@ export function decisionsPage(
 	return shell({
 		tab: "/review/decisions",
 		title: "Decisions",
+		lead: html`Undo puts a find back in the queue and takes its listing off the site, or makes a
+		removal request wait again with its listing as it was. ${delay}`,
 		waiting,
 		notice,
 		moreFonts: anyNeedMoreFonts(shown.map(({ name }) => name)),
 		content: html`${page === 1 && agreementPanel(agreement)}
 			<section class="panel" aria-labelledby="decisions">
-				<h2 id="decisions">Decisions, latest first</h2>
-				<p>
-					Undo puts a find back in the queue and takes its listing off the site, or makes a removal
-					request wait again with its listing as it was.
-				</p>
+				<h2 id="decisions">Latest first</h2>
 				${shown.length === 0 && html`<p>Nothing has been decided here yet.</p>`}
 				<ul>
 					${shown.map(

@@ -17,16 +17,14 @@ export function filteredPage(
 	return shell({
 		tab: "/review/filtered",
 		title: "Filtered finds",
+		lead: html`These left the queue without a decision, and are never deleted. One that you restore
+		goes back to the queue, and the filter leaves it alone from then on.`,
 		waiting,
 		notice,
 		moreFonts: anyNeedMoreFonts(finds.map(({ name }) => name)),
 		content: html`${page === 1 && comparisonPanel(comparison)}
 			<section class="panel" aria-labelledby="filtered">
-				<h2 id="filtered">Filtered finds, latest first</h2>
-				<p>
-					These left the queue without a decision, and are never deleted. One that you restore goes
-					back to the queue, and the filter leaves it alone from then on.
-				</p>
+				<h2 id="filtered">Latest first</h2>
 				${finds.length === 0 && html`<p>No finds are filtered out.</p>`}
 				<ul>
 					${finds.map(

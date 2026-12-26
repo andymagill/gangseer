@@ -1008,15 +1008,60 @@ h3:has(+ .topics) {
 
 /* Review queue */
 
-.review-tabs,
 .review-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 14px;
 }
 
-.review-tabs [aria-current] {
+.admin-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 6px;
+	padding: 8px 18px;
+}
+
+/* Everything in the bar wraps together, so that it stays low on a phone. */
+.admin-bar nav,
+.admin-bar ul {
+	display: contents;
+}
+
+.admin-bar p {
+	margin-right: 12px;
+	font-family: var(--pixel-font);
+}
+
+.admin-bar form {
+	margin-left: auto;
+}
+
+.admin-bar + .intro {
+	gap: 8px;
+	padding: 18px;
+}
+
+.admin-bar + .intro h1 {
+	font-size: 24px;
+	overflow-wrap: anywhere;
+}
+
+.admin-bar a,
+.admin-bar button {
+	display: block;
+	padding: 8px 10px;
+	border: 0;
+	background: none;
+	color: var(--text);
+	font: 500 17px var(--read-font);
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.admin-bar [aria-current] {
 	background-color: var(--selected);
+	text-decoration: none;
 }
 
 .notice {

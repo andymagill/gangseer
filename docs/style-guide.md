@@ -102,8 +102,10 @@ The header is a small city that runs on its own. The full behavior is in [#40](h
 - The clock is part of the city, on the pizza shop's roof. The status label sits at the bottom left, as white text with a dark outline and no box. Pause and sound sit at the bottom right.
 - On narrow screens the menu moves below the street, so that it does not cover the clock and the billboard.
 - Clicking a storefront follows the page's own link to the same list, so the street never does anything that the links can't.
-- The city's hour, weather, view, pause button and sound carry over from page to page during a visit. Switching between day and night moves the city to that time.
-- The header shows a still picture of the street until the moving one is ready, or if it can't run.
+- The city goes on from page to page during a visit, and with the Back button. The people, vehicles, shops, clouds, raindrops and lit windows stay where they were, and the hour, weather, bus timetable, view, pause button and sound carry over. No time passes in the city between two pages. All of it is kept in the tab's session storage and never sent anywhere. If that is blocked, damaged or from an older version of the site, a new city starts.
+- Switching between day and night moves the city to that time. Everyone stays on the street, and the shops open and shut with their shutters once their customers have left. In a paused city they open and shut at once.
+- When the window changes size, everyone who still fits stays, and only the new space is filled.
+- The header shows a still picture of the street until the moving one is ready, or if it can't run. Between pages, browsers that support view transitions show the last page's header instead, for a second at most. In others, the still picture is of the city's time of day.
 - New characters come from an established sprite artist, with a license that allows reuse. Do not draw them for the project.
 
 ### Files
@@ -125,6 +127,8 @@ The code is in `src/street`:
 | --- | --- |
 | `shops.ts` | Opening hours, doors and signs |
 | `city.ts` | Moves the people, vehicles, shops and weather. It draws nothing, so the tests can run it. |
+| `saved.ts`, `checks.ts` | Keep the city for the next page, and check what an earlier page has left |
+| `scenery.ts` | Places the clouds, raindrops and lit windows |
 | `painter.ts`, `clock.ts` | Draw the city on a canvas |
 | `hearing.ts` | Decides when the street may be heard, and how loud and how far left or right. The tests can run it too. |
 | `sound.ts` | Makes the sound with Web Audio |

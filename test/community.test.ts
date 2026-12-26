@@ -187,6 +187,7 @@ describe("community page", () => {
 		),
 		reach: 0,
 		status: null,
+		reading: "taken",
 	};
 
 	it("shows the source and age of every number", async () => {
@@ -225,6 +226,43 @@ describe("community page", () => {
 		expect(body).toContain("Kind unknown, Language unknown, Region unknown");
 		expect(body).toContain("There aren't enough readings for a weekly chart yet.");
 		expect(body).not.toContain("<svg");
+	});
+
+	it.each([
+		["soon", "First reading soon."],
+		["none", "No readings yet."],
+	] as const)(
+		"has one line in place of the numbers before the first reading: %s",
+		(reading, line) => {
+			const body = communityPage({ ...community, reading }, now);
+			expect(body.split(line)).toHaveLength(2);
+			for (const text of [">Unknown<", "ot yet known", "Posts a day", 'id="signals"']) {
+				expect(body).not.toContain(text);
+			}
+			const linked = communityPage({ ...community, reading, reach: 2 }, now);
+			expect(linked).toContain("Listed communities that link to it");
+			expect(linked).not.toContain("ot yet known");
+		},
+	);
+
+	it("only promises a reading that is coming", async () => {
+		await db
+			.prepare(`INSERT INTO communities (id, url, url_key, name, evidence, status)
+			VALUES (9, 'https://new.example', 'new.example', 'New', 'measured', 'listed')`)
+			.run();
+		const reading = async (): Promise<string | undefined> =>
+			(await findCommunity(db, 9, today))?.reading;
+		expect(await reading()).toBe("none");
+		await db.prepare("INSERT INTO checks (community_id) VALUES (9)").run();
+		expect(await reading()).toBe("none");
+		await db.prepare("INSERT INTO settings VALUES ('crawler_enabled', 1)").run();
+		expect(await reading()).toBe("soon");
+		await db
+			.prepare("UPDATE checks SET failures = 1, problem = 'bot-check', retry_day = 99999")
+			.run();
+		expect(await reading()).toBe("none");
+		await db.prepare("UPDATE communities SET last_checked_at = 5 WHERE id = 9").run();
+		expect(await reading()).toBe("taken");
 	});
 
 	it("marks weeks that the readings can't show", () => {

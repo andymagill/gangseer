@@ -177,7 +177,7 @@ The owner decides about finds and removal requests at `/review`. There are no ac
 - Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
 - The page with decisions counts how often the reviewer agreed with the suggestions, so that their accuracy is known. Undone decisions, rejected finds and adult content don't count.
 - Finds that the filter left out are on a page of their own, with the reason and a button to restore each. The same page compares the filter with the decisions.
-- Approving a community doesn't let the crawler visit it. That is a separate decision.
+- Approving a find as a measured listing also lets the crawler visit it, and the button says so. The exceptions are sites that refused the crawler before and platforms that are never opened, such as chat servers. Parking or approving as second-hand never lets it visit. Undoing the approval stops the visits.
 
 ## Calculated signals
 

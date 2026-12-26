@@ -1,5 +1,6 @@
 import { canBeSecondHand, copyMentions, isLeftOut } from "../discovery/mentions.ts";
 import { keepForPerson } from "../discovery/looks.ts";
+import type { Unopened } from "../discovery/unopened.ts";
 import type { Details } from "./details.ts";
 import { recordSources } from "./sources.ts";
 
@@ -34,6 +35,8 @@ export interface Obstacles {
 	foundFrom: number | null;
 	/** 1 for a find with an address that can still be listed as second-hand. */
 	canBeSecondHand: number;
+	/** Why the crawler couldn't open it, if it tried. */
+	unopened: Unopened | null;
 	/** Someone asked us to leave this community out. */
 	isRemoved: number;
 	/** The listing that already has this address, unless it came from this same find. */
@@ -67,7 +70,7 @@ export async function findObstacles(
 	const { results } = await db
 		.prepare(
 			`SELECT id, decision, url, ${mentionedBy} AS foundFrom, ${isRemoved} AS isRemoved,
-				${canBeSecondHand} AS canBeSecondHand,
+				${canBeSecondHand} AS canBeSecondHand, unopened,
 				${otherListing} AS listing
 			FROM candidates AS find WHERE id IN (SELECT value FROM json_each(?))`,
 		)
@@ -85,6 +88,8 @@ const suggested = `(
 export interface Item {
 	id: number;
 	details: Details;
+	/** Whether approving it also lets the crawler visit. See `canVisit`. */
+	visit: boolean;
 }
 
 /**
@@ -95,7 +100,8 @@ export interface Item {
  * A find without an address is always second-hand, and has to be on its own here. `secondHand` is
  * for finds that have an address.
  *
- * This never adds a row to `checks`: that is a separate decision, to let the crawler visit.
+ * Approving a find that the crawler can open also lets it visit, by adding a row to `checks`. The
+ * crawler takes the first reading when it next plans a day. Parking and second-hand never do that.
  */
 export function list(
 	db: D1Database,
@@ -105,7 +111,9 @@ export function list(
 ): Promise<boolean> {
 	const approved = decision === "approved";
 	const ids = finds.map(({ id }) => id);
-	const items = JSON.stringify(finds.map(({ id, details }) => ({ id, address: null, ...details })));
+	const items = JSON.stringify(
+		finds.map(({ id, details, visit }) => ({ id, address: null, visit, ...details })),
+	);
 	return decide(db, [
 		// A group known only by name needs a mention, which is all the evidence there is for it.
 		db
@@ -171,6 +179,19 @@ export function list(
 			)
 			.bind(JSON.stringify(ids)),
 		copyMentions(db, ids),
+		...(approved && !secondHand
+			? [
+					db
+						.prepare(
+							`INSERT INTO checks (community_id)
+							SELECT find.community_id
+							FROM json_each(?) AS item JOIN candidates AS find ON find.id = item.value ->> 'id'
+							WHERE item.value ->> 'visit' = 1 AND find.url IS NOT NULL AND find.unopened IS NULL
+							ON CONFLICT DO NOTHING`,
+						)
+						.bind(items),
+				]
+			: []),
 	]);
 }
 

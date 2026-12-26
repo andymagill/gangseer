@@ -4,7 +4,7 @@ import type { FindDecision, Item } from "./decide.ts";
 import { findObstacles } from "./decide.ts";
 import type { TypedDetails } from "./details.ts";
 import { checkDetails, longestName } from "./details.ts";
-import { obstacle } from "./obstacle.ts";
+import { canVisit, obstacle } from "./obstacle.ts";
 
 /** What to decide about a find, worked out before a person sees it. */
 export interface Advice {
@@ -109,7 +109,7 @@ export async function findRecommended(db: D1Database, until?: number): Promise<R
 		const details = known === undefined ? undefined : checkDetails(known.details).details;
 		return inTheWay === undefined || obstacle(inTheWay) !== undefined || details === undefined
 			? []
-			: { id, details };
+			: { id, details, visit: canVisit(inTheWay) };
 	});
 	return { items, until: Math.max(0, ...results.map((row) => row.prepared_at)) };
 }

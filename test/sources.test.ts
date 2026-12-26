@@ -411,7 +411,7 @@ describe("the review queue", () => {
 	it("keeps the find's source for what came with it, and the reviewer's for the rest", async () => {
 		await find(open);
 		expect(await startingName()).toBe("Tin Lantern");
-		expect(await list(db, [{ id: 1, details }], "approved")).toBe(true);
+		expect(await list(db, [{ id: 1, visit: false, details }], "approved")).toBe(true);
 		expect(await rows(recorded)).toEqual([
 			["address", "Open list"],
 			["language", "Reviewer"],
@@ -422,16 +422,24 @@ describe("the review queue", () => {
 
 	it("records a name that the reviewer changed as the reviewer's", async () => {
 		await find(open);
-		await list(db, [{ id: 1, details: { ...details, name: "The Tin Lantern" } }], "approved");
+		await list(
+			db,
+			[{ id: 1, visit: false, details: { ...details, name: "The Tin Lantern" } }],
+			"approved",
+		);
 		expect(await rows(recorded)).toContainEqual(["name", "Reviewer"]);
 	});
 
 	it("keeps the source of what stays the same when a find is approved again", async () => {
 		await find(open);
-		await list(db, [{ id: 1, details }], "approved");
+		await list(db, [{ id: 1, visit: false, details }], "approved");
 		await run("UPDATE detail_sources SET source_id = ? WHERE detail = 'language'", quiet);
 		await undoLatest();
-		await list(db, [{ id: 1, details: { ...details, summary: "Changed" } }], "approved");
+		await list(
+			db,
+			[{ id: 1, visit: false, details: { ...details, summary: "Changed" } }],
+			"approved",
+		);
 		expect(await rows(recorded)).toEqual([
 			["address", "Open list"],
 			["language", "Quiet list"],
@@ -443,7 +451,7 @@ describe("the review queue", () => {
 	it("takes nothing from a source that is not for display", async () => {
 		await find(closed);
 		expect(await startingName()).toBe("tin.example");
-		expect(await list(db, [{ id: 1, details }], "approved")).toBe(true);
+		expect(await list(db, [{ id: 1, visit: false, details }], "approved")).toBe(true);
 		expect(await rows(recorded)).toEqual([
 			["address", "Reviewer"],
 			["language", "Reviewer"],
@@ -457,19 +465,19 @@ describe("the review queue", () => {
 
 	it("doesn't approve a group whose only mention is from such a source", async () => {
 		await find(closed, null);
-		expect(await list(db, [{ id: 1, details }], "approved")).toBe(false);
-		expect(await list(db, [{ id: 1, details }], "parked")).toBe(true);
+		expect(await list(db, [{ id: 1, visit: false, details }], "approved")).toBe(false);
+		expect(await list(db, [{ id: 1, visit: false, details }], "parked")).toBe(true);
 	});
 
 	it("records where a mention came from", async () => {
 		await find(open, null);
-		expect(await list(db, [{ id: 1, details }], "approved")).toBe(true);
+		expect(await list(db, [{ id: 1, visit: false, details }], "approved")).toBe(true);
 		expect(await rows("SELECT source_id FROM mentions WHERE community_id > 3")).toEqual([open]);
 	});
 
 	it("can replace details that are withheld by now", async () => {
 		await find(open);
-		await list(db, [{ id: 1, details }], "approved");
+		await list(db, [{ id: 1, visit: false, details }], "approved");
 		await run("UPDATE detail_sources SET source_id = ? WHERE detail = 'summary'", quiet);
 		await setDisplay(quiet, 0);
 		await setDisplay(open, 0);
@@ -477,7 +485,11 @@ describe("the review queue", () => {
 		await undoLatest();
 		expect(await startingName()).toBe("tin.example");
 		expect(
-			await list(db, [{ id: 1, details: { ...details, summary: "New words" } }], "approved"),
+			await list(
+				db,
+				[{ id: 1, visit: false, details: { ...details, summary: "New words" } }],
+				"approved",
+			),
 		).toBe(true);
 		expect(await rows(recorded)).toEqual([
 			["address", "Reviewer"],

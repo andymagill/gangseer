@@ -11,6 +11,20 @@ import { calculateSignals, findStatus } from "./signals.ts";
 
 export const pageSize = 25;
 
+/**
+ * Whether a community has numbers. Before its first reading, "soon" means that the crawler is on and
+ * about to visit. "none" is for the rest, such as a site that turned the crawler away.
+ */
+export type Reading = "taken" | "soon" | "none";
+
+/** The above as SQL. */
+export const readingState = `CASE
+	WHEN coalesce(last_checked_at, members, posts_total, online, last_post_day) IS NOT NULL THEN 'taken'
+	WHEN EXISTS (SELECT 1 FROM checks WHERE community_id = communities.id AND problem IS NULL)
+		AND (SELECT value FROM settings WHERE name = 'crawler_enabled') = 1 THEN 'soon'
+	ELSE 'none'
+END`;
+
 export interface Community {
 	id: number;
 	url: string;
@@ -25,6 +39,7 @@ export interface Community {
 	postsPerDay: number | null;
 	/** Null when it is not yet known. */
 	status: Status | null;
+	reading: Reading;
 }
 
 export interface CommunityList {
@@ -106,7 +121,7 @@ export async function findCommunities(
 		.prepare(
 			`${search === undefined ? "" : `WITH ${matches}`}
 			SELECT id, url, name, summary, type, language, region, members, last_post_day,
-				posts_total, last_checked_at, count(*) OVER () AS total
+				posts_total, last_checked_at, ${readingState} AS reading, count(*) OVER () AS total
 			FROM communities ${search === undefined ? "" : "JOIN matches ON match_id = id"}
 			WHERE ${where}
 			ORDER BY ${orders[filters.sort]} LIMIT ? OFFSET ?`,

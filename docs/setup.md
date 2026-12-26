@@ -143,7 +143,7 @@ INSERT INTO settings VALUES ('setting_name', 1) ON CONFLICT DO UPDATE SET value 
 
 Cloudflare wakes the crawler every hour. While it is switched on, it plans the day's checks once and works through them. To stop it at any moment, set `crawler_enabled` to 0. It sends no new requests after that.
 
-For readings, it only visits communities that have a row in the `checks` table, so adding that row is what approves a site for them. With `looks_per_day`, it also opens pages of [new finds](#filtering-finds). The same table shows what went wrong when a check failed. Each row of `crawl_days` shows how one day went, including how many of the checks that were due were finished.
+For readings, it only visits communities that have a row in the `checks` table, so that row is what approves a site for them. Approving a find in [the review queue](#the-review-queue) adds it. With `looks_per_day`, it also opens pages of [new finds](#filtering-finds). The same table shows what went wrong when a check failed. Each row of `crawl_days` shows how one day went, including how many of the checks that were due were finished.
 
 ### Links from communities
 
@@ -346,7 +346,13 @@ What each decision does:
 
 - Every decision can be undone under **Decisions**. Undoing an approval hides the listing but keeps its row, so approving it again brings back the same page and history.
 - A removal request's note is deleted when you decide, and undoing can't bring it back.
-- Approving never lets the crawler visit. Until you add a row to [`checks`](#the-crawler), the listing has no numbers. Undoing an approval deletes that row.
+- **Approve and crawl** also adds the listing to [`checks`](#the-crawler), so the crawler takes its first reading when it next plans a day. A plain **Approve** means that the crawler can't open the find, because its site refused before or it is on a platform that is never opened. Undoing an approval deletes the row.
+- A listing that was approved before this was added, or in the console, may have no row. Its page says "No readings yet." until you add one:
+
+  ```sql
+  INSERT INTO checks (community_id) VALUES (123);
+  ```
+
 - Public pages can take ten minutes to follow.
 - Decisions made with SQL in the console are not in the list and can't be undone there.
 

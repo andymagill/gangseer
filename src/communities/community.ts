@@ -3,7 +3,7 @@ import type { Credit } from "./credits.ts";
 import { findCredits } from "./credits.ts";
 import { findReadings } from "./history.ts";
 import type { Community } from "./query.ts";
-import { shown } from "./query.ts";
+import { readingState, shown } from "./query.ts";
 import type { Average, Week } from "./readings.ts";
 import { recentAverage, totalHeldUntil, weeklyPosts } from "./readings.ts";
 import type { SecondHandGroup } from "./second-hand.ts";
@@ -56,7 +56,7 @@ export async function findCommunity(
 	const community = await db
 		.prepare(
 			`SELECT id, url, name, summary, type, language, region, members, posts_total, online,
-				last_post_day, last_checked_at,
+				last_post_day, last_checked_at, ${readingState} AS reading,
 				iif(
 					founded_source_id IS NULL
 						OR founded_source_id IN (SELECT id FROM sources WHERE can_display = 1),

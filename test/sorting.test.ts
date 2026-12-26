@@ -578,10 +578,10 @@ describe("saving a suggestion", () => {
 	it("keeps the suggestion with the decision, also after undoing and sorting again", async () => {
 		const sorting = await loadSorting(db);
 		await sortFetchedLead(db, sorting, 1, page);
-		await list(db, [{ id: 1, details }], "parked");
+		await list(db, [{ id: 1, visit: false, details }], "parked");
 		await undoLatest();
 		await sortFetchedLead(db, { ...sorting, limits: undefined }, 1, page);
-		await list(db, [{ id: 1, details }], "approved");
+		await list(db, [{ id: 1, visit: false, details }], "approved");
 		const { results } = await db
 			.prepare("SELECT decision, suggested FROM decisions ORDER BY id")
 			.all();
@@ -599,18 +599,18 @@ describe("saving a suggestion", () => {
 				(scope, index) => suggestedAs(index + 10, scope),
 			),
 		);
-		await list(db, [{ id: 10, details }], "approved");
-		await list(db, [{ id: 11, details }], "approved");
-		await list(db, [{ id: 12, details }], "parked");
-		await list(db, [{ id: 13, details }], "parked");
-		await list(db, [{ id: 14, details }], "approved");
-		await list(db, [{ id: 15, details }], "parked");
+		await list(db, [{ id: 10, visit: false, details }], "approved");
+		await list(db, [{ id: 11, visit: false, details }], "approved");
+		await list(db, [{ id: 12, visit: false, details }], "parked");
+		await list(db, [{ id: 13, visit: false, details }], "parked");
+		await list(db, [{ id: 14, visit: false, details }], "approved");
+		await list(db, [{ id: 15, visit: false, details }], "parked");
 		await turnDown(db, 16, "rejected");
 		await turnDown(db, 17, "adult");
-		await list(db, [{ id: 18, details }], "approved");
+		await list(db, [{ id: 18, visit: false, details }], "approved");
 		await undoLatest();
 		// Never sorted, so there is nothing to compare.
-		await list(db, [{ id: 1, details }], "approved");
+		await list(db, [{ id: 1, visit: false, details }], "approved");
 		expect(await countAgreement(db)).toEqual([
 			{ suggested: "multi", approved: 2, parked: 1 },
 			{ suggested: "single", approved: 1, parked: 1 },

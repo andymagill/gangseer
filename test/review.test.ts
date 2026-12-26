@@ -508,7 +508,7 @@ describe("the queue", () => {
 });
 
 describe("approving a find", () => {
-	it("lists it with the details, and doesn't let the crawler visit it", async () => {
+	it("lists it with the details, and lets the crawler visit it", async () => {
 		const response = await approve(1);
 		expect(response.status).toBe(303);
 		expect(response.headers.get("Location")).toBe("/review?done=approved#main");
@@ -527,8 +527,33 @@ describe("approving a find", () => {
 			evidence: "measured",
 			status: "listed",
 		});
-		expect(await count("checks")).toBe(0);
+		expect(await row("checks", "true")).toMatchObject({
+			community_id: find?.["community_id"],
+			problem: null,
+		});
 		expect(await publicPages(find?.["community_id"])).toContain("Tin Lantern");
+	});
+
+	it.each([
+		["a platform", "url = 'https://www.reddit.com/r/madeup'"],
+		["a chat server", "url = 'https://discord.gg/made-up'"],
+		["a site that refused", "unopened = 'bot-check'"],
+	])("lists %s without letting the crawler visit it, and says so", async (_, change) => {
+		await run(`UPDATE candidates SET ${change} WHERE id = 1`);
+		expect(await (await get("/review")).text()).not.toContain("Approve and crawl");
+		expect(await (await get("/review/finds/1")).text()).toContain(
+			"It will be listed without numbers",
+		);
+		expect((await approve(1)).status).toBe(303);
+		expect(await listingOf(1)).toMatchObject({ status: "listed", evidence: "measured" });
+		expect(await count("checks")).toBe(0);
+	});
+
+	it("says on the buttons that the crawler will visit", async () => {
+		expect(await (await get("/review")).text()).toContain("Approve and crawl");
+		const form = await (await get("/review/finds/1")).text();
+		expect(form).toContain("Approve and crawl");
+		expect(form).toContain("Approving also lets the crawler visit it.");
 	});
 
 	it("parks single-game communities out of sight", async () => {
@@ -539,6 +564,7 @@ describe("approving a find", () => {
 			scope: "single",
 			status: "parked",
 		});
+		expect(await count("checks")).toBe(0);
 		expect(await publicPages(find?.["community_id"])).not.toContain("Tin Lantern");
 	});
 
@@ -678,6 +704,7 @@ describe("a find that approved communities link to", () => {
 			evidence: "second-hand",
 			status: "listed",
 		});
+		expect(await count("checks")).toBe(0);
 		const { results } = await db.prepare("SELECT * FROM mentions ORDER BY mentioned_by").all();
 		const mention = { community_id: listing?.["id"], how: "link", source_id: null };
 		expect(results).toEqual([
@@ -808,7 +835,7 @@ describe("undoing a decision about a find", () => {
 		await approve(1);
 		const id = (await row("candidates", "id = 1"))?.["community_id"];
 		await run("INSERT INTO history (community_id, day, posts_total) VALUES (?, 20000, 5)", id);
-		await run("INSERT INTO checks (community_id) VALUES (?)", id);
+		expect(await count("checks")).toBe(1);
 
 		expect((await undoLatest()).status).toBe(303);
 		expect(await row("candidates", "id = 1")).toMatchObject({
@@ -831,6 +858,7 @@ describe("undoing a decision about a find", () => {
 			name: "Tin Lantern Club",
 			status: "listed",
 		});
+		expect(await count("checks")).toBe(1);
 		expect(await count("history")).toBe(1);
 		await run("DELETE FROM history");
 		const { results } = await db.prepare("SELECT decision FROM decisions ORDER BY id").all<Row>();
@@ -933,7 +961,7 @@ describe("a prepared find", () => {
 			region: "AT",
 			status: "listed",
 		});
-		expect(await count("checks")).toBe(0);
+		expect(await count("checks")).toBe(1);
 	});
 
 	it("leaves out what isn't known, and never asks for it", async () => {
@@ -1028,8 +1056,18 @@ describe("approving all that is recommended", () => {
 			.all<Row>();
 		expect(results.map(({ id }) => id)).toEqual([2, 3, 12, 13]);
 		expect(await count("decisions")).toBe(2);
-		expect(await count("checks")).toBe(0);
+		expect(await count("checks")).toBe(2);
 		expect(await publicPages()).toContain("Copper Kettle");
+	});
+
+	it("lets the crawler visit only those that it can open, and says how many", async () => {
+		await run("UPDATE candidates SET unopened = 'login' WHERE id = 11");
+		const body = (await (await get("/review")).text()).replaceAll(/\s+/g, " ");
+		expect(body).toContain("lets the crawler visit 1 of them");
+		await approveAll();
+		const listing = await listingOf(1);
+		const { results } = await db.prepare("SELECT community_id FROM checks").all<Row>();
+		expect(results).toEqual([{ community_id: listing?.["id"] }]);
 	});
 
 	it("can be undone one by one", async () => {

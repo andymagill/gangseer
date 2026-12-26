@@ -11,6 +11,7 @@ import type { Detail, DetailState, Listing } from "../src/details/score.ts";
 import { score } from "../src/details/score.ts";
 import type { Facts } from "../src/details/summary.ts";
 import { composeSummary } from "../src/details/summary.ts";
+import { list } from "../src/review/decide.ts";
 import { GameNames } from "../src/sorting/games.ts";
 import type { Sorting } from "../src/sorting/sort.ts";
 import { madeUpDetailSettings, madeUpSettings, saveSettings } from "./made-up.ts";
@@ -173,6 +174,8 @@ beforeAll(async () => {
 
 beforeEach(async () => {
 	const tables = [
+		"decisions",
+		"candidates",
 		"crawl_days",
 		"history",
 		"checks",
@@ -889,6 +892,39 @@ describe("a summary in the database", () => {
 		await writeSummaries(db, [1], false, today + 1);
 		expect(batch).not.toHaveBeenCalled();
 	});
+});
+
+it("fills in a suggested community from its address alone, but only after its approval", async () => {
+	await run("INSERT INTO settings VALUES ('submissions_waiting', 3)");
+	const response = await exports.default.fetch("https://gangseer.example/submit", {
+		method: "POST",
+		body: new URLSearchParams({ address }),
+		headers: { Origin: "https://gangseer.example" },
+	});
+	expect(response.status).toBe(200);
+	sent = [];
+	await crawl();
+	goToDay(today + 1);
+	await crawl();
+	expect(sent).toEqual([]);
+
+	const id = await db.prepare("SELECT id FROM candidates").first<number>("id");
+	const details = { summary: null, type: null, language: null, region: null, tags: [] };
+	const find = { id: id ?? 0, details: { name: "Tin Lantern", ...details }, visit: true };
+	expect(await list(db, [find], "approved")).toBe(true);
+	goToDay(today + 2);
+	await crawl();
+	expect(new Set(sent)).toEqual(new Set(["https://tin.example/robots.txt", address]));
+	const listing = (await rows("SELECT * FROM communities"))[0];
+	expect(listing).toMatchObject({
+		name: "Tin Lantern",
+		status: "listed",
+		type: "genre",
+		language: "de",
+		region: "AT",
+		founded_year: 2004,
+	});
+	expect(listing?.["summary"]).toContain("in German");
 });
 
 it("finds nothing about a listing that isn't there", async () => {

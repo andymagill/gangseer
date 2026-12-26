@@ -18,7 +18,8 @@ export function methodPage(): string {
 				Anyone can <a href="/submit">suggest a community</a>. We check that the address isn't
 				already known, that its domain exists, and that nobody asked us to leave it out. A
 				suggestion that fails one of these checks is turned down right away, with the reason.
-				Sending a suggestion never makes our crawler visit the site.
+				Sending a suggestion never makes our crawler visit the site. It goes there only after a
+				person has approved the community, and then fills in the details that the site states.
 			</p>
 
 			<h2 id="review">How they are reviewed</h2>

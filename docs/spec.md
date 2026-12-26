@@ -181,6 +181,7 @@ Visiting the Gangseer website never triggers a request to a listed community. Su
 Anyone can suggest a community at `/submit` and report a listing at `/report`. There are no accounts, and neither form asks who is sending it.
 
 - A suggestion goes to the review queue. One that is already known, was turned down or taken down before, or has a domain that doesn't exist is refused with the reason.
+- The address is enough. A suggestion by itself never makes the crawler visit. After a person has approved it, the crawler reads the site and [fills in the details](#missing-details).
 - A report says what is wrong with a listing: it is wrong, gone, harmful, shows personal details, uses copied text, or something else. A note is optional.
 - A report changes nothing by itself. A person reads it, then corrects the listing, takes it down or leaves it. The site makes no promise about which or when.
 - Listings are about public communities, so there is no right to be left out. A site can keep the crawler away with its `robots.txt`.

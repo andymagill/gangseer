@@ -16,7 +16,7 @@ The project uses Cloudflare's [`cf` command-line tool](https://developers.cloudf
 | --- | --- | --- |
 | Secret scanning and push protection | Settings, Advanced Security | On |
 | Private vulnerability reporting | Settings, Advanced Security | On. [SECURITY.md](../SECURITY.md) sends people there. |
-| Rule for `main` | Settings, Rules | None for now, by the owner's choice. Nothing enforces a pull request or passing checks. |
+| Rule for `main` | Settings, Rules | On. Changes need a pull request, and "Checks" has to pass. |
 | Workflow permissions | Settings, Actions, General | Read-only by default |
 | Workflows from outside contributors | Settings, Actions, General | Require approval for first-time contributors |
 
@@ -55,12 +55,12 @@ Keep local keys in `.dev.vars` or `.env`. Git ignores both, along with the local
 
 Pages have to meet WCAG 2.2 AA. `test/accessibility.test.ts` checks every kind of page, with made-up data, using [axe-core](https://github.com/dequelabs/axe-core) in Node. It also checks the contrast of the colors in both themes, which axe-core can't measure without a browser. When you add a kind of page, or a state of one such as an error, add its address to that test.
 
-Tools find only part of the problems. Before a release, and after a big change to a page, check by hand:
+Those tests see no layout and press no keys. After a big change to a page, also try it in a browser. A script that drives one will do. Trying it with a real screen reader and on a real phone finds more, but nothing waits for that.
 
 - With the keyboard only: the list and its filters, the page of a community, both forms with and without errors, the visitor check and the review queue. Every control can be reached and used in a sensible order, and the focus ring always shows.
-- With a screen reader, such as NVDA on Windows or VoiceOver on a Mac or an iPhone: headings and landmarks make sense, every field reads its label and its problem, and names in other languages are read in their own.
+- What a screen reader is given, which the accessibility tree in the browser's developer tools shows: headings and landmarks make sense, every field has its label and its problem, and names in other languages are marked with their own.
 - At 200% zoom, and at 320 pixels wide: nothing is cut off or overlaps.
-- With motion turned down in the device settings: the street stays still until play is pressed.
+- With motion turned down in the device settings: the street stays still until play is pressed, also on the next page.
 
 ## Deployment
 

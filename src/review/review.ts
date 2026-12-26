@@ -20,6 +20,18 @@ import { countWaiting, decisionsMade, oneFind, waitingFinds, waitingRemovals } f
 import type { ReviewEnv } from "./session.ts";
 import { endedCookie, isRightKey, isSignedIn, readKey, sessionCookie } from "./session.ts";
 import { countAgreement } from "./suggestion.ts";
+import type { Outcome } from "./tags.ts";
+import {
+	addTag,
+	deleteTag,
+	editTag,
+	findTagged,
+	findTags,
+	mergeTag,
+	renameGroup,
+	splitTag,
+} from "./tags.ts";
+import { tagPage, tagsPage } from "./tags-page.ts";
 
 /** In bytes. The longest summary fits, in any alphabet. */
 const longestForm = 10_000;
@@ -107,7 +119,8 @@ async function decideFind(env: ReviewEnv, id: number, values: URLSearchParams): 
 
 	const { obstacles } = before;
 	const typed = readDetails(values);
-	const { details, problems } = checkDetails(typed);
+	const tags = await findTags(env.DB);
+	const { details, problems } = checkDetails(typed, tags);
 	const mayList =
 		obstacle(obstacles) === undefined &&
 		(decision === "parked" || hasEvidence(obstacles)) &&
@@ -125,8 +138,49 @@ async function decideFind(env: ReviewEnv, id: number, values: URLSearchParams): 
 		? notFound()
 		: answer(
 				mayList && details === undefined ? 422 : 409,
-				findPage(find, waiting, typed, problems),
+				findPage(find, tags, waiting, typed, problems),
 			);
+}
+
+const tagPath = /^\/review\/tags\/([a-z0-9-]+)$/;
+
+/** Does what a form on the page of a tag asks for. */
+async function changeTag(env: ReviewEnv, tag: string, values: URLSearchParams): Promise<Response> {
+	const address = `/review/tags/${tag}`;
+	const tags = await findTags(env.DB);
+	const exists = (word: string | null): boolean => tags.some((known) => known.tag === word);
+	if (!exists(tag)) {
+		return tooLate("/review/tags");
+	}
+	const finish = (outcome: Outcome, notice: Notice): Response =>
+		"problem" in outcome
+			? answer(422, messagePage("Nothing was changed", outcome.problem, address))
+			: goToNotice(`/review/tags/${outcome.tag}`, notice);
+	switch (values.get("action")) {
+		case "save":
+			return finish(
+				await editTag(env.DB, tag, values.get("label"), values.get("group")),
+				"tag-saved",
+			);
+		case "merge": {
+			const into = values.get("into");
+			if (into === null || into === tag || !exists(into)) {
+				return finish({ problem: "Choose another tag to merge it into." }, "tag-merged");
+			}
+			await mergeTag(env.DB, tag, into);
+			return finish({ tag: into }, "tag-merged");
+		}
+		case "split": {
+			const listings = values.getAll("listing").flatMap((id) => wholeNumber(id) ?? []);
+			const move = values.has("move");
+			return finish(await splitTag(env.DB, tag, values.get("label"), listings, move), "tag-split");
+		}
+		case "delete":
+			await deleteTag(env.DB, tag);
+			return goToNotice("/review/tags", "tag-deleted");
+		default:
+			return invalid();
+	}
 }
 
 /** Takes in a form from someone who is signed in. */
@@ -136,7 +190,25 @@ async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promis
 		const find = wholeNumber(id);
 		return find === undefined ? notFound() : decideFind(env, find, values);
 	}
+	const tag = tagPath.exec(url.pathname)?.[1];
+	if (tag !== undefined) {
+		return changeTag(env, tag, values);
+	}
 	switch (url.pathname) {
+		case "/review/tags": {
+			if (values.get("action") === "rename-group") {
+				return (await renameGroup(env.DB, values.get("group") ?? "", values.get("name")))
+					? goToNotice(url.pathname, "group-renamed")
+					: invalid();
+			}
+			if (values.get("action") !== "add") {
+				return invalid();
+			}
+			const outcome = await addTag(env.DB, values.get("label"), values.get("group"));
+			return "problem" in outcome
+				? answer(422, messagePage("Nothing was changed", outcome.problem, url.pathname))
+				: goToNotice(url.pathname, "tag-added");
+		}
 		case "/review/recommended": {
 			const until = wholeNumber(values.get("until"));
 			if (until === undefined) {
@@ -197,19 +269,31 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 	const id = /^\/review\/finds\/(\d+)$/.exec(url.pathname)?.[1];
 	if (id !== undefined) {
 		const number = wholeNumber(id);
-		const find = number === undefined ? undefined : await oneFind(env.DB, number);
-		return find === undefined ? notFound() : answer(200, findPage(find, waiting));
+		const [find, tags] = await Promise.all([
+			number === undefined ? undefined : oneFind(env.DB, number),
+			findTags(env.DB),
+		]);
+		return find === undefined ? notFound() : answer(200, findPage(find, tags, waiting));
+	}
+	const word = tagPath.exec(url.pathname)?.[1];
+	if (word !== undefined) {
+		const [tags, tagged] = await Promise.all([findTags(env.DB), findTagged(env.DB, word, page)]);
+		const tag = tags.find((known) => known.tag === word);
+		return tag === undefined
+			? notFound()
+			: answer(200, tagPage(tag, tags, tagged, waiting, page, notice));
 	}
 	/** The last find on a page may just have been decided, so an empty page leads to the first. */
 	const listPage = <Item>(items: Array<Item>, body: () => string): Response =>
 		items.length === 0 && page > 1 ? goTo(url.pathname) : answer(200, body());
 	switch (url.pathname) {
 		case "/review": {
-			const [finds, recommended] = await Promise.all([
+			const [finds, recommended, tags] = await Promise.all([
 				waitingFinds(env.DB, page),
 				findRecommended(env.DB),
+				findTags(env.DB),
 			]);
-			return listPage(finds, () => findsPage(finds, recommended, waiting, page, notice));
+			return listPage(finds, () => findsPage(finds, recommended, tags, waiting, page, notice));
 		}
 		case "/review/removals": {
 			const removals = await waitingRemovals(env.DB, page);
@@ -222,6 +306,8 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 			]);
 			return listPage(finds, () => filteredPage(finds, comparison, waiting, page, notice));
 		}
+		case "/review/tags":
+			return answer(200, tagsPage(await findTags(env.DB), waiting, notice));
 		case "/review/decisions": {
 			const [made, agreement] = await Promise.all([
 				decisionsMade(env.DB, page),

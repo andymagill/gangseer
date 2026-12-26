@@ -15,7 +15,9 @@ export function secondHandPage(group: SecondHandDetails, today: number): string 
 	const names = mentions.map((mention) => mention.name);
 	return layout({
 		title: `${name} - Gangseer`,
-		moreFonts: needsMoreFonts([name, summary, ...names, ...group.games, ...group.tags].join("")),
+		moreFonts: needsMoreFonts(
+			[name, summary, ...names, ...group.games, ...group.tags.map(({ label }) => label)].join(""),
+		),
 		content: html`<div class="wall">
 				<section class="poster profile">
 					<img src="${secondHand.icon}" alt="" width="96" height="96" />

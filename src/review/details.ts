@@ -13,9 +13,11 @@ export interface Details {
 	type: string | null;
 	language: string | null;
 	region: string | null;
+	/** In alphabetical order, each one once. */
+	tags: Array<string>;
 }
 
-/** The same, as typed. */
+/** The same, as typed. Tags have a space between them. */
 export type TypedDetails = Record<keyof Details, string>;
 export type Problems = Partial<TypedDetails>;
 
@@ -27,6 +29,8 @@ export function readDetails(values: URLSearchParams): TypedDetails {
 		type: read("type"),
 		language: read("language"),
 		region: read("region"),
+		// One for each box that is ticked, or all of them in one field.
+		tags: values.getAll("tags").join(" ").replaceAll(/\s+/g, " ").trim(),
 	};
 }
 
@@ -50,8 +54,11 @@ export function regionCode(typed: string): string | undefined {
 		: undefined;
 }
 
-/** Turns what was typed into details to save. Without them, it says what is wrong with each field. */
-export function checkDetails(typed: TypedDetails): { details?: Details; problems: Problems } {
+/** Turns what was typed into details to save, with `known` as the tags to choose from. Without them, it says what is wrong with each field. */
+export function checkDetails(
+	typed: TypedDetails,
+	known: Array<{ tag: string }>,
+): { details?: Details; problems: Problems } {
 	const problems: Problems = {};
 	const language = languageCode(typed.language);
 	const region = regionCode(typed.region);
@@ -72,6 +79,11 @@ export function checkDetails(typed: TypedDetails): { details?: Details; problems
 	if (typed.region !== "" && region === undefined) {
 		problems.region = "There is no country or region with that code.";
 	}
+	const tags = [...new Set(typed.tags.split(" "))].filter((tag) => tag !== "").toSorted();
+	const unknown = tags.filter((word) => !known.some(({ tag }) => tag === word));
+	if (unknown.length > 0) {
+		problems.tags = `Not in the list of tags: ${unknown.join(", ")}.`;
+	}
 	if (Object.keys(problems).length > 0) {
 		return { problems };
 	}
@@ -82,6 +94,7 @@ export function checkDetails(typed: TypedDetails): { details?: Details; problems
 			type: typed.type || null,
 			language: language ?? null,
 			region: region ?? null,
+			tags,
 		},
 		problems,
 	};

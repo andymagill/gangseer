@@ -401,6 +401,7 @@ describe("the review queue", () => {
 		type: null,
 		language: "en",
 		region: null,
+		tags: [],
 	};
 
 	const recorded = `SELECT detail, sources.name FROM detail_sources
@@ -446,6 +447,35 @@ describe("the review queue", () => {
 			["name", "Open list"],
 			["summary", "Reviewer"],
 		]);
+	});
+
+	const save = async (tags: Array<string>): Promise<void> => {
+		const saved = { ...details, tags };
+		expect(await list(db, [{ id: 1, visit: false, details: saved }], "approved")).toBe(true);
+	};
+
+	it("records the source of tags only when they change", async () => {
+		const tagsOf = `SELECT tag FROM community_tags JOIN communities ON id = community_id
+			WHERE url_key = 'tin.example' ORDER BY tag`;
+		await find(open);
+		await save(["pc", "retro"]);
+		expect(await rows(recorded)).toContainEqual(["tags", "Reviewer"]);
+
+		await run("UPDATE detail_sources SET source_id = ? WHERE detail = 'tags'", quiet);
+		await undoLatest();
+		await save(["pc", "retro"]);
+		expect(await rows(recorded)).toContainEqual(["tags", "Quiet list"]);
+
+		// Withheld tags look empty to the reviewer. Leaving them so keeps them for later.
+		await run("UPDATE detail_sources SET source_id = ? WHERE detail = 'tags'", closed);
+		await undoLatest();
+		await save([]);
+		expect(await rows(recorded)).toContainEqual(["tags", "Closed list"]);
+		expect(await rows(tagsOf)).toEqual([]);
+		await undoLatest();
+		await save(["cozy"]);
+		expect(await rows(recorded)).toContainEqual(["tags", "Reviewer"]);
+		expect(await rows(tagsOf)).toEqual(["cozy"]);
 	});
 
 	it("takes nothing from a source that is not for display", async () => {

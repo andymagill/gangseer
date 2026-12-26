@@ -103,6 +103,7 @@ beforeEach(async () => {
 		"candidates",
 		"checks",
 		"mentions",
+		"community_tags",
 		"detail_sources",
 		"communities",
 	];
@@ -111,6 +112,11 @@ beforeEach(async () => {
 	);
 	await run(`INSERT INTO sources (id, name, can_display) VALUES
 		(1, 'Suggestion form', 1), (2, 'Mentions', 1)`);
+	await run("DELETE FROM tags");
+	await run(`INSERT INTO tags (tag, label, group_name) VALUES
+		('cozy', 'Cozy games', 'Genre'), ('role-playing', 'Role-playing (RPG)', 'Genre'),
+		('pc', 'PC', 'Played on'), ('in-person', 'In-person events', 'Into'),
+		('retro', 'Retro', 'Into')`);
 	await run("INSERT INTO settings VALUES ('second_hand_shown_for_days', 1000)");
 	await run(`INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES
 		(1, 'https://harbor.example/', 'harbor.example', 'Harbor', 'measured', 'listed')`);
@@ -127,11 +133,20 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-const pages = ["/review", "/review/removals", "/review/decisions", "/review/finds/1"];
+const pages = [
+	"/review",
+	"/review/removals",
+	"/review/decisions",
+	"/review/finds/1",
+	"/review/tags",
+	"/review/tags/retro",
+];
 const forms = [
 	"/review/finds/1",
 	"/review/removals",
 	"/review/undo",
+	"/review/tags",
+	"/review/tags/retro",
 	"/review/sign-out",
 	"/review/nothing-here",
 ];
@@ -398,7 +413,7 @@ describe("the queue", () => {
 		const body = await (await get("/review")).text();
 		expect(body.indexOf("Tin Lantern")).toBeLessThan(body.indexOf("Whisper Den"));
 		expect(body).toContain("<strong>3 finds</strong>");
-		expect(body).toContain("<strong>0 removal requests</strong>");
+		expect(body).toContain("Removals (0)");
 		expect(body).toContain("From Suggestion form");
 		expect(body).toContain("Nov 14, 2023");
 		expect(body).toMatch(/href="https:\/\/tin\.example\/"\s+rel="noreferrer noopener"/);
@@ -932,6 +947,17 @@ async function prepare(id: number, fields: Row = {}): Promise<void> {
 const listingOf = (find: number): Promise<Row | null> =>
 	row("communities", `id = (SELECT community_id FROM candidates WHERE id = ${find})`);
 
+async function tagsOf(find: number): Promise<Array<unknown>> {
+	const { results } = await db
+		.prepare(
+			`SELECT tag FROM community_tags
+			WHERE community_id = (SELECT community_id FROM candidates WHERE id = ?) ORDER BY tag`,
+		)
+		.bind(find)
+		.all<Row>();
+	return results.map(({ tag }) => tag);
+}
+
 /** Presses a button of a find in the queue, with nothing but what the page put in its form. */
 async function press(id: number, decision: string): Promise<Response> {
 	const body = await (await get("/review")).text();
@@ -941,6 +967,22 @@ async function press(id: number, decision: string): Promise<Response> {
 		([, name = "", value = ""]) => [name, value.replaceAll("&amp;", "&")],
 	);
 	return post(`/review/finds/${id}`, { ...Object.fromEntries(fields), decision });
+}
+
+/** Sends the form for editing with these boxes ticked. A browser sends one field for each. */
+async function sendTicked(...tags: Array<string>): Promise<Response> {
+	const fields = new URLSearchParams(details);
+	for (const tag of tags) {
+		fields.append("tags", tag);
+	}
+	return exports.default.fetch(
+		new Request(`${site}/review/finds/1`, {
+			method: "POST",
+			body: fields,
+			headers: { Origin: site, Cookie: cookie },
+			redirect: "manual",
+		}),
+	);
 }
 
 describe("a prepared find", () => {
@@ -962,6 +1004,39 @@ describe("a prepared find", () => {
 			status: "listed",
 		});
 		expect(await count("checks")).toBe(1);
+	});
+
+	it("shows its tags in words, and saves them with one press", async () => {
+		await prepare(1, { tags: '["retro","role-playing"]' });
+		const body = (await (await get("/review")).text()).replaceAll(/\s+/g, " ");
+		expect(body).toContain("Tags:</span> Retro, Role-playing (RPG)<");
+		await press(1, "approved");
+		expect(await tagsOf(1)).toEqual(["retro", "role-playing"]);
+	});
+
+	it("starts the form with its tags ticked, and saves the boxes that are", async () => {
+		await prepare(1, { tags: '["retro","role-playing"]' });
+		const form = (await (await get("/review/finds/1")).text()).replaceAll(/\s+/g, " ");
+		const ticked = [...form.matchAll(/name="tags" value="([^"]+)" checked/g)];
+		expect(ticked.map(([, tag]) => tag)).toEqual(["role-playing", "retro"]);
+
+		expect((await sendTicked("retro", "in-person", "retro")).status).toBe(303);
+		expect(await tagsOf(1)).toEqual(["in-person", "retro"]);
+
+		// The next time it goes by the listing, and a box without a tick takes the tag off.
+		await undoLatest();
+		await sendTicked("in-person", "cozy");
+		expect(await tagsOf(1)).toEqual(["cozy", "in-person"]);
+		await undoLatest();
+		await sendTicked();
+		expect(await tagsOf(1)).toEqual([]);
+	});
+
+	it("refuses a tag that isn't in the list, and says which", async () => {
+		const response = await approve(1, { tags: "retro teapots" });
+		expect(response.status).toBe(422);
+		expect(await response.text()).toContain("Not in the list of tags: teapots.");
+		expect(await count("decisions")).toBe(0);
 	});
 
 	it("leaves out what isn't known, and never asks for it", async () => {
@@ -1033,7 +1108,7 @@ describe("approving all that is recommended", () => {
 			(12, 'https://pewter.example/', 'pewter.example', 'Pewter Spoon', 1),
 			(13, 'https://brass.example/', 'brass.example', 'Brass Band', 1)`);
 		await prepare(1);
-		await prepare(11, { language: "fr", region: null });
+		await prepare(11, { language: "fr", region: null, tags: '["pc"]' });
 		await prepare(12, { advice: "rejected" });
 	});
 
@@ -1051,6 +1126,8 @@ describe("approving all that is recommended", () => {
 			evidence: "measured",
 			status: "listed",
 		});
+		expect(await tagsOf(1)).toEqual([]);
+		expect(await tagsOf(11)).toEqual(["pc"]);
 		const { results } = await db
 			.prepare("SELECT id FROM candidates WHERE decision = 'pending' ORDER BY id")
 			.all<Row>();
@@ -1095,6 +1172,9 @@ describe("approving all that is recommended", () => {
 		await run("INSERT INTO removals (url_key) VALUES ('tin.example')");
 		await run("UPDATE communities SET url_key = 'copper.example' WHERE id = 1");
 		await prepare(13, { type: "guild" });
+		await run(
+			`UPDATE prepared_finds SET advice = 'approved', tags = '["teapots"]' WHERE candidate_id = 12`,
+		);
 		await prepare(2);
 		expect(await (await get("/review")).text()).not.toContain("recommended for approval");
 		expect((await approveAll()).status).toBe(409);

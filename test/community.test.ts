@@ -297,7 +297,7 @@ describe("community page", () => {
 				language: attack,
 				region: attack,
 				games: [attack],
-				tags: [attack],
+				tags: [{ tag: attack, label: attack }],
 				links: [{ url, kind: "chat" }],
 				credits: [{ text: attack, license: attack, license_url: url }],
 			},

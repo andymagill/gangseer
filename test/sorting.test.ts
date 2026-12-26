@@ -482,7 +482,14 @@ describe("saving a suggestion", () => {
 			sections: ["Kettle Quest", "Zorblax", "Foggy Compass"],
 		}),
 	};
-	const details = { name: "Tin", summary: null, type: null, language: null, region: null };
+	const details = {
+		name: "Tin",
+		summary: null,
+		type: null,
+		language: null,
+		region: null,
+		tags: [],
+	};
 
 	function save(text: string): Promise<D1Result> {
 		return db.prepare("UPDATE candidates SET scope_reason = ? WHERE id = 1").bind(text).run();

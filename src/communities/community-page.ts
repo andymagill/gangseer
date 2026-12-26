@@ -173,15 +173,19 @@ function links(community: CommunityDetails): Html | false {
 	);
 }
 
-function topicList(label: string, items: Array<string>, filter: "game" | "tag"): Html | false {
+function topicList(
+	label: string,
+	items: Array<{ value: string; label: string }>,
+	filter: "game" | "tag",
+): Html | false {
 	return (
 		items.length > 0 &&
 		html`<h3>${label}</h3>
 			<ul class="topics">
 				${items.map((item) => {
-					const filters: Filters = { [filter]: item, sort: "latest", page: 1 };
+					const filters: Filters = { [filter]: item.value, sort: "latest", page: 1 };
 					return html`<li>
-						<a href="${listAddress(filters)}"><bdi>${item}</bdi></a>
+						<a href="${listAddress(filters)}"><bdi>${item.label}</bdi></a>
 					</li>`;
 				})}
 			</ul>`
@@ -193,7 +197,16 @@ export function topics({ games, tags }: Topics): Html | false {
 		games.length + tags.length > 0 &&
 		html`<section class="panel" aria-labelledby="topics">
 			<h2 id="topics">What they're into</h2>
-			${topicList("Games", games, "game")} ${topicList("Tags", tags, "tag")}
+			${topicList(
+				"Games",
+				games.map((name) => ({ value: name, label: name })),
+				"game",
+			)}
+			${topicList(
+				"Tags",
+				tags.map(({ tag, label }) => ({ value: tag, label })),
+				"tag",
+			)}
 		</section>`
 	);
 }
@@ -206,10 +219,11 @@ export function communityPage(community: CommunityDetails, now: number): string 
 		facts.push(`Founded in ${community.founded_year}`);
 	}
 	const weekly = chart(community.weeks);
+	const labels = community.tags.map(({ label }) => label);
 	return layout({
 		title: `${name} - Gangseer`,
 		moreFonts:
-			needsMoreFonts([name, summary, ...community.games, ...community.tags].join("")) ||
+			needsMoreFonts([name, summary, ...community.games, ...labels].join("")) ||
 			postersNeedMoreFonts(community.mentioned),
 		content: html`<section class="panel profile">
 				<span class="slot"><img src="${kind?.icon ?? all}" alt="" width="96" height="96" /></span>

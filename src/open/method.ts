@@ -134,6 +134,56 @@ export function methodPage(): string {
 				one status and the next are private, so that they are harder to game.
 			</p>
 
+			<h2 id="boards">Leaderboards</h2>
+			<p>
+				Leaderboards rank activity, not size, so a small group can beat a large one. They open once
+				enough communities have enough readings, and can be limited to one language or one tag.
+			</p>
+			<dl class="terms">
+				<dt id="board-liveliness">Liveliest</dt>
+				<dd>
+					Combines posts a day, intensity and steadiness. Ten times as many posts count for more,
+					but not for ten times as much.
+				</dd>
+				<dt id="board-hidden-gems">Hidden gems</dt>
+				<dd>
+					Combines intensity and steadiness. Only small communities can be here, and only those that
+					few or no others in our list link to.
+				</dd>
+				<dt id="board-growing">Growing</dt>
+				<dd>
+					Compares posts in the latest four weeks with the four before. Only communities with the
+					status "growing" are here. Growth from very few posts counts for less, so going from two
+					posts to twenty doesn't lead the board.
+				</dd>
+				<dt id="board-longest-running">Longest running</dt>
+				<dd>
+					The year a community says it began, oldest first. It has to be still in use. We take the
+					year from its own site or from a source, and can't check it.
+				</dd>
+			</dl>
+			<ul class="bullets">
+				<li>
+					Only communities that we measure ourselves can be ranked. One that lacks a number that a
+					board needs is left out, because unknown isn't zero.
+				</li>
+				<li>
+					The first three boards need about nine weeks of readings, some recent posts, and the
+					status "growing" or "steady".
+				</li>
+				<li>
+					When a community suddenly has far more posts than usual, or its site gives an earlier
+					founding year than before, it stays off the boards that this affects. It returns when a
+					person has seen that the change is real, or when the numbers no longer include it. Its
+					page and its place in the list stay the same.
+				</li>
+				<li>Ranks are worked out once a day. Communities with the same result share a rank.</li>
+				<li>
+					How much each part counts, and the exact limits, are private, so that the boards are
+					harder to game. A good rank can't be bought.
+				</li>
+			</ul>
+
 			<h2 id="tags">Tags worth a look</h2>
 			<p>
 				The list can point out a few tags. Most of them have many communities and are opened often.

@@ -4,6 +4,8 @@ import { closeReport, list, takeDown, turnDown, undo } from "./decide.ts";
 import { checkDetails, readDetails } from "./details.ts";
 import { compareFilter, filteredFinds } from "./filter.ts";
 import { filteredPage } from "./filter-page.ts";
+import { decideHold, findHolds, undoHold } from "./holds.ts";
+import { holdsPage } from "./holds-page.ts";
 import { canVisit, hasEvidence, obstacle } from "./obstacle.ts";
 import type { Notice } from "./pages.ts";
 import {
@@ -16,7 +18,14 @@ import {
 	signInPage,
 } from "./pages.ts";
 import { findRecommended } from "./prepared.ts";
-import { countWaiting, decisionsMade, oneFind, waitingFinds, waitingReports } from "./queue.ts";
+import {
+	countWaiting,
+	decisionsMade,
+	oneFind,
+	pageSize,
+	waitingFinds,
+	waitingReports,
+} from "./queue.ts";
 import type { ReviewEnv } from "./session.ts";
 import { endedCookie, isRightKey, isSignedIn, readKey, sessionCookie } from "./session.ts";
 import { countAgreement } from "./suggestion.ts";
@@ -248,6 +257,24 @@ async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promis
 				? goToNotice(url.pathname, "restored")
 				: tooLate(url.pathname);
 		}
+		case "/review/boards": {
+			const hold = wholeNumber(values.get("hold"));
+			const decision = values.get("decision");
+			if (hold === undefined) {
+				return invalid();
+			}
+			if (decision === "undo") {
+				return (await undoHold(env.DB, hold))
+					? goToNotice(url.pathname, "change-undone")
+					: tooLate(url.pathname);
+			}
+			if (decision !== "real" && decision !== "not-real") {
+				return invalid();
+			}
+			return (await decideHold(env.DB, hold, decision))
+				? goToNotice(url.pathname, decision === "real" ? "change-real" : "change-kept-off")
+				: tooLate(url.pathname);
+		}
 		case "/review/sign-out":
 			return goTo("/review", { "Set-Cookie": endedCookie });
 		default:
@@ -304,6 +331,16 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 		}
 		case "/review/tags":
 			return answer(200, tagsPage(await findTags(env.DB), waiting, notice));
+		case "/review/boards": {
+			if (waiting.held === null) {
+				return notFound();
+			}
+			const [held, decided] = await Promise.all([
+				findHolds(env.DB, false, pageSize, page),
+				findHolds(env.DB, true, pageSize),
+			]);
+			return listPage(held, () => holdsPage(held, decided, waiting, page, notice));
+		}
 		case "/review/decisions": {
 			const [made, agreement] = await Promise.all([
 				decisionsMade(env.DB, page),

@@ -154,10 +154,19 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `highlight_quiet_places` | How many of those places go to tags with few visits, at least 1 |
 | `highlight_min_listings` | The fewest communities a tag must have to be pointed out |
 | `highlight_listings_weight`, `highlight_visits_weight` | How much the number of communities and the visits count for the other places |
+| `board_places` | How many places a [leaderboard](#the-leaderboards) shows, up to 25. Without it, or at 0, there are no leaderboards. |
+| `board_min_ranked` | The fewest communities, at least 2, that a board needs before it shows a ranking |
+| `board_min_posts` | The fewest posts in the latest four weeks for a place on a board other than Longest running |
+| `board_liveliness_posts_weight`, `board_liveliness_intensity_weight`, `board_liveliness_steadiness_weight` | How much each signal counts on the board Liveliest. At 0, it doesn't count and can be unknown. |
+| `board_gems_intensity_weight`, `board_gems_steadiness_weight` | The same for Hidden gems |
+| `board_gems_most_members`, `board_gems_most_reach` | The most members a hidden gem can have, and the most listed communities that can link to it |
+| `board_growing_start_posts` | A number that is added to both four-week totals before they are compared, so that growth from very few posts counts for less |
+| `board_jump_percent` | How many percent more posts than in a usual week make a week unusual, so that it is held for review |
+| `board_jump_posts` | The fewest posts in a week that can be unusual |
 
-The crawler doesn't need the settings that start with `status_`, `filter_`, `highlight_` or `details_`. While `details_per_day` is set and another one of its settings is missing or invalid, no details are filled in, and the log names the setting. While one of the four thresholds among the `filter_` settings is missing or invalid, no find is looked at or filtered.
+The crawler doesn't need the settings that start with `status_`, `filter_`, `highlight_`, `details_` or `board_`. While `details_per_day` is set and another one of its settings is missing or invalid, no details are filled in, and the log names the setting. While one of the four thresholds among the `filter_` settings is missing or invalid, no find is looked at or filtered.
 
-While a `status_` setting is missing or invalid, every status shows as not yet known, and the log names the setting.
+While a `status_` setting is missing or invalid, every status shows as not yet known, and the log names the setting. The leaderboards need these as well. While `board_places` is above 0 and another `board_` setting is missing or invalid, there are no leaderboards, and the log names it.
 
 To set one, open the database in the Cloudflare dashboard, under Storage & Databases, D1, and run this in its console:
 
@@ -397,6 +406,19 @@ What each decision does:
 
 - Public pages can take ten minutes to follow.
 - Decisions made with SQL in the console are not in the list and can't be undone there.
+
+### The leaderboards
+
+The crawler works out the ranks once a day, a few hundred communities in each of its hourly calls. So the leaderboards need the crawler to be on, all `status_` settings and all `board_` settings. To switch them on:
+
+1. Wait until enough communities have about nine weeks of readings. Before that, only Longest running can have a ranking, and the other boards say that there are too few to rank.
+2. Set all `board_` settings, with `board_places` last.
+3. Look at `/communities/boards` the next day, and at `/review/boards` for unusual changes.
+
+- A changed setting counts from the next day (UTC) for the scores. `board_places` and `board_min_ranked` count within ten minutes.
+- To switch the boards off, set `board_places` to 0. Decisions are kept.
+- At `/review/boards`, **It is real** lets a community back on the boards. **Keep it off** keeps it off until its numbers no longer include the change. For posts, that takes about six weeks. An earlier founding year stays held until the year changes.
+- `npm run db:sample` fills the boards with made-up ranks for two days. Run it again after that.
 
 ### Filtering finds
 

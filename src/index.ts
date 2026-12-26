@@ -1,4 +1,8 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
+import { boardAddress, readBoardView } from "./boards/boards.ts";
+import type { BoardView } from "./boards/boards.ts";
+import { boardPage } from "./boards/page.ts";
+import { findBoard } from "./boards/query.ts";
 import { findCommunity } from "./communities/community.ts";
 import { communityPage } from "./communities/community-page.ts";
 import { canonicalAddress, listAddress, readFilters } from "./communities/filters.ts";
@@ -15,6 +19,7 @@ import { submit, submitPage } from "./forms/submit.ts";
 import { notFoundPage } from "./open/not-found.ts";
 import { canonical, openPage } from "./open/pages.ts";
 import { isReview, review } from "./review/review.ts";
+import { readBoardSettings } from "./settings.ts";
 import { answerCheck, guard } from "./visitors/guard.ts";
 import { currentVisitorSettings } from "./visitors/settings.ts";
 
@@ -68,13 +73,14 @@ async function communityList(url: URL, env: Env, ctx: ExecutionContext): Promise
 	}
 	const today = Math.floor(Date.now() / 86_400_000);
 	const onlySecondHand = filters.evidence !== undefined;
-	const [list, heard, tags, options] = await Promise.all([
+	const [list, heard, tags, options, boardSettings] = await Promise.all([
 		onlySecondHand ? undefined : findCommunities(env.DB, filters, today),
 		onlySecondHand
 			? findSecondHandGroups(env.DB, filters, today, pageSize, (filters.page - 1) * pageSize)
 			: findSecondHandGroups(env.DB, filters, today, wallSize),
 		findTagChoices(env.DB, filters, today),
 		ctx.exports.FilterOptions.fetch(new URL("/", url)).then((response) => response.json<Options>()),
+		onlySecondHand ? undefined : readBoardSettings(env.DB),
 	]);
 	if ((list ?? heard).total === 0 && filters.page > 1) {
 		return redirect(listAddress({ ...filters, page: 1 }));
@@ -82,8 +88,28 @@ async function communityList(url: URL, env: Env, ctx: ExecutionContext): Promise
 	const body =
 		list === undefined
 			? secondHandListPage(filters, heard, tags, options, today, lastPage)
-			: communityListPage(filters, list, heard, tags, options, today, lastPage);
+			: communityListPage(
+					filters,
+					list,
+					heard,
+					tags,
+					options,
+					today,
+					lastPage,
+					boardSettings !== undefined,
+				);
 	return page(body, { "X-Robots-Tag": "noindex" });
+}
+
+/** A leaderboard. While the boards are off, there is no such page. */
+async function leaderboard(view: BoardView, env: Env): Promise<Response> {
+	const settings = await readBoardSettings(env.DB);
+	if (settings === undefined) {
+		return notFound();
+	}
+	const today = Math.floor(Date.now() / 86_400_000);
+	const board = await findBoard(env.DB, view, settings, today);
+	return page(boardPage(view, board, today), { "X-Robots-Tag": "noindex" });
 }
 
 async function community(id: number, env: Env): Promise<Response> {
@@ -155,6 +181,10 @@ function communityId(url: URL): number | undefined {
 export class CommunityPages extends WorkerEntrypoint<Env> {
 	override async fetch(request: Request): Promise<Response> {
 		const url = new URL(request.url);
+		const board = readBoardView(url);
+		if (board !== undefined) {
+			return leaderboard(board, this.env);
+		}
 		const id = communityId(url);
 		return id === undefined ? communityList(url, this.env, this.ctx) : community(id, this.env);
 	}
@@ -167,7 +197,9 @@ async function guardedPage(
 	ctx: ExecutionContext,
 	withoutCheck = false,
 ): Promise<Response> {
-	const address = canonicalAddress(url, communityId(url));
+	const board = readBoardView(url);
+	const address =
+		board === undefined ? canonicalAddress(url, communityId(url)) : boardAddress(board);
 	if (address !== url.pathname + url.search) {
 		return redirect(address);
 	}
@@ -208,7 +240,10 @@ export default {
 		}
 
 		// All pages with community data are at or below /communities, which is what the check guards.
-		const guarded = url.pathname === "/communities" || communityId(url) !== undefined;
+		const guarded =
+			url.pathname === "/communities" ||
+			communityId(url) !== undefined ||
+			readBoardView(url) !== undefined;
 		const open = openPage(url);
 		const isForm = forms.has(url.pathname);
 		if (open === undefined && !isForm && !guarded) {

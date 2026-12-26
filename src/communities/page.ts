@@ -1,3 +1,4 @@
+import { boardAddress } from "../boards/boards.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { secondHand } from "../kinds.ts";
@@ -67,8 +68,27 @@ function activity(community: Community, today: number): Html {
 	</div>`;
 }
 
-function row(community: Community, today: number): Html {
+/** One community in a list: something in front, what it is about, and its numbers beside that. */
+export function listing(
+	community: Pick<Community, "id" | "name" | "summary" | "tags" | "language">,
+	details: Array<string>,
+	front: Html,
+	numbers: Html,
+): Html {
 	const name = html`<bdi>${community.name}</bdi>`;
+	return html`<li class="community">
+${front}
+<div class="about">
+<h3${needsMoreFonts(community.name) && html` class="other-script"`}${community.language !== null && html` lang="${community.language}"`}><a href="${communityAddress(community.id)}">${name}</a></h3>
+${community.summary !== null && html`<p dir="auto">${community.summary}</p>`}
+${tagLine(community)}
+<p class="quiet">${details.join(", ")}</p>
+</div>
+${numbers}
+</li>`;
+}
+
+function row(community: Community, today: number): Html {
 	const details = describe(community);
 	if (community.reading === "taken") {
 		details.push(
@@ -77,16 +97,10 @@ function row(community: Community, today: number): Html {
 				: plural(community.members, "member", "members"),
 		);
 	}
-	return html`<li class="community">
-<span class="slot"><img src="${iconFor(community)}" alt="" width="48" height="48"></span>
-<div class="about">
-<h3${needsMoreFonts(community.name) && html` class="other-script"`}${community.language !== null && html` lang="${community.language}"`}><a href="${communityAddress(community.id)}">${name}</a></h3>
-${community.summary !== null && html`<p dir="auto">${community.summary}</p>`}
-${tagLine(community)}
-<p class="quiet">${details.join(", ")}</p>
-</div>
-${activity(community, today)}
-</li>`;
+	const icon = html`<span class="slot"
+		><img src="${iconFor(community)}" alt="" width="48" height="48"
+	/></span>`;
+	return listing(community, details, icon, activity(community, today));
 }
 
 function choice(
@@ -116,7 +130,7 @@ function named(
 }
 
 /** Something the list is narrowed by, with a link that takes it off. */
-function chosen(label: string, address: string): Html {
+export function chosen(label: string, address: string): Html {
 	return html`<li>
 		<a class="tag" href="${address}" aria-label="Remove ${label}"
 			><bdi>${label}</bdi> <span aria-hidden="true">×</span></a
@@ -374,6 +388,7 @@ export function communityListPage(
 	options: FilterOptions,
 	today: number,
 	lastPage = Infinity,
+	hasBoards = false,
 ): string {
 	const clear = unfiltered(filters);
 	return listPage(
@@ -387,6 +402,7 @@ export function communityListPage(
 				<div class="count">
 					<h2 id="count">${plural(list.total, "community", "communities")}</h2>
 					${clear !== undefined && html`<a href="${clear}">Clear filters</a>`}
+					${hasBoards && html`<a href="${boardAddress({ board: "liveliness" })}">Leaderboards</a>`}
 				</div>
 				${
 					filters.q !== undefined &&

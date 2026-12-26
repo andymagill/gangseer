@@ -301,6 +301,73 @@ export async function readHighlightSettings(
 	}
 }
 
+/** What the leaderboards rank by. src/boards/score.ts and src/boards/jumps.ts apply it. */
+const boardRules = {
+	// A board shows as many communities as one page of the list, at most.
+	board_places: { min: 1, max: 25 },
+	board_min_ranked: { min: 2 },
+	board_min_posts: { min: 1 },
+	board_liveliness_posts_weight: { min: 0 },
+	board_liveliness_intensity_weight: { min: 0 },
+	board_liveliness_steadiness_weight: { min: 0 },
+	board_gems_intensity_weight: { min: 0 },
+	board_gems_steadiness_weight: { min: 0 },
+	board_gems_most_members: { min: 1 },
+	board_gems_most_reach: { min: 0 },
+	board_growing_start_posts: { min: 1 },
+	board_jump_percent: { min: 1 },
+	board_jump_posts: { min: 1 },
+} satisfies Record<string, Rule>;
+
+export type BoardSettings = Record<keyof typeof boardRules, number>;
+
+/** Nothing while they are off, or when a setting is missing or makes no sense. */
+export async function readBoardSettings(db: D1Database): Promise<BoardSettings | undefined> {
+	const values = await readAll(db);
+	if ((values.get("board_places") ?? 0) === 0) {
+		return undefined;
+	}
+	const read = (name: keyof BoardSettings): number =>
+		check(name, boardRules[name], values.get(name));
+	try {
+		const settings = {
+			board_places: read("board_places"),
+			board_min_ranked: read("board_min_ranked"),
+			board_min_posts: read("board_min_posts"),
+			board_liveliness_posts_weight: read("board_liveliness_posts_weight"),
+			board_liveliness_intensity_weight: read("board_liveliness_intensity_weight"),
+			board_liveliness_steadiness_weight: read("board_liveliness_steadiness_weight"),
+			board_gems_intensity_weight: read("board_gems_intensity_weight"),
+			board_gems_steadiness_weight: read("board_gems_steadiness_weight"),
+			board_gems_most_members: read("board_gems_most_members"),
+			board_gems_most_reach: read("board_gems_most_reach"),
+			board_growing_start_posts: read("board_growing_start_posts"),
+			board_jump_percent: read("board_jump_percent"),
+			board_jump_posts: read("board_jump_posts"),
+		};
+		if (settings.board_gems_intensity_weight + settings.board_gems_steadiness_weight === 0) {
+			throw new SettingsError("One of the settings that start with board_gems_ needs a weight");
+		}
+		if (
+			settings.board_liveliness_posts_weight +
+				settings.board_liveliness_intensity_weight +
+				settings.board_liveliness_steadiness_weight ===
+			0
+		) {
+			throw new SettingsError(
+				"One of the settings that start with board_liveliness_ needs a weight",
+			);
+		}
+		return settings;
+	} catch (error) {
+		if (!(error instanceof SettingsError)) {
+			throw error;
+		}
+		console.error(error.message);
+		return undefined;
+	}
+}
+
 /** How the loop in src/discovery/loop.ts chooses among lanes. */
 const discoveryRules = {
 	discovery_recent_weeks: { min: 1 },

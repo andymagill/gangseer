@@ -1,5 +1,11 @@
 import { env } from "cloudflare:workers";
-import type { DetailSettings, Settings, StatusSettings, VisitorSettings } from "../src/settings.ts";
+import type {
+	BoardSettings,
+	DetailSettings,
+	Settings,
+	StatusSettings,
+	VisitorSettings,
+} from "../src/settings.ts";
 
 /** Obviously made up. The real values are private and must never be copied here. */
 export const madeUpSettings: Settings = {
@@ -38,8 +44,25 @@ export const madeUpStatusSettings: StatusSettings = {
 	status_steady_weeks: 5,
 };
 
+/** Obviously made up too. */
+export const madeUpBoardSettings: BoardSettings = {
+	board_places: 4,
+	board_min_ranked: 2,
+	board_min_posts: 22,
+	board_liveliness_posts_weight: 1,
+	board_liveliness_intensity_weight: 1,
+	board_liveliness_steadiness_weight: 1,
+	board_gems_intensity_weight: 1,
+	board_gems_steadiness_weight: 1,
+	board_gems_most_members: 111,
+	board_gems_most_reach: 2,
+	board_growing_start_posts: 33,
+	board_jump_percent: 444,
+	board_jump_posts: 222,
+};
+
 export async function saveSettings(
-	settings: Settings | StatusSettings | DetailSettings | Record<string, number>,
+	settings: Settings | StatusSettings | DetailSettings | BoardSettings | Record<string, number>,
 ): Promise<void> {
 	await env.DB.batch(
 		Object.entries(settings).map(([name, value]) =>

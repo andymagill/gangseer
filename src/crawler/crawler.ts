@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { siteOf } from "../address.ts";
+import { rankCommunities } from "../boards/rank.ts";
 import type { Settings } from "../settings.ts";
 import { readCrawlerSettings, readDailyLimit, SettingsError } from "../settings.ts";
 import type { DueCheck, Reading } from "./checks.ts";
@@ -100,7 +101,10 @@ export class Crawler extends DurableObject<Env> {
 		this.#day = ctx.storage.kv.get<Day>("day");
 	}
 
-	/** Called every hour. Plans the day's checks once, and restarts the timer if it was lost. */
+	/**
+	 * Called every hour. Plans the day's checks once, and restarts the timer if it was lost. It also
+	 * works out the leaderboards, which visits no site.
+	 */
 	async wake(): Promise<void> {
 		const settings = await readCrawlerSettings(this.env.DB);
 		if (settings === undefined) {
@@ -113,6 +117,12 @@ export class Crawler extends DurableObject<Env> {
 			await this.#plan(today, settings);
 		}
 		await this.#setTimer();
+		try {
+			await rankCommunities(this.env.DB, today);
+		} catch (error) {
+			// Readings matter more, so they go on without it.
+			console.error("Could not work out the leaderboards", error);
+		}
 	}
 
 	override async alarm(): Promise<void> {

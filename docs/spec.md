@@ -13,7 +13,7 @@ This is the public specification. It describes the product and the method. Tunab
 
 ### Later
 
-- Leaderboards, once enough readings have built up
+- [Leaderboards](#leaderboards), which stay off until enough readings have built up
 - Highlighted tags on the site, chosen by how many communities have them and how often visitors use them
 - Single-game communities, which are saved when found but not shown
 - An interface in languages other than English
@@ -244,7 +244,33 @@ A status label sums these up:
 - The latest visible post isn't trusted when the total rose after it, because the total also counts hidden sections.
 - Signals are worked out when a page is built. The code that does so is in `src/communities/signals.ts` and doesn't read the database.
 
-Leaderboards rank activity, not raw size, so small, lively groups can do well. Planned boards are liveliness, hidden gems, growing and longest running. The website explains what each board measures. Exact weights stay private to make the boards harder to game.
+### Leaderboards
+
+Leaderboards rank activity, not raw size, so small, lively groups can do well. They are off, with no pages and no links to them, until all of their private settings exist.
+
+| Board | Ranks by | Who can be on it |
+| --- | --- | --- |
+| Liveliest | Posts a day, intensity and steadiness together | Growing or steady, with some recent posts |
+| Hidden gems | Intensity and steadiness together | The same, if it is small and few listed communities link to it |
+| Growing | Posts in the latest four weeks compared with the four before | Only the status growing. Growth from very few posts counts for less. |
+| Longest running | Founding year, oldest first | In use, and checked recently |
+
+- Only measured communities that are on the public list are ranked.
+- Unknown is never zero. A community that lacks a number that counts for a board is not on that board.
+- A board can be limited to one language or one tag, but not both.
+- The method page explains each board, and each rank links there. It holds no community data. The exact weights stay private to make the boards harder to game, so the boards show the numbers behind a rank but never the score.
+- A board with too few communities to rank says so, and names none of them. A limit that leaves too few isn't offered.
+- Ranks are worked out once a day, during the crawler's hourly calls, and visit no site. Working them out for each page would read most of the history every time. Ranks that are more than two days old are not shown.
+
+Unusual changes are held for review:
+
+- A week with far more posts than a usual week before it keeps a community off the first three boards. An earlier founding year than before, read from its own site, keeps it off the last one. The first year that we learn has nothing to be compared with, so it isn't held.
+- If the readings can't show whether there was such a week, the community isn't on the first three boards either.
+- The owner decides at `/review/boards`. A change that is real lets the community back, and later weeks are compared with it. One that isn't keeps it off for as long as the numbers include the change.
+- A change that nobody decided about is dropped once the numbers no longer include it. Decisions are kept with their date, and can be undone while they still matter.
+- Being held changes nothing else on the site, and no public page says that a certain community is held.
+
+Boards must not become a way to copy the list. They are closed to crawlers, go through the [visitor check](#visitor-check) and use as much of a pass as a page of the list. A board never shows more than one page of the list would, has no further pages, and never combines a language with a tag.
 
 ## Product requirements
 
@@ -256,7 +282,7 @@ Leaderboards rank activity, not raw size, so small, lively groups can do well. P
 | Submission | Duplicates and dead links are rejected with a reason |
 | Review queue | Nothing submitted or discovered appears before it is reviewed |
 | Reports | A report changes nothing until a person has read it, and a listing that was taken down is not added again by discovery |
-| Leaderboards | Each rank links to an explanation of what the board measures |
+| Leaderboards | Each rank links to an explanation of what the board measures, and an unusual change is held until a person decides |
 
 Pages are built on the server and meet WCAG 2.2 AA. The tests check every kind of page with axe-core and the contrast of both themes, and a person checks with a keyboard and a screen reader before a release. The list is at `/communities` and each community has a page at `/communities/` and its number, apart from the home page, because the home page is open to crawlers and those are not. Cloudflare caches each community page and each combination of filters for ten minutes, behind the visitor check.
 
@@ -267,7 +293,7 @@ Gangseer is written in TypeScript and runs on Cloudflare.
 | Part | Runs on | Job |
 | --- | --- | --- |
 | Website | Workers | Builds pages from the database |
-| Crawler | Durable Objects with timers | Spaces out requests to each site and takes readings |
+| Crawler | Durable Objects with timers | Spaces out requests to each site, takes readings, and works out the leaderboards |
 | Visitor check | Turnstile and Durable Objects | Keeps bots off the pages with community data |
 | Database | D1 | Communities, readings and private configuration |
 | Test | GitHub Actions | Checks changes |
@@ -300,6 +326,8 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `detail_status` | When each detail of a community was last looked for and confirmed, and whether a person corrected it. Never written at an activity reading. |
 | `checks` | Which communities the crawler may visit, how often, and what went wrong last time |
 | `crawl_days` | How each day of crawling went |
+| `board_numbers` | What the leaderboards rank by, worked out once a day, and which unusual changes it includes. One row per community. |
+| `board_holds` | Unusual changes that keep a community off some leaderboards, and what was decided about them |
 | `settings` | Private configuration |
 | `sources` | License, credit and resale rules for each source of data, whether its facts may be displayed, and its terms |
 | `detail_sources` | Which source each detail of a community came from. Written when the detail is set, never at an activity reading. |
@@ -310,7 +338,7 @@ Storage rules:
 
 - Text and numbers only. No images, icons, videos, page copies or post text.
 - Summaries are at most 300 characters.
-- Trends are calculated from history when needed.
+- Trends are calculated from history when needed. Only the numbers for the leaderboards are stored, and replaced each day.
 - A unique index on the cleaned-up address prevents duplicates.
 - Values that change at every reading are not indexed, and a check that finds nothing new only updates the time of the check.
 - Daily readings are thinned to weekly ones as they age.
@@ -357,7 +385,7 @@ Scraping can be slowed but not fully prevented, so the site limits what is open 
 ### Visitor check
 
 1. A visitor without a pass sees a short check by [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) in place of the page. Most people don't have to do anything.
-2. Passing it gives them a pass in a signed cookie, and the page opens. A pass is good for a number of pages and hours. A list uses more of it than a community page, because it shows many communities at once.
+2. Passing it gives them a pass in a signed cookie, and the page opens. A pass is good for a number of pages and hours. A list or a leaderboard uses more of it than a community page, because it shows many communities at once.
 3. When the pass is used up or over, the check appears again.
 4. Each address has a daily allowance, which is handed out in passes. After that its passes are smaller, so checks come more often. Nobody is locked out, because a school or a phone network can share one address.
 5. Someone who can't pass the check, for example without JavaScript, can open the page without it, with no script and no cookie. Each address has a small daily allowance for this, counted in the same way. Bots can use it as well, so it stays small.

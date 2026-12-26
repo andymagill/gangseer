@@ -43,7 +43,7 @@ function weeksWithPosts({ least, most }: Steadiness): string {
 	return `${least < most ? "At least " : ""}${least} of ${chartWeeks} weeks`;
 }
 
-function change({ recent, before }: Trend): string {
+export function change({ recent, before }: Pick<Trend, "recent" | "before">): string {
 	if (before === 0) {
 		return recent === 0 ? "No change" : "Up from none";
 	}
@@ -53,7 +53,7 @@ function change({ recent, before }: Trend): string {
 		: `${percent > 0 ? "Up" : "Down"} ${wholeNumber.format(Math.abs(percent))}%`;
 }
 
-function monthly(posts: number): string {
+export function monthly(posts: number): string {
 	return posts > 0 && posts < 1 ? "Under 1 post" : plural(Math.round(posts), "post", "posts");
 }
 

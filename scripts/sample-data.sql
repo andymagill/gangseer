@@ -6,6 +6,8 @@ DELETE FROM old_tags;
 DELETE FROM tags;
 DELETE FROM community_games;
 DELETE FROM games;
+DELETE FROM board_numbers;
+DELETE FROM board_holds;
 DELETE FROM history;
 DELETE FROM mentions;
 DELETE FROM lead_mentions;
@@ -97,6 +99,37 @@ FROM communities WHERE id = 10010;
 INSERT INTO history (community_id, day, posts_total, members)
 SELECT id, unixepoch() / 86400 - 29, posts_total, members FROM communities WHERE id = 10010;
 
+-- So do these, for the leaderboards. Some grow, and the last few had a sudden jump last week.
+INSERT INTO history (community_id, day, posts_total, members)
+SELECT communities.id, unixepoch() / 86400 - value,
+	CAST(posts_total - (20 + communities.id * 7919 % 1800) * value
+		* iif(communities.id % 3 = 0, (150 - value) / 3600.0, 1 / 30.0)
+		- iif(communities.id > 240 AND value > 7, 4000, 0) AS INTEGER),
+	members
+FROM communities JOIN json_each('[7,14,21,28,35,42,49,56,63,70]')
+WHERE communities.id BETWEEN 1 AND 243 AND posts_total > 5500;
+DELETE FROM history WHERE day = unixepoch() / 86400 - 30
+	AND community_id IN (SELECT id FROM communities WHERE id BETWEEN 1 AND 243 AND posts_total > 5500);
+UPDATE communities SET last_post_day = unixepoch() / 86400 - id % 3
+WHERE id BETWEEN 1 AND 243 AND posts_total > 5500;
+
+-- The crawler would work out the leaderboards from that. It is off here, so this comes close enough.
+INSERT INTO board_holds (id, community_id, change, day, was, became)
+SELECT id, id, 'posts', unixepoch() / 86400 - 13, (20 + id * 7919 % 1800) * 7 / 30,
+	4000 + (20 + id * 7919 % 1800) * 7 / 30
+FROM communities WHERE id BETWEEN 241 AND 243 AND posts_total > 5500;
+INSERT INTO board_numbers (community_id, day, liveliness, hidden_gems, growing, longest_running,
+	posts_per_day, intensity, steady_weeks, posts_recent, posts_before, founded_year, posts_hold)
+SELECT id, unixepoch() / 86400, rate / 30.0 + 1,
+	iif(members < 1111, rate * 100.0 / members, NULL),
+	iif(id % 3 = 0, 1.5 + rate / 9999.0, NULL), founded_year,
+	rate / 30.0, rate * 100.0 / members, 8,
+	CAST(rate * iif(id % 3 = 0, 0.95, 0.93) AS INTEGER),
+	CAST(rate * iif(id % 3 = 0, 0.51, 0.93) AS INTEGER), founded_year,
+	(SELECT board_holds.id FROM board_holds WHERE community_id = communities.id)
+FROM (SELECT *, 20 + id * 7919 % 1800 AS rate FROM communities) AS communities
+WHERE id BETWEEN 1 AND 243 AND posts_total > 5500;
+
 UPDATE communities SET last_checked_at =
 	max(unixepoch() - 7200 - id % 40 * 3600, coalesce(last_post_day, 0) * 86400);
 
@@ -139,7 +172,20 @@ INSERT INTO settings VALUES
 	('status_archived_after_days', 555),
 	('status_growing_percent', 33),
 	('status_growing_posts', 22),
-	('status_steady_weeks', 5)
+	('status_steady_weeks', 5),
+	('board_places', 11),
+	('board_min_ranked', 4),
+	('board_min_posts', 22),
+	('board_liveliness_posts_weight', 1),
+	('board_liveliness_intensity_weight', 1),
+	('board_liveliness_steadiness_weight', 1),
+	('board_gems_intensity_weight', 1),
+	('board_gems_steadiness_weight', 1),
+	('board_gems_most_members', 1111),
+	('board_gems_most_reach', 2),
+	('board_growing_start_posts', 33),
+	('board_jump_percent', 444),
+	('board_jump_posts', 555)
 ON CONFLICT DO UPDATE SET value = excluded.value;
 
 INSERT INTO community_links (community_id, url, kind) VALUES

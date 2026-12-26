@@ -1,0 +1,273 @@
+// Checks every kind of page against the WCAG 2.2 A and AA rules that can be tested automatically.
+// Keyboard use, screen readers and contrast in context still need a person: docs/setup.md says how.
+import { applyD1Migrations } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
+import { afterEach, beforeAll, describe, expect, inject, it, vi } from "vite-plus/test";
+import { openAddresses } from "../src/open/pages.ts";
+import styles from "../src/site.css?raw";
+import { madeUpVisitorSettings, saveSettings } from "./made-up.ts";
+
+const db = env.DB;
+const site = "https://gangseer.example";
+const key = "made-up-review-key-for-the-tests-only"; // As in vitest.config.ts.
+const today = Math.floor(Date.now() / 86_400_000);
+
+function isFetcher(value: unknown): value is Fetcher {
+	return typeof value === "object" && value !== null && "fetch" in value;
+}
+
+/** Runs axe-core in Node. vitest.config.ts adds it for the tests only, so Env doesn't name it. */
+function findChecker(): Fetcher {
+	const binding = "ACCESSIBILITY" in env ? env.ACCESSIBILITY : undefined;
+	if (!isFetcher(binding)) {
+		throw new Error("vitest.config.ts must add the ACCESSIBILITY binding");
+	}
+	return binding;
+}
+
+const checker = findChecker();
+
+let reviewCookie = "";
+
+function send(path: string, init: RequestInit = {}): Promise<Response> {
+	return exports.default.fetch(new Request(site + path, { redirect: "manual", ...init }));
+}
+
+function post(path: string, fields: Record<string, string>, cookie = ""): Promise<Response> {
+	return send(path, {
+		method: "POST",
+		body: new URLSearchParams(fields),
+		headers: { Origin: site, Cookie: cookie, "CF-Connecting-IP": "203.0.113.5" },
+	});
+}
+
+/** What axe-core finds wrong with the page, one line for each problem. */
+async function problemsIn(response: Response, path: string): Promise<Array<string>> {
+	expect(response.headers.get("Content-Type"), path).toBe("text/html; charset=utf-8");
+	const answer = await checker.fetch("https://checker.example/", {
+		method: "POST",
+		body: await response.text(),
+		headers: { "X-Address": site + path },
+	});
+	return await answer.json<Array<string>>();
+}
+
+async function expectNoProblems(response: Response, path: string): Promise<void> {
+	expect(await problemsIn(response, path), path).toEqual([]);
+}
+
+beforeAll(async () => {
+	await applyD1Migrations(db, inject("migrations"));
+	const statements = [
+		`INSERT INTO settings VALUES ('second_hand_shown_for_days', 1000),
+			('submissions_waiting', 50), ('removals_per_day', 50)`,
+		`INSERT INTO sources (id, name, credit_text, can_display) VALUES
+			(1, 'Suggestion form', NULL, 1), (2, 'Open list', 'Links from the Open list', 1)`,
+		`INSERT INTO tags (tag, label, group_name) VALUES
+			('co-op', 'Co-op', 'Play style'), ('retro', 'Retro', 'Into')`,
+		`INSERT INTO communities (id, url, url_key, name, summary, type, language, region, evidence,
+			status, members, posts_total, last_post_day, last_checked_at) VALUES
+			(1, 'https://harbor.example/', 'harbor.example', 'Pixel Harbor', 'Old boats, old games.',
+				'retro', 'pt-BR', 'BR', 'measured', 'listed', 1234, 5600, ${today - 3}, unixepoch()),
+			(2, 'https://lantern.example/', 'lantern.example', 'ランタン広場', 'Strategy by night.',
+				'genre', 'ja', 'JP', 'measured', 'listed', NULL, NULL, NULL, NULL),
+			(3, 'https://souk.example/', 'souk.example', 'سوق الألعاب', NULL, 'regional', 'ar', 'EG',
+				'measured', 'listed', 88, 900, ${today - 40}, unixepoch())`,
+		`INSERT INTO communities (id, url, url_key, name, type, language, evidence, status) VALUES
+			(11, 'https://chat.example/raiders', 'chat.example/raiders', 'Moonlit Raiders', 'clan',
+				'de', 'second-hand', 'listed')`,
+		`INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day) VALUES
+			(11, 1, 'link', ${today - 2}), (3, 1, 'link', ${today - 5})`,
+		`INSERT INTO community_links (community_id, url, kind, source_id) VALUES
+			(1, 'https://wiki.harbor.example', 'wiki', 2)`,
+		"INSERT INTO games (id, name) VALUES (1, 'Mudlark')",
+		"INSERT INTO community_games VALUES (1, 1)",
+		"INSERT INTO community_tags VALUES (1, 'co-op'), (1, 'retro'), (2, 'co-op')",
+		`INSERT INTO history (community_id, day, posts_total) VALUES
+			(1, ${today - 50}, 4000), (1, ${today - 20}, 5000), (1, ${today}, 5600)`,
+		`INSERT INTO candidates (id, url, url_key, name, source_id, found_from, found_at) VALUES
+			(1, 'https://tin.example/', 'tin.example', 'Tin Lantern', 1, NULL, unixepoch() - 86400),
+			(2, NULL, NULL, 'Whisper Den', 2, 1, unixepoch()),
+			(3, 'https://drum.example/', 'drum.example', 'Drum Circle', 2, NULL, unixepoch()),
+			(4, 'https://quiet.example/', 'quiet.example', 'Quiet Corner', 2, NULL, unixepoch())`,
+		`INSERT INTO prepared_finds (candidate_id, advice, reason, summary, type, language, region,
+			tags) VALUES (1, 'approved', 'Several games, and a post today.', 'Lamps and games.',
+			'retro', 'de', 'AT', '["retro"]')`,
+		`INSERT INTO looks (candidate_id, looked_at, verdict, reason, pages, latest_day, filtered_at)
+			VALUES (4, unixepoch(), 'drop', 'too-quiet', 2, ${today - 400}, unixepoch())`,
+		"INSERT INTO removals (url_key, note) VALUES ('souk.example', 'Our front page says so.')",
+	];
+	await db.batch(statements.map((sql) => db.prepare(sql)));
+	const signedIn = await post("/review/sign-in", { key });
+	reviewCookie = signedIn.headers.get("Set-Cookie")?.split(";")[0] ?? "";
+	// A decision, so that the page of decisions has one to show.
+	const decided = await post("/review/finds/3", { decision: "rejected" }, reviewCookie);
+	expect(decided.status).toBeLessThan(400);
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+	vi.restoreAllMocks();
+});
+
+describe("accessibility", () => {
+	it.each([...openAddresses, "/remove?address=https%3A%2F%2Fharbor.example%2F"])(
+		"of the open page %s",
+		async (path) => {
+			await expectNoProblems(await send(path), path);
+		},
+	);
+
+	it("of the page that isn't found", async () => {
+		const response = await send("/nowhere");
+		expect(response.status).toBe(404);
+		await expectNoProblems(response, "/nowhere");
+	});
+
+	it.each([
+		["/communities", "a list"],
+		["/communities?type=retro&sort=name", "a filtered list"],
+		["/communities?q=nothing+like+this", "an empty list"],
+		["/communities?evidence=second-hand", "the second-hand groups"],
+		["/communities/1", "a community with readings"],
+		["/communities/2", "a community without readings"],
+		["/communities/11", "a second-hand group"],
+	])("of %s (%s)", async (path) => {
+		const response = await send(path);
+		expect(response.status, path).toBe(200);
+		await expectNoProblems(response, path);
+	});
+
+	it.each([
+		["/submit", { address: "not an address" }, 422],
+		["/submit", { address: "https://tin.example/" }, 409],
+		["/remove", { address: "not an address", note: "" }, 422],
+		["/remove", { address: "https://harbor.example/", note: "It's ours." }, 200],
+	])("of the answer to %s with %o", async (path, fields, status) => {
+		const response = await post(path, fields);
+		expect(response.status).toBe(status);
+		await expectNoProblems(response, path);
+	});
+
+	it("of the page after a suggestion", async () => {
+		// The form asks Cloudflare's name service whether the domain exists.
+		vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ Status: 0 }));
+		const response = await post("/submit", { address: "https://new.example/", name: "New" });
+		expect(response.status).toBe(200);
+		await expectNoProblems(response, "/submit");
+	});
+
+	it.each([
+		"/review",
+		"/review/finds/1",
+		"/review/finds/2",
+		"/review/removals",
+		"/review/decisions",
+		"/review/filtered",
+		"/review/tags",
+		"/review/tags/co-op",
+	])("of the review page %s", async (path) => {
+		const response = await send(path, { headers: { Cookie: reviewCookie } });
+		expect(response.status, path).toBe(200);
+		await expectNoProblems(response, path);
+	});
+
+	it("of the review sign-in", async () => {
+		await expectNoProblems(await send("/review"), "/review");
+		await expectNoProblems(await post("/review/sign-in", { key: "wrong" }), "/review/sign-in");
+	});
+
+	it("of the visitor check, with each of its problems", async () => {
+		// The settings are kept for a minute, so the check needs a later time.
+		vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 120_000 });
+		await saveSettings({ ...madeUpVisitorSettings, visitor_free_allowance: 0 });
+		vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+			Response.json({ success: false, "error-codes": ["invalid-input-response"] }),
+		);
+		const check = await send("/communities/1");
+		expect(check.status).toBe(403);
+		await expectNoProblems(check, "/communities/1");
+		const failed = await send("/communities/1", {
+			method: "POST",
+			body: new URLSearchParams({ "cf-turnstile-response": "a-token" }),
+		});
+		expect(await failed.clone().text()).toContain("That didn&#39;t work");
+		await expectNoProblems(failed, "/communities/1");
+		const usedUp = await send("/communities/1", {
+			method: "POST",
+			body: new URLSearchParams({ "without-check": "yes" }),
+		});
+		expect(usedUp.status).toBe(429);
+		await expectNoProblems(usedUp, "/communities/1");
+	});
+
+	it("finds problems when there are some", async () => {
+		const broken = new Response("<!DOCTYPE html><html><body><img src=a.png><input></body></html>", {
+			headers: { "Content-Type": "text/html; charset=utf-8" },
+		});
+		expect(await problemsIn(broken, "/")).toEqual(
+			expect.arrayContaining([
+				expect.stringMatching(/^html-has-lang: /),
+				expect.stringMatching(/^image-alt: /),
+				expect.stringMatching(/^label: /),
+			]),
+		);
+	});
+});
+
+/** The color of a custom property in one theme. light-dark() holds the day one first. */
+function colorOf(name: string, theme: "day" | "night"): string {
+	const value = new RegExp(
+		`^\\s*${name}: light-dark\\((#[0-9a-f]{6}), (#[0-9a-f]{6})\\);`,
+		"m",
+	).exec(styles);
+	if (value === null) {
+		throw new Error(`site.css has no ${name} for both themes`);
+	}
+	return (theme === "day" ? value[1] : value[2]) ?? "";
+}
+
+function luminance(color: string): number {
+	const [red = 0, green = 0, blue = 0] = [1, 3, 5].map((start) => {
+		const channel = Number.parseInt(color.slice(start, start + 2), 16) / 255;
+		return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+	});
+	return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+/** As WCAG defines it, from 1 to 21. */
+function contrast(one: string, other: string): number {
+	const [lighter, darker] = [luminance(one), luminance(other)].sort((a, b) => b - a);
+	return ((lighter ?? 0) + 0.05) / ((darker ?? 0) + 0.05);
+}
+
+describe("contrast", () => {
+	// Text needs 4.5 to 1 under WCAG 2.2 AA, and docs/style-guide.md promises at least 5.
+	const textPairs: Array<[string, string, string]> = [
+		["text on a panel", "--text", "--panel"],
+		["quiet text on a panel", "--text-quiet", "--panel"],
+		["text in a field", "--text", "--slot"],
+		["text on a selected filter", "--text", "--selected"],
+		["white on the main button", "#ffffff", "--action"],
+		["white footer links on the page", "#ffffff", "--page"],
+	];
+
+	it.each(
+		textPairs.flatMap(([use, text, background]) =>
+			(["day", "night"] as const).map((theme) => [use, theme, text, background] as const),
+		),
+	)("is at least 5 to 1 for %s by %s", (_, theme, text, background) => {
+		const pick = (color: string) => (color.startsWith("#") ? color : colorOf(color, theme));
+		expect(contrast(pick(text), pick(background))).toBeGreaterThanOrEqual(5);
+	});
+
+	it.each([
+		["poster text", "#1a171f", "#dedbd8", 5],
+		["the skip link", "#ffffff", "#140f18", 5],
+		// Not text, so WCAG 2.2 AA asks for 3 to 1.
+		["the keyboard focus ring against its dark rings", "#35d4e6", "#140f18", 3],
+	])("is enough for %s", (_, text, background, least) => {
+		expect(styles).toContain(text === "#ffffff" ? background : text);
+		expect(contrast(text, background)).toBeGreaterThanOrEqual(least);
+	});
+});

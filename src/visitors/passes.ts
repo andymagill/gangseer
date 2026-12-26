@@ -25,7 +25,8 @@ function importKey(secretKey: string): Promise<CryptoKey> {
 	);
 }
 
-async function sign(text: string, secretKey: string): Promise<string> {
+/** Every use starts its text with a word of its own, so that no signature works for another. */
+export async function sign(text: string, secretKey: string): Promise<string> {
 	const signature = await crypto.subtle.sign(
 		"HMAC",
 		await importKey(secretKey),

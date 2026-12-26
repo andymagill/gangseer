@@ -62,6 +62,29 @@ export function privacyPage(): string {
 					of the day (UTC). Pages opened without the check are counted the same way.
 				</li>
 			</ul>
+			<h2 id="badge">Our badge on other sites</h2>
+			<p>
+				Anyone can put a small Gangseer badge about a listed community on a web page. When you open
+				such a page, your browser may ask our site for the picture. That works like a visit here:
+			</p>
+			<ul class="bullets">
+				<li>
+					Cloudflare, which runs our site, receives your IP address and what your browser sends. The
+					request is in the log described above, for up to 7 days.
+				</li>
+				<li>
+					The address of the picture says which community the badge is about. The code we offer for
+					the badge asks your browser to leave out which page you are on.
+				</li>
+				<li>
+					The badge sets no cookies and has no scripts. We don't count who sees it, or use the log
+					to follow anyone.
+				</li>
+				<li>
+					Your browser can keep the picture for up to 12 hours, and then doesn't ask us again in
+					that time.
+				</li>
+			</ul>
 			<h2>What stays on your device</h2>
 			<ul class="bullets">
 				<li>Your choice of day or night colors is kept in your browser's local storage.</li>

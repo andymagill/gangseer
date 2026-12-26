@@ -21,3 +21,11 @@ export function readKeys(env: Env): TurnstileKeys {
 	}
 	return { siteKey, secretKey };
 }
+
+/**
+ * What the addresses of badges are signed with, or nothing when it is missing. Badges work without
+ * the visitor check, so that isn't an error. A new key makes every badge out there a plain one.
+ */
+export function readBadgeKey(env: Env): string | undefined {
+	return (env as Env & { TURNSTILE_SECRET_KEY?: string }).TURNSTILE_SECRET_KEY || undefined;
+}

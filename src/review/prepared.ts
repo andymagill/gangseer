@@ -47,6 +47,9 @@ export async function findPrepared(
 				), NULL, listing.name) AS listed_name,
 				listing.summary AS listed_summary, listing.type AS listed_type,
 				listing.language AS listed_language, listing.region AS listed_region,
+				(SELECT group_concat(tag, ' ') FROM community_tags WHERE community_id = listing.id)
+					AS listed_tags,
+				(SELECT group_concat(value, ' ') FROM json_each(prepared.tags)) AS tags,
 				advice, reason, prepared.name, prepared.summary, prepared.type, prepared.language,
 				prepared.region
 			FROM candidates AS find JOIN sources ON sources.id = find.source_id
@@ -69,6 +72,7 @@ export async function findPrepared(
 						type: (isListed ? row.listed_type : row.type) ?? "",
 						language: (isListed ? row.listed_language : row.language) ?? "",
 						region: (isListed ? row.listed_region : row.region) ?? "",
+						tags: (isListed ? row.listed_tags : row.tags) ?? "",
 					},
 					advice:
 						row.advice === null || row.reason === null

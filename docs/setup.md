@@ -324,14 +324,14 @@ Without the key, or with a shorter one, the queue is closed to everyone. Signing
 To prepare a find, so that its details and a recommendation are there already, add a row for it. The values here are made up:
 
 ```sql
-INSERT INTO prepared_finds (candidate_id, advice, reason, name, summary, type, language, region)
-VALUES (123, 'approved', 'Covers several games. Latest post seen: yesterday.', NULL, 'Forum about purple teapots.', 'retro', 'en', NULL)
+INSERT INTO prepared_finds (candidate_id, advice, reason, name, summary, type, language, region, tags)
+VALUES (123, 'approved', 'Covers several games. Latest post seen: yesterday.', NULL, 'Forum about purple teapots.', 'retro', 'en', NULL, '["retro","cozy"]')
 ON CONFLICT DO UPDATE SET advice = excluded.advice, reason = excluded.reason, name = excluded.name,
   summary = excluded.summary, type = excluded.type, language = excluded.language,
-  region = excluded.region, prepared_at = unixepoch();
+  region = excluded.region, tags = excluded.tags, prepared_at = unixepoch();
 ```
 
-`advice` is `approved`, `parked`, `rejected` or `adult`. Leave a detail empty when it isn't known. Without a name, the find's own is used, or else its address. **Approve all** lists every find with the advice `approved` that has an address and valid details, unless something stands in the way.
+`advice` is `approved`, `parked`, `rejected` or `adult`. Leave a detail empty when it isn't known. Without a name, the find's own is used, or else its address. `tags` is a JSON list with any of the tags in `src/tags.ts`. A find with another tag can't be approved until you edit it. **Approve all** lists every find with the advice `approved` that has an address and valid details, unless something stands in the way.
 
 What each decision does:
 

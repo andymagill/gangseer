@@ -1,4 +1,5 @@
 import { kinds } from "../kinds.ts";
+import { isTag } from "../tags.ts";
 
 export const longestName = 100;
 export const longestSummary = 300;
@@ -13,9 +14,11 @@ export interface Details {
 	type: string | null;
 	language: string | null;
 	region: string | null;
+	/** In alphabetical order, each one once. */
+	tags: Array<string>;
 }
 
-/** The same, as typed. */
+/** The same, as typed. Tags have a space between them. */
 export type TypedDetails = Record<keyof Details, string>;
 export type Problems = Partial<TypedDetails>;
 
@@ -27,6 +30,8 @@ export function readDetails(values: URLSearchParams): TypedDetails {
 		type: read("type"),
 		language: read("language"),
 		region: read("region"),
+		// One for each box that is ticked, or all of them in one field.
+		tags: values.getAll("tags").join(" ").replaceAll(/\s+/g, " ").trim(),
 	};
 }
 
@@ -72,6 +77,11 @@ export function checkDetails(typed: TypedDetails): { details?: Details; problems
 	if (typed.region !== "" && region === undefined) {
 		problems.region = "There is no country or region with that code.";
 	}
+	const tags = [...new Set(typed.tags.split(" "))].filter((tag) => tag !== "").toSorted();
+	const unknown = tags.filter((tag) => !isTag(tag));
+	if (unknown.length > 0) {
+		problems.tags = `Not in the list of tags: ${unknown.join(", ")}.`;
+	}
 	if (Object.keys(problems).length > 0) {
 		return { problems };
 	}
@@ -82,6 +92,7 @@ export function checkDetails(typed: TypedDetails): { details?: Details; problems
 			type: typed.type || null,
 			language: language ?? null,
 			region: region ?? null,
+			tags,
 		},
 		problems,
 	};

@@ -5,6 +5,7 @@ import { isAllowed, parseRobots } from "../src/crawler/robots.ts";
 import worker from "../src/index.ts";
 import { kinds } from "../src/kinds.ts";
 import { openAddresses } from "../src/open/pages.ts";
+import { isTag, tagGroups } from "../src/tags.ts";
 
 const db = env.DB;
 const site = "https://gangseer.example";
@@ -231,5 +232,22 @@ describe("the crawler's page", () => {
 	it("gives rules that keep the crawler out", async () => {
 		const example = /<pre><code>([^<]+)<\/code><\/pre>/.exec(await read("/crawler"))?.[1] ?? "";
 		expect(isAllowed(parseRobots(example), new URL("https://harbor.example/"))).toBe(false);
+	});
+});
+
+describe("the tags", () => {
+	it("are all different, and can be stored", () => {
+		const tags = tagGroups.flatMap((group) => group.tags.map(({ tag }) => tag));
+		expect(new Set(tags).size).toBe(tags.length);
+		for (const tag of tags) {
+			expect(tag).toMatch(/^[a-z]+(-[a-z]+)*$/);
+			expect(tag.length).toBeLessThanOrEqual(40);
+		}
+	});
+
+	it("include every one that the introduction to genres links to", async () => {
+		const links = [...(await read("/genres")).matchAll(/\/communities\?tag=([^"&]+)/g)];
+		expect(links.length).toBeGreaterThan(0);
+		expect(links.flatMap(([, tag = ""]) => (isTag(tag) ? [] : [tag]))).toEqual([]);
 	});
 });

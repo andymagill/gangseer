@@ -12,6 +12,7 @@ import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { kinds } from "../kinds.ts";
 import { layout } from "../layout.ts";
+import { tagGroups, tagLabel } from "../tags.ts";
 import type { FindDecision } from "./decide.ts";
 import type { Problems, TypedDetails } from "./details.ts";
 import { longestName, longestSummary } from "./details.ts";
@@ -296,11 +297,12 @@ function adviceLine({ advice }: Find): Html | false {
 }
 
 /** What the listing would say. A detail that we don't know is left out. */
-function detailLines({ type, language, region, summary }: TypedDetails): Html {
+function detailLines({ type, language, region, summary, tags }: TypedDetails): Html {
 	const facts = [
 		["Kind", kinds.find((kind) => kind.type === type)?.label],
 		["Language", language === "" ? undefined : nameOf(languageNames, language)],
 		["Region", region === "" ? undefined : nameOf(regionNames, region)],
+		["Tags", tags === "" ? undefined : tags.split(" ").map(tagLabel).join(", ")],
 	].flatMap(([label, value]) =>
 		value === undefined ? [] : [html`<li><span class="quiet">${label}:</span> ${value}</li>`],
 	);
@@ -461,6 +463,39 @@ function problemText(name: string, problem: string | undefined): Html | false {
 	);
 }
 
+/** One box for every tag, in their groups. */
+function tagBoxes(typed: TypedDetails, problem: string | undefined): Html {
+	const ticked = new Set(typed.tags.split(" "));
+	return html`<fieldset
+		class="field"
+		aria-describedby="tags-hint${problem !== undefined && " tags-problem"}"
+	>
+		<legend>Tags (optional)</legend>
+		<p class="quiet" id="tags-hint">
+			Tick what the community is about, not everything it has a section for
+		</p>
+		${problemText("tags", problem)}
+		${tagGroups.map(
+			({ label: group, tags }) =>
+				html`<fieldset class="tag-group">
+					<legend>${group}</legend>
+					${tags.map(
+						({ tag, label }) =>
+							html`<label
+								><input
+									type="checkbox"
+									name="tags"
+									value="${tag}"
+									${ticked.has(tag) && html` checked`}
+								/>
+								${label}</label
+							>`,
+					)}
+				</fieldset>`,
+		)}
+	</fieldset>`;
+}
+
 /** The details of a find, with the form that lists it. */
 export function findPage(
 	find: Find,
@@ -510,6 +545,7 @@ ${typed.summary}</textarea>
 		</div>
 		${detailField("language", "Language (optional)", "A code, such as en, ja or pt-BR", 35, typed, problems)}
 		${detailField("region", "Country or region (optional)", "Two letters, such as BR. Leave it empty for a worldwide community.", 2, typed, problems)}
+		${tagBoxes(typed, problems.tags)}
 		${!canApprove && html`<p>We have no address for it and no mention that we can show, so there is nothing to base a listing on. It can only be parked.</p>`}
 		<div class="review-actions">
 			${canApprove && html`<button class="button main-button" name="decision" value="approved">${approveLabel(find)}</button>`}

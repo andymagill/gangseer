@@ -171,6 +171,25 @@ export function list(
 			),
 		db
 			.prepare(
+				`DELETE FROM community_tags WHERE (community_id, tag) IN (
+					SELECT community_id, old.tag
+					FROM json_each(?) AS item JOIN candidates AS find ON find.id = item.value ->> 'id'
+					JOIN community_tags AS old USING (community_id)
+					WHERE old.tag NOT IN (SELECT value FROM json_each(item.value, '$.tags'))
+				)`,
+			)
+			.bind(items),
+		db
+			.prepare(
+				`INSERT INTO community_tags (community_id, tag)
+				SELECT find.community_id, typed.value
+				FROM json_each(?) AS item JOIN candidates AS find ON find.id = item.value ->> 'id'
+				JOIN json_each(item.value, '$.tags') AS typed
+				WHERE true ON CONFLICT DO NOTHING`,
+			)
+			.bind(items),
+		db
+			.prepare(
 				`INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day, source_id)
 				SELECT community_id, found_from, 'name', found_at / 86400, source_id FROM candidates
 				WHERE id IN (SELECT value FROM json_each(?)) AND url IS NULL

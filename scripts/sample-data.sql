@@ -153,7 +153,7 @@ SELECT communities.id, games.id FROM communities JOIN games ON (communities.id +
 
 INSERT INTO community_tags (community_id, tag)
 SELECT communities.id, value FROM communities
-JOIN json_each('["beginners","co-op","modding","play-by-post","preservation","speedruns","tournaments","turn-based"]')
+JOIN json_each('["co-op","in-person","modding","indie","pc","retro","role-playing","strategy"]')
 	ON (communities.id + key) % 5 = 0;
 
 -- Two made-up sources with rules. What came from the second one must not be on any page.

@@ -62,5 +62,19 @@ export function recordSources(db: D1Database, items: string): Array<D1PreparedSt
 				${save}`,
 			)
 			.bind(items),
+		// Tags are compared as a whole, both in alphabetical order.
+		db
+			.prepare(
+				`INSERT INTO detail_sources (community_id, detail, source_id)
+				SELECT listing.id, typed.key, ${reviewer}
+				${listing}
+				WHERE typed.key = 'tags' AND typed.value <> (
+					SELECT json_group_array(tag) FROM (
+						SELECT tag FROM community_tags WHERE community_id = listing.id ORDER BY tag
+					)
+				)
+				${save}`,
+			)
+			.bind(items),
 	];
 }

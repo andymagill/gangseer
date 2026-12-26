@@ -107,7 +107,7 @@ describe("filters", () => {
 		expect(options.languages).not.toContain("pt-BR");
 		expect(options.regions).toContain("KR");
 		expect(options.games).toHaveLength(8);
-		expect(options.tags).toContain("turn-based");
+		expect(options.tags).toContain("strategy");
 	});
 });
 

@@ -180,7 +180,7 @@ INSERT INTO sources (name, can_display) VALUES ('Gangseer', 1);
 
 - It only opens the front page of measured listings that are on the site and have a row in `checks`, and never after they were taken down. It skips a site while its latest check failed.
 - It takes the language, region, type, games, founding year, and links to the community's own chat and wiki, when the page states them clearly. The type and games also need the `sorting_` settings and names in the `games` table.
-- It writes summaries from those details, for second-hand groups too. When a fact in such a summary changes, the database removes the summary at once, and it is written again later.
+- It writes summaries from the tags and those details, for second-hand groups too. How each tag reads in a sentence is in `src/details/summary.ts`, by its word in addresses. Another tag, such as a new one, is left out until it is added there. When a fact in such a summary changes, the database removes the summary at once, and it is written again later.
 - `detail_status` shows when each detail was last looked for, and how many tries in a row didn't find it.
 - It fills in what is empty, and changes only what it wrote itself. A detail with another source, or with a value and no source, is a person's.
 

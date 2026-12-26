@@ -1,5 +1,6 @@
 import { listed } from "../communities/query.ts";
 import type { Detail, Listing } from "./score.ts";
+import { saysSomething } from "./summary.ts";
 
 /** The row in `sources` for what is read on a community's own pages, and for our summaries. */
 export const ownSourceName = "Gangseer";
@@ -90,6 +91,8 @@ export interface FoundListing extends Listing {
 	name: string;
 	/** A person approved it for the crawler, and the latest check wasn't turned away. */
 	canVisit: boolean;
+	/** Something says what it is about, which a summary needs. */
+	hasSubject: boolean;
 }
 
 interface Row {
@@ -98,6 +101,7 @@ interface Row {
 	name: string;
 	evidence: "measured" | "second-hand";
 	can_visit: number;
+	tags: string;
 	details: string;
 }
 
@@ -113,6 +117,7 @@ export async function findListings(db: D1Database, id?: number): Promise<Array<F
 					SELECT 1 FROM checks WHERE community_id = id
 						AND (problem IS NULL OR problem IN ('unknown-software', 'no-numbers'))
 				) AS can_visit,
+				(SELECT json_group_array(tag) FROM community_tags WHERE community_id = id) AS tags,
 				json_group_array(json_array(
 					detail, known, fillable, corrected, confirmed_day, tried_day, failures
 				)) AS details
@@ -120,14 +125,9 @@ export async function findListings(db: D1Database, id?: number): Promise<Array<F
 		)
 		.bind(...(id === undefined ? [] : [id]))
 		.all<Row>();
-	return results.map((row) => ({
-		id: row.id,
-		url: row.url,
-		name: row.name,
-		evidence: row.evidence,
-		canVisit: row.can_visit === 1,
+	return results.map((row) => {
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The query above makes it.
-		details: (JSON.parse(row.details) as Array<Packed>).map(
+		const details = (JSON.parse(row.details) as Array<Packed>).map(
 			([detail, known, canFill, corrected, confirmedDay, triedDay, failures]) => ({
 				detail,
 				known: known === 1,
@@ -137,6 +137,19 @@ export async function findListings(db: D1Database, id?: number): Promise<Array<F
 				triedDay,
 				failures,
 			}),
-		),
-	}));
+		);
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The query above makes it.
+		const tags = JSON.parse(row.tags) as Array<string>;
+		return {
+			id: row.id,
+			url: row.url,
+			name: row.name,
+			evidence: row.evidence,
+			canVisit: row.can_visit === 1,
+			hasSubject:
+				tags.some((tag) => saysSomething(tag)) ||
+				details.some(({ detail, known }) => known && (detail === "type" || detail === "games")),
+			details,
+		};
+	});
 }

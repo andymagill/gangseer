@@ -141,7 +141,7 @@ The standard details are address, type, language, region, activity, summary, gam
 - Only the front page of a listed community is opened, under the crawler rules, and only if a person has approved it for the crawler.
 - A detail is taken when the page states it clearly, and is left missing otherwise. A language needs both the page's own label and its text. The type and games come from the same reading of forum sections as the scope suggestion.
 - A detail that repeatedly can't be found is left alone for a while.
-- Summaries are put together from fixed sentences and known details. No text from a page is used.
+- Summaries are put together from fixed sentences, tags and known details, such as "A community for strategy games on PC, in German." No text from a page is used. When neither the tags, the type nor the games say what a community is about, there is no summary.
 - What a person set or corrected is never overwritten. The database checks this at the moment of writing.
 - Activity comes from the regular readings, and is never looked for separately.
 

@@ -301,6 +301,63 @@ export async function readHighlightSettings(
 	}
 }
 
+/** How the loop in src/discovery/loop.ts chooses among lanes. */
+const discoveryRules = {
+	discovery_recent_weeks: { min: 1 },
+	// What every lane starts with, as if it had already spent and found this much.
+	discovery_start_requests: { min: 1 },
+	discovery_start_listed: { min: 0 },
+	discovery_start_second_hand: { min: 0 },
+	discovery_credit_listed: { min: 0 },
+	discovery_credit_second_hand: { min: 0 },
+	// At least 1, because some places always go to lanes that were never tried.
+	discovery_untried_percent: { min: 1, max: 100 },
+	discovery_rare_percent: { min: 0 },
+	discovery_slow_requests: { min: 1 },
+	discovery_slow_times: { min: 1 },
+	discovery_variations_per_day: { min: 0 },
+	discovery_most_waiting: { min: 1 },
+} satisfies Record<string, Rule>;
+
+export type DiscoverySettings = Record<keyof typeof discoveryRules, number>;
+
+/**
+ * Nothing while the loop is off, which it is without `discovery_recent_weeks`, or when a setting is
+ * missing or makes no sense. Then the lanes tried least recently go first.
+ */
+export async function readDiscoverySettings(
+	db: D1Database,
+): Promise<DiscoverySettings | undefined> {
+	const values = await readAll(db);
+	if (!values.has("discovery_recent_weeks")) {
+		return undefined;
+	}
+	const read = (name: keyof DiscoverySettings): number =>
+		check(name, discoveryRules[name], values.get(name));
+	try {
+		return {
+			discovery_recent_weeks: read("discovery_recent_weeks"),
+			discovery_start_requests: read("discovery_start_requests"),
+			discovery_start_listed: read("discovery_start_listed"),
+			discovery_start_second_hand: read("discovery_start_second_hand"),
+			discovery_credit_listed: read("discovery_credit_listed"),
+			discovery_credit_second_hand: read("discovery_credit_second_hand"),
+			discovery_untried_percent: read("discovery_untried_percent"),
+			discovery_rare_percent: read("discovery_rare_percent"),
+			discovery_slow_requests: read("discovery_slow_requests"),
+			discovery_slow_times: read("discovery_slow_times"),
+			discovery_variations_per_day: read("discovery_variations_per_day"),
+			discovery_most_waiting: read("discovery_most_waiting"),
+		};
+	} catch (error) {
+		if (!(error instanceof SettingsError)) {
+			throw error;
+		}
+		console.error(error.message);
+		return undefined;
+	}
+}
+
 /** Limits that protect the forms from floods. These are private too. */
 type FormLimit = "submissions_waiting" | "reports_waiting";
 

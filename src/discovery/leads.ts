@@ -1,4 +1,5 @@
 import { addressKey, isPublicAddress, parseAddress } from "../address.ts";
+import { isFilteredFind } from "./looks.ts";
 
 const longestName = 100;
 
@@ -14,8 +15,24 @@ export interface Lead {
 }
 
 /**
- * Saves the leads that are new and returns how many there were. One that is already listed, waiting,
- * turned down, parked or removed is left out, and so is anything that isn't a public web address.
+ * SQL for how many more leads the queue has room for, so that it never holds more than a person can
+ * review. Empty without the setting, which means no limit. What the filter dropped doesn't count.
+ */
+const room = (): string => `(
+	SELECT max(0, CAST(value AS INTEGER) - (
+		SELECT count(*) FROM candidates
+		WHERE decision = 'pending' AND NOT ${isFilteredFind("candidates.id")}
+	)) FROM settings WHERE name = 'discovery_most_waiting'
+)`;
+
+export async function hasRoom(db: D1Database): Promise<boolean> {
+	return (await db.prepare(`SELECT ${room()} IS NOT 0 AS has_room`).first("has_room")) === 1;
+}
+
+/**
+ * Saves the leads that are new, as far as there is room, and returns how many there were. One that
+ * is already listed, waiting, turned down, parked or removed is left out, and so is anything that
+ * isn't a public web address.
  */
 export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number): Promise<number> {
 	const rows = leads.flatMap(({ url: address, name, sourceId, laneId, foundFrom }) => {
@@ -40,13 +57,15 @@ export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number)
 	const { results } = await db
 		.prepare(
 			`INSERT INTO candidates (url, url_key, name, source_id, lane_id, found_from, found_at)
-			SELECT value ->> 'url', value ->> 'key', value ->> 'name', value ->> 'sourceId',
-				value ->> 'laneId', value ->> 'foundFrom', ?2
-			FROM json_each(?1)
-			WHERE NOT EXISTS (SELECT 1 FROM communities WHERE url_key = value ->> 'key')
+			SELECT lead.value ->> 'url', lead.value ->> 'key', lead.value ->> 'name',
+				lead.value ->> 'sourceId', lead.value ->> 'laneId', lead.value ->> 'foundFrom', ?2
+			FROM json_each(?1) AS lead
+			WHERE NOT EXISTS (SELECT 1 FROM communities WHERE url_key = lead.value ->> 'key')
+				AND NOT EXISTS (SELECT 1 FROM candidates WHERE url_key = lead.value ->> 'key')
 				AND NOT EXISTS (
-					SELECT 1 FROM removals WHERE url_key = value ->> 'key' AND status <> 'rejected'
+					SELECT 1 FROM removals WHERE url_key = lead.value ->> 'key' AND status <> 'rejected'
 				)
+			LIMIT coalesce(${room()}, -1)
 			ON CONFLICT DO NOTHING
 			RETURNING id`,
 		)

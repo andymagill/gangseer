@@ -1,8 +1,18 @@
 import { addressKey, isPublicAddress, parseAddress, siteOf } from "../address.ts";
 import type { Errand, ErrandKind } from "../crawler/errands.ts";
 import type { Problem } from "../crawler/fetch.ts";
+import { readDiscoverySettings } from "../settings.ts";
 import type { Lead } from "./leads.ts";
-import { recordEffort, saveLeads } from "./leads.ts";
+import { hasRoom, recordEffort, saveLeads } from "./leads.ts";
+import {
+	addVariations,
+	chooseLanes,
+	countApproved,
+	noResults,
+	readRarity,
+	readResults,
+	varyLanes,
+} from "./loop.ts";
 import type { FoundLead } from "./reader.ts";
 import type { SourceLane } from "./sources.ts";
 import {
@@ -11,6 +21,7 @@ import {
 	dayOf,
 	findDueLanes,
 	findLane,
+	findOpenLanes,
 	findRemoved,
 	saveSourceProblem,
 	startPage,
@@ -80,6 +91,30 @@ function nextPage(address: string | undefined, current: URL): string | undefined
 }
 
 /**
+ * The lanes to read today. With its private settings, the loop goes by what each lane has led to,
+ * and adds variations of successful ones for another day. Without them, all take turns.
+ */
+async function pickLanes(db: D1Database, today: number, limit: number): Promise<Array<SourceLane>> {
+	const settings = await readDiscoverySettings(db);
+	if (settings === undefined) {
+		return await findDueLanes(db, today, limit);
+	}
+	await countApproved(db);
+	const [open, results, rarityOf] = await Promise.all([
+		findOpenLanes(db, today),
+		readResults(db, today, settings.discovery_recent_weeks),
+		readRarity(db),
+	]);
+	const lanes = open.map((lane) => ({
+		...lane,
+		results: results.get(lane.id) ?? noResults,
+		rarity: rarityOf(lane),
+	}));
+	await addVariations(db, varyLanes(lanes, settings, limit));
+	return chooseLanes(lanes, settings, limit, today).map(({ lane }) => lane);
+}
+
+/**
  * Reads the lanes of discovery: every combination of a source, a phrase and a language. The
  * readers know the kinds of source, and sources.ts keeps to the rules of each.
  */
@@ -87,7 +122,10 @@ export const laneErrands: ErrandKind = {
 	perDay: "discovery_lanes_per_day",
 
 	async plan(db, today, limit) {
-		const lanes = (await findDueLanes(db, today, limit)).map((lane) => ({
+		if (!(await hasRoom(db))) {
+			return [];
+		}
+		const lanes = (await pickLanes(db, today, limit)).map((lane) => ({
 			...lane,
 			first: firstPage(lane),
 		}));
@@ -133,9 +171,9 @@ export const laneErrands: ErrandKind = {
 			await saveSourceProblem(db, lane.sourceId, first === undefined ? "setup" : "moved", today);
 			return false;
 		}
-		if (!(await takeRequest(db, lane.sourceId, today))) {
+		if (!(await hasRoom(db)) || !(await takeRequest(db, lane.sourceId, today))) {
 			if (lane.nextUrl === null && lane.triedDay === today) {
-				// The limit was reached on the way to this page, so another day goes on from here.
+				// A limit was reached on the way to this page, so another day goes on from here.
 				await continueLane(db, lane.id, errand.url, pagesBefore(errand));
 			}
 			return false;
@@ -191,6 +229,11 @@ export const laneErrands: ErrandKind = {
 		}
 		if (lane.failures > 0) {
 			await clearSourceProblem(db, lane.sourceId);
+		}
+		if (saved < leads.length && !(await hasRoom(db))) {
+			// Some may have been left out, so this page is read again once there is room.
+			await continueLane(db, lane.id, errand.url, pages - 1);
+			return undefined;
 		}
 		const url = more ? nextPage(found.next, page.url) : undefined;
 		if (url === undefined) {

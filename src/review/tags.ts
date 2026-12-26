@@ -241,6 +241,7 @@ function replaceTag(db: D1Database, tag: string, other: string | null): Array<D1
 			)
 			.bind(tag, other),
 		db.prepare("DELETE FROM tag_visits WHERE tag = ?").bind(tag),
+		db.prepare("UPDATE lanes SET tag = ?2 WHERE tag = ?1").bind(tag, other),
 	];
 }
 

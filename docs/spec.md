@@ -115,7 +115,7 @@ A lead is dropped only for what was seen:
 
 ### Directories and searches
 
-The crawler reads directories and repeated searches under the same rules as any other site. Each combination of a source, a search phrase and a language is a lane. The lanes tried least recently go first, and the sources take turns.
+The crawler reads directories and repeated searches under the same rules as any other site. Each combination of a source, a search phrase and a language is a lane. Unless [the loop](#the-loop) is on, the lanes tried least recently go first, and the sources take turns.
 
 - Which sources and phrases are used is private. The code only knows kinds of source, and each kind has a reader. A new kind needs a new reader and no other change.
 - A source is read only when its license, credit and terms are recorded, a person has read those terms, they allow the results to be kept, and it is switched on.
@@ -123,6 +123,19 @@ The crawler reads directories and repeated searches under the same rules as any 
 - From each page, only the addresses and names of possible communities are kept, with the lane and the date. Links to the source's own site are left out, and so is anything already listed, waiting, rejected, parked or taken down.
 - A source that fails is left alone for a while, and one that refuses for much longer. Nothing is opened on another site that it leads to, because nobody has read the terms there.
 - No general web search provider is chosen. One can be added only if its terms allow the results to be kept.
+
+### The loop
+
+The loop decides which lanes are read each day. Activity readings that are due always go first. All of its numbers are private, and it is off until they are set.
+
+- A lane's score is what its finds led to for the requests it cost, in recent weeks only. Full listings and second-hand ones have a rate of their own, and each kind has its own value.
+- An approval counts in the week of the find. Undoing it, or taking the listing down, takes it away again. Finds that nobody has reviewed yet count neither for nor against a lane.
+- Every lane starts with the same made-up result, so that one lucky find doesn't decide much. A lane without recent results is back at that start, so an old failure is forgotten in time.
+- Lanes for languages and tags with few listings score higher.
+- A share of the places always goes to lanes that were never tried.
+- A lane that cost a lot and led to nothing waits longer for its next turn.
+- A successful lane leads to close variations: its phrase in another language, or another phrase in its language. Both come from other lanes of the same source, so nothing is searched for that a person didn't choose for that source. None are added while enough untried lanes wait.
+- When the review queue holds as many finds as a person can review, no lane is read and no lead is saved. A page that didn't fit is read again later.
 
 ### Links from approved communities
 
@@ -282,7 +295,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `prepared_finds` | What was worked out about a find before the owner sees it: the details of its listing, a recommendation and why |
 | `decisions` | What was decided in the review queue and when, undone decisions included, and what the sorting had suggested |
 | `discovery_sources` | How discovery reads a source: the reader, the address, the limits, whether its results may be kept, and the latest problem |
-| `lanes` | Each combination of source, search phrase and language that discovery can use, and how far it has got |
+| `lanes` | Each combination of source, search phrase and language that discovery can use, the tag it is meant for, the lane it is a variation of, and how far it has got |
 | `lane_weeks` | What each lane cost and produced, in one row per week |
 | `detail_status` | When each detail of a community was last looked for and confirmed, and whether a person corrected it. Never written at an activity reading. |
 | `checks` | Which communities the crawler may visit, how often, and what went wrong last time |

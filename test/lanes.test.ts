@@ -128,6 +128,8 @@ beforeAll(async () => {
 beforeEach(async () => {
 	const tables = [
 		"crawl_days",
+		"checks",
+		"history",
 		"candidates",
 		"removals",
 		"communities",
@@ -411,6 +413,66 @@ describe("the daily limit of a source", () => {
 		await crawl();
 		expect(sent).toHaveLength(3);
 	});
+});
+
+const linkTo = (name: string): string => `<a href="https://${name}.example/">${name}</a>`;
+
+describe("a full review queue", () => {
+	const queueLimit = "INSERT OR REPLACE INTO settings VALUES ('discovery_most_waiting', 3)";
+
+	afterEach(async () => {
+		await run("DELETE FROM settings WHERE name = 'discovery_most_waiting'");
+	});
+
+	it("stops a lane, which goes on with the same page once there is room", async () => {
+		await run(queueLimit);
+		await addSource(1);
+		answers[`${home}/list`] = page(
+			`${["a", "b"].map((name) => linkTo(name)).join("")}<a rel="next" href="?page=2">Next</a>`,
+		);
+		answers[`${home}/list?page=2`] = page(["c", "d", "e"].map((name) => linkTo(name)).join(""));
+		await crawl();
+		expect((await finds()).map((find) => find["url_key"])).toEqual([
+			"a.example",
+			"b.example",
+			"c.example",
+		]);
+		expect(await lane()).toMatchObject({ next_url: `${home}/list?page=2`, pages: 1 });
+
+		await crawl(today + 1);
+		expect(opened()).toEqual(["/list", "/list?page=2"]);
+
+		await run("UPDATE candidates SET decision = 'rejected', decided_at = 1");
+		await crawl(today + 2);
+		expect(opened()).toEqual(["/list", "/list?page=2", "/list?page=2"]);
+		expect((await finds()).map((find) => find["url_key"]).slice(3)).toEqual([
+			"d.example",
+			"e.example",
+		]);
+		expect(await lane()).toMatchObject({ next_url: null });
+	});
+
+	it("keeps the place of a lane when it fills up between two pages", async () => {
+		await run(queueLimit);
+		await addSource(1);
+		addPages(5);
+		await crawl();
+		expect(opened()).toEqual(["/list", "/list?page=2", "/list?page=3"]);
+		expect(await lane()).toMatchObject({ next_url: `${home}/list?page=4`, pages: 3 });
+	});
+});
+
+it("a lane waits until the readings that are due on its site are done", async () => {
+	await addSource(1);
+	addPages(1);
+	await run(
+		`INSERT INTO communities (id, url, url_key, name, evidence, status)
+		VALUES (7, '${home}/forum', 'directory.example/forum', 'Forum', 'measured', 'listed')`,
+	);
+	await run("INSERT INTO checks (community_id) VALUES (7)");
+	answers[`${home}/forum`] = page("<p>A forum</p>");
+	await crawl();
+	expect(opened()).toEqual(["/forum", "/list"]);
 });
 
 describe("after a problem", () => {

@@ -1,5 +1,6 @@
 import { passing, secondsPerDay } from "../crawler/checks.ts";
 import type { Problem } from "../crawler/fetch.ts";
+import type { LoopLane } from "./loop.ts";
 import type { Reader, SourceSetup, Lane } from "./reader.ts";
 import { readers } from "./readers.ts";
 
@@ -102,6 +103,41 @@ export async function findDueLanes(
 		.bind(today, limit)
 		.all<LaneRow>();
 	return results.map((row) => readLane(row));
+}
+
+/** Every lane of the sources that may be opened, whether it is its turn or not. */
+export async function findOpenLanes(
+	db: D1Database,
+	today: number,
+): Promise<Array<{ lane: SourceLane } & Omit<LoopLane, "results" | "rarity">>> {
+	const { results } = await db
+		.prepare(
+			`SELECT ${laneColumns}, tag, varied_from, repeat_days, requests_per_day
+			FROM lanes JOIN discovery_sources USING (source_id) WHERE ${usable("?1")}`,
+		)
+		.bind(today)
+		.all<
+			LaneRow & {
+				tag: string | null;
+				varied_from: number | null;
+				repeat_days: number;
+				requests_per_day: number;
+			}
+		>();
+	return results.map((row) => ({
+		lane: readLane(row),
+		id: row.id,
+		sourceId: row.source_id,
+		phrase: row.phrase,
+		language: row.language,
+		tag: row.tag,
+		address: row.address,
+		triedDay: row.tried_day,
+		isUnfinished: row.next_url !== null,
+		repeatDays: row.repeat_days,
+		requestsPerDay: row.requests_per_day,
+		variedFrom: row.varied_from,
+	}));
 }
 
 /** Nothing when the lane is gone or its source may not be opened any more. */

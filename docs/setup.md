@@ -132,6 +132,15 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `status_growing_posts` | The fewest posts in the latest four weeks that can count as growing |
 | `status_steady_weeks` | In how many of the last eight weeks a steady community has new posts. With fewer, it is quiet. |
 | `discovery_lanes_per_day` | How many [lanes](#directories-and-searches) the crawler starts in a day. Without it, or at 0, it reads no directory or search. |
+| `discovery_most_waiting` | How many finds can wait in the review queue at most. While it is full, no directory or search is read and no lead is saved. Finds that the filter dropped don't count. Without it, there is no limit. |
+| `discovery_recent_weeks` | How many weeks of results [the loop](#the-loop-that-chooses-lanes) goes by, this one included. The loop is off without this or any other setting that starts with `discovery_`. |
+| `discovery_start_requests`, `discovery_start_listed`, `discovery_start_second_hand` | What every lane starts with, as if it had already sent this many requests and led to this many approved listings of each kind |
+| `discovery_credit_listed`, `discovery_credit_second_hand` | What an approved full listing and an approved second-hand one are worth. At 0, that kind doesn't count. |
+| `discovery_untried_percent` | The share of the lanes in a day, from 1 to 100, that goes to lanes that were never tried |
+| `discovery_rare_percent` | How many percent higher the score of a lane is when we have no listing in its language, or with its tag. The more listings there are, the less is added. |
+| `discovery_slow_requests` | A lane that recently sent this many requests and led to nothing slows down |
+| `discovery_slow_times` | How many times longer such a lane waits for its next turn. 1 changes nothing. |
+| `discovery_variations_per_day` | How many variations of successful lanes to add in a day at most. At 0, none are added. |
 | `details_per_day` | How many front pages to open in a day to [fill in missing details](#missing-details), and how many summaries to write without a visit. Without it, or at 0, this is off. |
 | `details_points_address`, `_type`, `_language`, `_region`, `_activity`, `_summary`, `_games`, `_links`, `_founded` | What each detail counts for in the completeness score. Every name starts with `details_points`. At 0, the detail doesn't count and isn't looked for. |
 | `details_fresh_days` | How long a detail that was filled in stays up to date |
@@ -323,6 +332,21 @@ Nothing is read until you do all of this:
 
 - `lane_weeks` shows what each lane cost and found. In `lanes`, never change `tried_day`, `next_url` or `pages`.
 - For another kind of source, write a reader as described in `src/discovery/reader.ts` and name it in `src/discovery/readers.ts`.
+
+### The loop that chooses lanes
+
+Without its settings, the lanes take turns. With all of the `discovery_` settings above, the ones that lead to approved finds get most of the places. The [specification](spec.md#the-loop) says how it works.
+
+- Results come from your decisions, so a lane only becomes better or worse after you have reviewed its finds. Finds that still wait are held against nobody.
+- A short `discovery_recent_weeks` forgets quickly, so lanes that led to nothing soon get another chance, and take places from the good ones. In a simulation with made-up lanes, two or three weeks were too short.
+- If finds of a lane should mostly get a certain tag, say so. The loop then favors it while that tag has few listings. These values are made up:
+
+  ```sql
+  UPDATE lanes SET tag = 'made-up-tag' WHERE id = 123;
+  ```
+
+- `varied_from` in `lanes` names the lane that a variation comes from. To stop variations, set `discovery_variations_per_day` to 0. A variation that you delete can come back.
+- To see what recent results the loop goes by, look at `lane_weeks`. It counts the approvals again each day.
 
 ### The review queue
 

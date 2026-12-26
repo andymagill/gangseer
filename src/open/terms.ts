@@ -45,6 +45,11 @@ export function termsPage(): string {
 					If you run a community, show what we say about yours on your own site, with the same
 					credit.
 				</li>
+				<li>
+					Put the badge of a community on a web page, with the code from its page here. Its link is
+					the credit. The badge reports what we have seen. It doesn't mean that we recommend the
+					community, or that the community chose us.
+				</li>
 			</ul>
 			<h2>What needs our permission first</h2>
 			<p>Do these only after we have said yes in writing:</p>

@@ -32,10 +32,11 @@ The site has a night theme and a day theme.
 | Panel edge, shaded side | `--edge-dark` | `#121017` | `#9a979c` |
 | Outline around panels and buttons | `--outline` | `#08070b` | `#1a171f` |
 | Fields and icon slots | `--slot` | `#1a181f` | `#d3d1d1` |
+| Shell of a tag card | `--shell` | `#47424f` | `#b4b0b9` |
 | Text | `--text` | `#fbf5ea` | `#1a171f` |
 | Quiet text | `--text-quiet` | `#c8c1d0` | `#4b4753` |
 | Main button, with white text | `--action` | `#c92a35` | `#b01f2c` |
-| Selected filter | `--selected` | `#5a2030` | `#ffd257` |
+| Selected filter, picked tag card | `--selected` | `#5a2030` | `#ffd257` |
 | Brick wall | `--brick` | `#4a1f27` | `#9a4636` |
 | Joints between the bricks | `--mortar` | `#331419` | `#6f3027` |
 
@@ -81,11 +82,20 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 
 **Status.** The word, such as "Status: Steady", after a small square lamp: full and lime for growing, full and amber for steady, half full for quiet, and empty for dormant and archived. An unknown status says "Not yet known" and has no lamp.
 
+**Badge.** A small panel for other sites, 164 by 68 pixels: "Gangseer" in lime, and below it one word with the lamp of its status, or "Listed" without a lamp. It always has the night colors, because it can't know the page around it. The lettering is drawn into the picture at twice its size, so no font is loaded. On the page of a community it sits near the bottom and stays closed until someone opens it.
+
 **Community row.** An icon for its most telling tag, or a coin, then the name, one sentence, the tags, and the language and region. The activity bar sits on the right, or below on a phone.
 
 **Poster.** Second-hand groups appear as paper posters on a brick wall, under the heading "Word on the street". The section always says "Second-hand: we have not seen these groups ourselves." A poster names who mentioned the group and when. It never has a bar, a number or a status.
 
 **Tag.** A flat box in the sunken color with the tag's name, and in the list how many communities it would leave. A picked tag has the selected color and a cross, and pressing it takes the tag off. On a phone each group of tags is one row that scrolls sideways.
+
+**Tag card.** A tag as a game cartridge: a flat shell with a ridged grip on top, a sunken plate with the name, and a row of contacts at the bottom. The facts about the tag sit below the plate, one line each. The whole card is one link, and it reads the name first, then the facts. Cards in a row are equally tall, and long names wrap on the plate.
+
+- On hover, the name gets a line under it and the shell gets lighter. The focus ring goes around the whole card.
+- A picked card has the selected color and sits in a slot, which hides the contacts and says "Picked".
+- Use the card where the tags are what the page is about and there is something to say about each, such as on the Tags page in the review area. Use the plain tag where tags are choices or details beside something else, or where there can be dozens, such as the filters above the list.
+- `tagCard` in `src/tag-card.ts` makes one, for a list with the class `cartridges`. The shape is our own and drawn with CSS. Don't make it look like the cartridge of a real console, and don't add a logo.
 
 **Text page.** One panel with lines of at most 42 rem, for pages that people read from top to bottom, such as the one about the crawler.
 

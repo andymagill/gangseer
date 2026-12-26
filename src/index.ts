@@ -1,4 +1,15 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
+import type { BadgeAddress } from "./badge/badge.ts";
+import {
+	badgeCache,
+	badgeFor,
+	badgeHeaders,
+	findBadgeWord,
+	isBadgeAddress,
+	readBadgeAddress,
+} from "./badge/badge.ts";
+import type { BadgeWord } from "./badge/image.ts";
+import { badgeImage } from "./badge/image.ts";
 import { findCommunity } from "./communities/community.ts";
 import { communityPage } from "./communities/community-page.ts";
 import { canonicalAddress, listAddress, readFilters } from "./communities/filters.ts";
@@ -16,6 +27,7 @@ import { notFoundPage } from "./open/not-found.ts";
 import { canonical, openPage } from "./open/pages.ts";
 import { isReview, review } from "./review/review.ts";
 import { answerCheck, guard } from "./visitors/guard.ts";
+import { readBadgeKey } from "./visitors/keys.ts";
 import { currentVisitorSettings } from "./visitors/settings.ts";
 
 export { Crawler } from "./crawler/crawler.ts";
@@ -86,12 +98,14 @@ async function communityList(url: URL, env: Env, ctx: ExecutionContext): Promise
 	return page(body, { "X-Robots-Tag": "noindex" });
 }
 
-async function community(id: number, env: Env): Promise<Response> {
+async function community(id: number, origin: string, env: Env): Promise<Response> {
 	const now = Math.floor(Date.now() / 1000);
 	const today = Math.floor(now / 86_400);
 	const measured = await findCommunity(env.DB, id, today);
 	if (measured !== null) {
-		return page(communityPage(measured, now), { "X-Robots-Tag": "noindex" });
+		const key = readBadgeKey(env);
+		const badge = key === undefined ? undefined : await badgeFor(id, origin, key);
+		return page(communityPage(measured, now, badge), { "X-Robots-Tag": "noindex" });
 	}
 	const secondHand = await findSecondHandGroup(env.DB, id, today);
 	return secondHand === null
@@ -143,6 +157,44 @@ export class FilterOptions extends WorkerEntrypoint<Env> {
 	}
 }
 
+/**
+ * The words on badges, for the ID in the address. Cloudflare caches them here, so that a badge on
+ * a busy page rarely needs the database. Only this Worker can call it.
+ */
+export class BadgeWords extends WorkerEntrypoint<Env> {
+	override async fetch(request: Request): Promise<Response> {
+		const id = Number(new URL(request.url).pathname.slice(1));
+		return Response.json(
+			await findBadgeWord(this.env.DB, id, Math.floor(Date.now() / 86_400_000)),
+			{
+				headers: { "Cache-Control": badgeCache },
+			},
+		);
+	}
+}
+
+/**
+ * The one answer outside /communities that comes from community data, because a picture on another
+ * site can't pass the visitor check. An address with a wrong code gets the same picture as one of
+ * a listing that isn't shown, and never reaches the database.
+ */
+async function badge(
+	address: BadgeAddress,
+	url: URL,
+	env: Env,
+	ctx: ExecutionContext,
+): Promise<Response> {
+	const key = readBadgeKey(env);
+	const word =
+		key !== undefined && (await isBadgeAddress(address, key))
+			? // Only the ID, so that nothing added to the address gets around the cache.
+				await ctx.exports.BadgeWords.fetch(new URL(`/${address.id}`, url)).then((response) =>
+					response.json<BadgeWord | null>(),
+				)
+			: null;
+	return new Response(badgeImage(word), { headers: badgeHeaders });
+}
+
 function communityId(url: URL): number | undefined {
 	const id = /^\/communities\/([1-9]\d{0,14})$/.exec(url.pathname)?.[1];
 	return id === undefined ? undefined : Number(id);
@@ -156,7 +208,9 @@ export class CommunityPages extends WorkerEntrypoint<Env> {
 	override async fetch(request: Request): Promise<Response> {
 		const url = new URL(request.url);
 		const id = communityId(url);
-		return id === undefined ? communityList(url, this.env, this.ctx) : community(id, this.env);
+		return id === undefined
+			? communityList(url, this.env, this.ctx)
+			: community(id, url.origin, this.env);
 	}
 }
 
@@ -208,10 +262,12 @@ export default {
 		}
 
 		// All pages with community data are at or below /communities, which is what the check guards.
+		// Only the word on a badge is outside it.
 		const guarded = url.pathname === "/communities" || communityId(url) !== undefined;
 		const open = openPage(url);
 		const isForm = forms.has(url.pathname);
-		if (open === undefined && !isForm && !guarded) {
+		const badgeAddress = readBadgeAddress(url);
+		if (open === undefined && !isForm && !guarded && badgeAddress === undefined) {
 			return request.method === "HEAD" ? new Response(null, notFound()) : notFound();
 		}
 		if (guarded && request.method === "POST") {
@@ -232,6 +288,8 @@ export default {
 		let response: Response;
 		if (isForm) {
 			response = await form(request, url, env);
+		} else if (badgeAddress !== undefined) {
+			response = await badge(badgeAddress, url, env, ctx);
 		} else if (open === undefined) {
 			response = await guardedPage(request, url, env, ctx);
 		} else {

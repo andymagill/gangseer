@@ -25,7 +25,7 @@ const details: Array<Detail> = [
  * filled in here before. Every write asks this again, so that what a person changes while a page is
  * being opened stays.
  *
- * Only approved listings are here, and none that someone asked to remove.
+ * Only approved listings are here, and none that was taken down.
  */
 function states(where: string): string {
 	return `SELECT id, url, name, evidence, detail, known, corrected, confirmed_day, tried_day, failures,

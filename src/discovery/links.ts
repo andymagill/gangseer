@@ -219,7 +219,7 @@ export const linkErrands: ErrandKind = {
 
 	async read(db, { key }, opened, now) {
 		const id = Number(key);
-		// Much can happen between planning and opening, such as a removal request.
+		// Much can happen between planning and opening, such as a listing being taken down.
 		const community = await findCommunity(db, id);
 		if (community === null) {
 			return undefined;

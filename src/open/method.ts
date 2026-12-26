@@ -156,10 +156,8 @@ export function methodPage(): string {
 
 			<h2 id="wrong">When something is wrong</h2>
 			<p>
-				If you run a community, you can <a href="/remove">ask us to remove it</a>. For a wrong name
-				or number,
-				<a href="https://github.com/andymagill/gangseer/issues">open an issue on GitHub</a>. Issues
-				are public.
+				Wrong name, dead link, or something that shouldn't be here?
+				<a href="/report">Report the listing</a>, and a person will look at it.
 			</p>
 		</article>`,
 	});

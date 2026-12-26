@@ -9,7 +9,7 @@ import { findCommunities, pageSize } from "./communities/query.ts";
 import { findSecondHandGroup, findSecondHandGroups, wallSize } from "./communities/second-hand.ts";
 import { findTagChoices } from "./communities/tag-choices.ts";
 import { secondHandPage } from "./communities/second-hand-page.ts";
-import { readRemoval, remove, removePage } from "./forms/remove.ts";
+import { readReport, report, reportPage } from "./forms/report.ts";
 import { submit, submitPage } from "./forms/submit.ts";
 import { notFoundPage } from "./open/not-found.ts";
 import { canonical, openPage } from "./open/pages.ts";
@@ -31,7 +31,10 @@ const securityHeaders = {
 // saved could refer to files that a newer version of the site has replaced.
 const pageCache = "public, max-age=0, s-maxage=600";
 
-const forms = new Set(["/submit", "/remove"]);
+const forms = new Set(["/submit", "/report"]);
+
+/** Where the form for reports was before. Search engines may still know it. */
+const oldReportForm = "/remove";
 
 /** In bytes. Letters outside English take up to nine in a sent form. */
 const longestForm = 10_000;
@@ -97,11 +100,11 @@ async function community(id: number, env: Env): Promise<Response> {
 
 /** Shows a form, or takes in what was sent. */
 async function form(request: Request, url: URL, env: Env): Promise<Response> {
-	const removal = url.pathname === "/remove";
+	const isReport = url.pathname === "/report";
 	if (request.method !== "POST") {
-		return removal
+		return isReport
 			? page(
-					removePage(readRemoval(url.searchParams)),
+					reportPage(readReport(url.searchParams)),
 					url.search === "" ? canonical(url) : { "X-Robots-Tag": "noindex" },
 				)
 			: page(submitPage(), canonical(url));
@@ -118,7 +121,7 @@ async function form(request: Request, url: URL, env: Env): Promise<Response> {
 		return new Response("That is too much text", { status: 413, headers: securityHeaders });
 	}
 	const values = new URLSearchParams(new TextDecoder().decode(body));
-	const answer = await (removal ? remove : submit)(env.DB, values);
+	const answer = await (isReport ? report(env.DB, values, url.origin) : submit(env.DB, values));
 	const response = page(answer.body, { "Cache-Control": "no-store" });
 	return new Response(response.body, { status: answer.status, headers: response.headers });
 }
@@ -183,6 +186,10 @@ export default {
 		const url = new URL(request.url);
 		if (isReview(url)) {
 			return review(request, url, env, securityHeaders);
+		}
+
+		if (url.pathname === oldReportForm) {
+			return redirect(`/report${url.search}`);
 		}
 
 		// All pages with community data are at or below /communities, which is what the check guards.

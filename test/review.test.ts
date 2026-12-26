@@ -82,7 +82,7 @@ function approve(id: number, fields: Record<string, string> = {}): Promise<Respo
 
 /** Everything a visitor could see of the listings, in one text. */
 async function publicPages(...ids: Array<unknown>): Promise<string> {
-	const paths = ["/communities", "/communities?evidence=second-hand", "/", "/submit", "/remove"];
+	const paths = ["/communities", "/communities?evidence=second-hand", "/", "/submit", "/report"];
 	const responses = await Promise.all(
 		[...paths, ...ids.map((id) => `/communities/${String(id)}`)].map((path) => get(path, {})),
 	);
@@ -98,6 +98,7 @@ beforeEach(async () => {
 		"looks",
 		"prepared_finds",
 		"decisions",
+		"reports",
 		"lead_mentions",
 		"removals",
 		"candidates",
@@ -135,7 +136,7 @@ afterEach(() => {
 
 const pages = [
 	"/review",
-	"/review/removals",
+	"/review/reports",
 	"/review/decisions",
 	"/review/finds/1",
 	"/review/tags",
@@ -143,7 +144,7 @@ const pages = [
 ];
 const forms = [
 	"/review/finds/1",
-	"/review/removals",
+	"/review/reports",
 	"/review/undo",
 	"/review/tags",
 	"/review/tags/retro",
@@ -391,9 +392,9 @@ describe("a form", () => {
 		["/review/finds/1", {}],
 		["/review/finds/1", { decision: "listed" }],
 		["/review/finds/1", { decision: "pending" }],
-		["/review/removals", { decision: "approved" }],
-		["/review/removals", { key: "harbor.example", requested: "x", decision: "approved" }],
-		["/review/removals", { key: "harbor.example", requested: "5", decision: "parked" }],
+		["/review/reports", { decision: "close" }],
+		["/review/reports", { report: "x", decision: "close" }],
+		["/review/reports", { report: "1", decision: "approved" }],
 		["/review/undo", {}],
 		["/review/undo", { decision: "1 OR 1=1" }],
 	])("is refused when it makes no sense: %s %o", async (path, fields) => {
@@ -413,7 +414,7 @@ describe("the queue", () => {
 		const body = await (await get("/review")).text();
 		expect(body.indexOf("Tin Lantern")).toBeLessThan(body.indexOf("Whisper Den"));
 		expect(body).toContain("<strong>3 finds</strong>");
-		expect(body).toContain("Removals (0)");
+		expect(body).toContain("Reports (0)");
 		expect(body).toContain("From Suggestion form");
 		expect(body).toContain("Nov 14, 2023");
 		expect(body).toMatch(/href="https:\/\/tin\.example\/"\s+rel="noreferrer noopener"/);
@@ -473,7 +474,7 @@ describe("the queue", () => {
 		expect(body).toContain("Listing, parked, same site: <bdi >Same host</bdi>");
 		expect(body).toContain("Listing, listed, same name: <bdi >TIN LANTERN</bdi>");
 		expect(body).toContain("Find, rejected, same site: <bdi >Earlier</bdi>");
-		expect(body).toContain("Removal request, approved, same site:");
+		expect(body).toContain("Taken down, approved, same site:");
 		expect(body).not.toContain("Longer host");
 	});
 
@@ -504,8 +505,8 @@ describe("the queue", () => {
 		await run("UPDATE candidates SET name = ?, url = 'javascript:alert(3)' WHERE id = 1", hostile);
 		await run("UPDATE communities SET name = ?", hostile);
 		await run("UPDATE sources SET name = ? || id", hostile);
-		await run("INSERT INTO removals (url_key, note) VALUES (?, ?)", hostile, hostile);
-		await run("INSERT INTO removals (url_key, note) VALUES ('harbor.example', ?)", hostile);
+		await run("INSERT INTO removals (url_key, status) VALUES (?, 'approved')", hostile);
+		await reportListing("harmful", hostile);
 		await post("/review/finds/2", { decision: "rejected" });
 		const typed = await approve(3, { name: hostile, summary: hostile, language: hostile });
 		const bodies = await Promise.all([
@@ -648,7 +649,7 @@ describe("approving a find", () => {
 			for (const decision of ["approved", "parked"]) {
 				const response = await approve(1, { decision });
 				expect(response.status).toBe(409);
-				expect(await response.text()).toContain("Someone asked us to leave this community out");
+				expect(await response.text()).toContain("We took this community down");
 			}
 			expect(await count("communities")).toBe(1);
 			expect((await post("/review/finds/1", { decision: "rejected" })).status).toBe(303);
@@ -905,22 +906,20 @@ describe("undoing a decision about a find", () => {
 });
 
 const listing = (): Promise<Row | null> => row("communities", "id = 1");
-const request = (): Promise<Row | null> => row("removals", "url_key = 'harbor.example'");
 
-async function ask(key: string, hid: boolean, note: string | null = "See the about page") {
-	await run(
-		"INSERT INTO removals (url_key, note, hid_listing, requested_at) VALUES (?, ?, ?, 1700000000)",
-		key,
+/** Reports a listing, and gives the number of the report. */
+async function reportListing(problem: string, note: string | null = null, id = 1): Promise<number> {
+	const { meta } = await run(
+		"INSERT INTO reports (community_id, problem, note, reported_at) VALUES (?, ?, ?, 1700000000)",
+		id,
+		problem,
 		note,
-		hid ? 1 : 0,
 	);
-	if (hid) {
-		await run("UPDATE communities SET status = 'hidden' WHERE url_key = ?", key);
-	}
+	return meta.last_row_id;
 }
 
-function decide(decision: string, key = "harbor.example"): Promise<Response> {
-	return post("/review/removals", { key, requested: "1700000000", decision });
+function handle(report: number, decision: "take-down" | "close"): Promise<Response> {
+	return post("/review/reports", { report: String(report), decision });
 }
 
 /** Prepares a find, the way docs/setup.md explains. */
@@ -1093,7 +1092,7 @@ describe("a prepared find", () => {
 		await prepare(1);
 		await run("INSERT INTO removals (url_key) VALUES ('tin.example')");
 		const body = await (await get("/review")).text();
-		expect(body).toContain("Someone asked us to leave this community out");
+		expect(body).toContain("We took this community down");
 		expect(body).not.toContain("/review/recommended");
 		expect(body.split("Not prepared yet")[0]).not.toContain('value="approved"');
 	});
@@ -1195,131 +1194,97 @@ describe("approving all that is recommended", () => {
 	});
 });
 
-describe("a removal request", () => {
-	it("shows its note and what it did", async () => {
-		await ask("harbor.example", true);
-		await ask("unknown.example", false, null);
-		const body = await (await get("/review/removals")).text();
-		expect(body).toContain("<strong>2 removal requests</strong>");
-		expect(body).toContain("See the about page");
-		expect(body).toContain("The request hid the listing.");
-		expect(body).toContain("We have no listing at this address.");
-		expect(body).toContain("No note on how to check it.");
-		expect(body).toContain('href="https://unknown.example" rel="noreferrer noopener"');
+describe("a report", () => {
+	it("shows what is wrong, and with which listing", async () => {
+		await reportListing("wrong", "It moved last year");
+		await reportListing("gone");
+		const body = await (await get("/review/reports")).text();
+		expect(body).toContain("<strong>2 reports</strong>");
+		expect(body).toContain("Reports (2)");
+		expect(body).toContain("Something is wrong or out of date");
+		expect(body).toContain("It moved last year");
+		expect(body).toContain("No note.");
+		expect(body).toContain('href="https://harbor.example/" rel="noreferrer noopener"');
+		expect(await publicPages(1)).not.toContain("It moved last year");
 	});
 
-	it("removes the listing when accepted, and deletes the note", async () => {
-		await ask("harbor.example", true);
-		const response = await decide("approved");
-		expect(response.headers.get("Location")).toBe("/review/removals?done=accepted#main");
-		expect(await listing()).toMatchObject({ status: "removed" });
-		expect(await request()).toMatchObject({ status: "approved", note: null });
-		expect((await request())?.["decided_at"]).toBeGreaterThan(1_700_000_000);
-	});
-
-	it("shows the listing again when rejected", async () => {
-		await ask("harbor.example", true);
-		await decide("rejected");
+	it("goes when it is closed, and leaves the listing and other reports alone", async () => {
+		const report = await reportListing("wrong", "Prank");
+		await reportListing("gone");
+		const response = await handle(report, "close");
+		expect(response.headers.get("Location")).toBe("/review/reports?done=closed#main");
 		expect(await listing()).toMatchObject({ status: "listed" });
-		expect(await request()).toMatchObject({ status: "rejected", note: null, hid_listing: 0 });
+		expect(await row("reports", "true")).toMatchObject({ problem: "gone" });
+		expect(await count("reports")).toBe(1);
+		expect(await count("decisions")).toBe(0);
 	});
 
-	it("shows nothing that it hadn't hidden when rejected", async () => {
-		await run("UPDATE communities SET status = 'hidden'");
-		await ask("harbor.example", false);
-		await decide("rejected");
-		expect(await listing()).toMatchObject({ status: "hidden" });
+	it("takes the listing down for good, with every report about it", async () => {
+		const report = await reportListing("harmful", "Look at the front page");
+		await reportListing("personal");
+		const response = await handle(report, "take-down");
+		expect(response.headers.get("Location")).toBe("/review/reports?done=taken-down#main");
+		expect(await listing()).toMatchObject({ status: "removed" });
+		expect(await count("reports")).toBe(0);
+		expect(await row("removals", "true")).toMatchObject({
+			url_key: "harbor.example",
+			status: "approved",
+			note: null,
+		});
+		const suggestion = await post("/submit", { address: "harbor.example" });
+		expect(suggestion.status).toBe(409);
 	});
 
-	it("can be about a community that isn't listed", async () => {
-		await ask("unknown.example", false);
-		expect((await decide("approved", "unknown.example")).status).toBe(303);
-		expect(await row("removals", "true")).toMatchObject({ status: "approved" });
-	});
-
-	it("is decided once", async () => {
-		await ask("harbor.example", true);
-		const responses = await Promise.all([decide("approved"), decide("rejected")]);
+	it("is handled once", async () => {
+		const report = await reportListing("gone");
+		const responses = await Promise.all([handle(report, "take-down"), handle(report, "close")]);
 		expect(responses.map(({ status }) => status).toSorted((a, b) => a - b)).toEqual([303, 409]);
-		expect(await count("decisions")).toBe(1);
+		expect((await handle(report, "take-down")).status).toBe(409);
+		expect((await handle(report, "close")).status).toBe(409);
 	});
 
-	it("can't be decided from a tab that shows an earlier request", async () => {
-		await ask("harbor.example", true);
-		await run("UPDATE removals SET requested_at = 1700000009");
-		expect((await decide("approved")).status).toBe(409);
-		expect(await request()).toMatchObject({ status: "pending", note: "See the about page" });
+	it("can't take down a group without an address", async () => {
+		await run(
+			"INSERT INTO communities (id, name, evidence, status) VALUES (7, 'Den', 'second-hand', 'listed')",
+		);
+		const report = await reportListing("harmful", null, 7);
+		expect(await (await get("/review/reports")).text()).not.toContain('value="take-down"');
+		expect((await handle(report, "take-down")).status).toBe(409);
+		expect(await count("reports")).toBe(1);
+		expect(await count("removals")).toBe(0);
 	});
+});
 
-	it.each([
-		["approved", "listed", false],
-		["approved", "hidden", true],
-		["approved", "parked", false],
-		["rejected", "hidden", true],
-		["rejected", "listed", false],
-	])("goes back to how it was when undone: %s, %s", async (decision, status, hid) => {
-		await ask("harbor.example", hid);
+describe("a listing that was taken down", () => {
+	it.each(["listed", "hidden", "parked"])("is %s again when undone", async (status) => {
+		const report = await reportListing("other");
 		await run("UPDATE communities SET status = ?", status);
-		await decide(decision);
+		await handle(report, "take-down");
+		const body = await (await get("/review/decisions")).text();
+		expect(body).toContain("Taken down after a report");
 		expect((await undoLatest()).status).toBe(303);
 		expect(await listing()).toMatchObject({ status });
-		expect(await request()).toMatchObject({
-			status: "pending",
-			decided_at: null,
-			note: null,
-			hid_listing: hid ? 1 : 0,
-		});
-		// And it can be decided again.
-		await decide("rejected");
-		expect(await listing()).toMatchObject({ status: status === "parked" ? "parked" : "listed" });
+		expect(await (await get("/review/decisions")).text()).toContain("Put back on the site");
+		// And it can be taken down again.
+		await handle(await reportListing("other"), "take-down");
+		expect(await listing()).toMatchObject({ status: "removed" });
+		expect((await undoLatest()).status).toBe(303);
+		expect(await listing()).toMatchObject({ status });
 	});
 
-	it("can't be undone after a newer request", async () => {
-		await ask("harbor.example", true);
-		await decide("rejected");
-		await run("UPDATE removals SET status = 'pending', decided_at = NULL");
-		expect((await undoLatest()).status).toBe(409);
-	});
-
-	describe("for a find that was approved here", () => {
-		let id: string | number | null | undefined;
-
-		beforeEach(async () => {
-			await approve(1);
-			id = (await row("candidates", "id = 1"))?.["community_id"];
-			const approval = await latest();
-			await ask("tin.example", true);
-			await post("/review/undo", { decision: approval });
-		});
-
-		const status = async () => (await row("communities", `id = ${id}`))?.["status"];
-
-		it("doesn't show it when rejected after the approval was undone", async () => {
-			await decide("rejected", "tin.example");
-			expect(await status()).toBe("hidden");
-			expect(await publicPages(id)).not.toContain("Tin Lantern");
-			expect((await approve(1)).status).toBe(303);
-			expect(await status()).toBe("listed");
-		});
-
-		it("doesn't let it be approved until it is rejected", async () => {
-			expect((await approve(1)).status).toBe(409);
-			await decide("approved", "tin.example");
-			expect((await approve(1)).status).toBe(409);
-			expect(await status()).toBe("removed");
-		});
-	});
-
-	it("doesn't bring back a listing whose find was turned down in the meantime", async () => {
+	it("can't be approved as a find until that is undone", async () => {
 		await approve(1);
+		const id = Number((await row("candidates", "id = 1"))?.["community_id"]);
 		const approval = await latest();
-		await ask("tin.example", false);
-		await decide("approved", "tin.example");
-		const removal = await latest();
+		await handle(await reportListing("harmful", null, id), "take-down");
+		const down = await latest();
 		await post("/review/undo", { decision: approval });
-		await post("/review/finds/1", { decision: "rejected" });
-		await post("/review/undo", { decision: removal });
-		expect(await row("communities", "url_key = 'tin.example'")).toMatchObject({ status: "hidden" });
+		expect((await approve(1)).status).toBe(409);
+		// Its approval was undone in the meantime, so undoing this doesn't show it.
+		await post("/review/undo", { decision: down });
+		expect(await row("communities", `id = ${id}`)).toMatchObject({ status: "hidden" });
+		expect(await publicPages(id)).not.toContain("Tin Lantern");
+		expect((await approve(1)).status).toBe(303);
 	});
 });
 

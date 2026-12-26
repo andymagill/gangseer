@@ -1,6 +1,6 @@
 import { restore } from "../discovery/looks.ts";
 import type { FindDecision } from "./decide.ts";
-import { decideRemoval, list, turnDown, undo } from "./decide.ts";
+import { closeReport, list, takeDown, turnDown, undo } from "./decide.ts";
 import { checkDetails, readDetails } from "./details.ts";
 import { compareFilter, filteredFinds } from "./filter.ts";
 import { filteredPage } from "./filter-page.ts";
@@ -12,11 +12,11 @@ import {
 	findsPage,
 	messagePage,
 	notices,
-	removalsPage,
+	reportsPage,
 	signInPage,
 } from "./pages.ts";
 import { findRecommended } from "./prepared.ts";
-import { countWaiting, decisionsMade, oneFind, waitingFinds, waitingRemovals } from "./queue.ts";
+import { countWaiting, decisionsMade, oneFind, waitingFinds, waitingReports } from "./queue.ts";
 import type { ReviewEnv } from "./session.ts";
 import { endedCookie, isRightKey, isSignedIn, readKey, sessionCookie } from "./session.ts";
 import { countAgreement } from "./suggestion.ts";
@@ -219,19 +219,15 @@ async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promis
 				? goToNotice("/review", "recommended")
 				: tooLate();
 		}
-		case "/review/removals": {
-			const key = values.get("key") ?? "";
-			const requestedAt = wholeNumber(values.get("requested"));
+		case "/review/reports": {
+			const report = wholeNumber(values.get("report"));
 			const decision = values.get("decision");
-			if (
-				key === "" ||
-				requestedAt === undefined ||
-				(decision !== "approved" && decision !== "rejected")
-			) {
+			if (report === undefined || (decision !== "take-down" && decision !== "close")) {
 				return invalid();
 			}
-			return (await decideRemoval(env.DB, key, requestedAt, decision))
-				? goToNotice(url.pathname, decision === "approved" ? "accepted" : "refused")
+			const isDown = decision === "take-down";
+			return (await (isDown ? takeDown : closeReport)(env.DB, report))
+				? goToNotice(url.pathname, isDown ? "taken-down" : "closed")
 				: tooLate(url.pathname);
 		}
 		case "/review/undo": {
@@ -295,9 +291,9 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 			]);
 			return listPage(finds, () => findsPage(finds, recommended, tags, waiting, page, notice));
 		}
-		case "/review/removals": {
-			const removals = await waitingRemovals(env.DB, page);
-			return listPage(removals, () => removalsPage(removals, waiting, page, notice));
+		case "/review/reports": {
+			const reports = await waitingReports(env.DB, page);
+			return listPage(reports, () => reportsPage(reports, waiting, page, notice));
 		}
 		case "/review/filtered": {
 			const [finds, comparison] = await Promise.all([

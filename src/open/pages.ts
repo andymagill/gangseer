@@ -24,7 +24,7 @@ const pages = new Map<string, () => string>([
 ]);
 
 /** Every open page. The two forms are open as well, but src/index.ts answers those. */
-export const openAddresses = [...pages.keys(), "/submit", "/remove"];
+export const openAddresses = [...pages.keys(), "/submit", "/report"];
 
 /**
  * Closed to every crawler alike, along with everything below them. Pages at /communities also ask

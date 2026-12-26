@@ -20,7 +20,7 @@ const siteLinks = [
 	{ path: "/method", label: "How it works" },
 	{ path: "/crawler", label: "Our crawler" },
 	{ path: "/submit", label: "Suggest a community" },
-	{ path: "/remove", label: "Remove a community" },
+	{ path: "/report", label: "Report a listing" },
 ];
 
 export function layout(page: Page): string {

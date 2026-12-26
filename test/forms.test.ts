@@ -28,17 +28,17 @@ function send(
 	);
 }
 
-async function rows(table: "candidates" | "removals"): Promise<Array<Row>> {
+async function rows(table: "candidates" | "reports"): Promise<Array<Row>> {
 	const { results } = await db.prepare(`SELECT * FROM ${table}`).all<Row>();
 	return results;
 }
 
-async function setLimits(waiting: number, perDay: number): Promise<void> {
+async function setLimits(suggestions: number, reports: number): Promise<void> {
 	await run("DELETE FROM settings");
 	await run(
-		"INSERT INTO settings VALUES ('submissions_waiting', ?), ('removals_per_day', ?)",
-		waiting,
-		perDay,
+		"INSERT INTO settings VALUES ('submissions_waiting', ?), ('reports_waiting', ?)",
+		suggestions,
+		reports,
 	);
 }
 
@@ -51,7 +51,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-	const tables = ["looks", "removals", "candidates", "communities", "sources"];
+	const tables = ["looks", "reports", "removals", "candidates", "communities", "sources"];
 	await db.batch(tables.map((table) => db.prepare(`DELETE FROM ${table}`)));
 	const add = "INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES";
 	await run(`${add} (1, 'https://harbor.example/', 'harbor.example', 'Harbor', 'measured', 'listed'),
@@ -67,7 +67,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-describe.each(["/submit", "/remove"])("the form at %s", (path) => {
+describe.each(["/submit", "/report"])("the form at %s", (path) => {
 	it("opens for everyone, crawlers included", async () => {
 		const response = await exports.default.fetch(new Request(site + path));
 		expect(response.status).toBe(200);
@@ -81,7 +81,7 @@ describe.each(["/submit", "/remove"])("the form at %s", (path) => {
 			const response = await send(path, { address: "https://tin.example" }, headers);
 			expect(response.status).toBe(403);
 			expect(await rows("candidates")).toEqual([]);
-			expect(await rows("removals")).toEqual([]);
+			expect(await rows("reports")).toEqual([]);
 		},
 	);
 
@@ -99,7 +99,7 @@ describe.each(["/submit", "/remove"])("the form at %s", (path) => {
 		const response = await send(path, { address: "https://tin.example", comment: "Buy now" });
 		expect(response.status).toBe(422);
 		expect(await rows("candidates")).toEqual([]);
-		expect(await rows("removals")).toEqual([]);
+		expect(await rows("reports")).toEqual([]);
 	});
 
 	it("refuses very long messages", async () => {
@@ -200,73 +200,93 @@ describe("a suggestion", () => {
 	});
 });
 
-describe("a removal request", () => {
-	it("hides the listing right away and waits for a person", async () => {
-		const response = await send("/remove", {
+function about(fields: Record<string, string>): Promise<Response> {
+	return send("/report", { address: "harbor.example", problem: "wrong", ...fields });
+}
+
+describe("a report", () => {
+	it("waits for a person, and changes nothing by itself", async () => {
+		const response = await about({
 			address: "https://www.harbor.example/",
-			note: "See harbor.example/about",
+			note: " The name is  Old Harbor ",
 		});
-		expect(await response.text()).toContain("The listing is hidden");
-		expect(await statusOf(1)).toBe("hidden");
-		expect(await rows("removals")).toMatchObject([
-			{
-				url_key: "harbor.example",
-				status: "pending",
-				note: "See harbor.example/about",
-				hid_listing: 1,
-			},
+		expect(response.status).toBe(200);
+		expect(await response.text()).toContain("Until then, the listing stays as it is.");
+		expect(await rows("reports")).toMatchObject([
+			{ community_id: 1, problem: "wrong", note: "The name is Old Harbor" },
+		]);
+		expect(await statusOf(1)).toBe("listed");
+		const page = await exports.default.fetch(new Request(`${site}/communities/1?after=report`));
+		expect(await page.text()).not.toContain("The name is Old Harbor");
+	});
+
+	it.each(["/communities/3", `${site}/communities/3`, "gangseer.example/communities/3"])(
+		"can be about a group without an address of its own: %s",
+		async (address) => {
+			await run(`INSERT INTO communities (id, name, evidence, status)
+				VALUES (3, 'Whisper Den', 'second-hand', 'listed')`);
+			const { status } = await about({ address, problem: "personal" });
+			// People copy addresses with "https://". Without it, this is some other site's page.
+			expect(status).toBe(address.startsWith("gangseer") ? 422 : 200);
+		},
+	);
+
+	it.each([
+		["attic.example", "a listing that isn't shown"],
+		["tin.example", "a site that we don't have"],
+		["/communities/2", "the page of a listing that isn't shown"],
+		["https://elsewhere.example/communities/1", "a page on another site"],
+	])("needs a listing: %s", async (address) => {
+		const response = await about({ address, note: "Look" });
+		expect(response.status).toBe(422);
+		const body = await response.text();
+		expect(body).toContain("list a community at this exact address");
+		expect(body).toMatch(/value="wrong"\s+selected/);
+		expect(body).toContain("Look</textarea>");
+		expect(await rows("reports")).toEqual([]);
+	});
+
+	it.each(["", "boring"])("needs to say what is wrong: %s", async (problem) => {
+		const response = await about({ problem });
+		expect(response.status).toBe(422);
+		const body = await response.text();
+		expect(body).toContain("Please choose what is wrong.");
+		expect(body.match(/aria-invalid="true"/g)).toHaveLength(1);
+		expect(await rows("reports")).toEqual([]);
+	});
+
+	it("waits once for each problem of a listing", async () => {
+		await about({ note: "First" });
+		expect((await about({ note: "Second" })).status).toBe(200);
+		await about({ problem: "gone" });
+		expect(await rows("reports")).toMatchObject([
+			{ problem: "wrong", note: "First" },
+			{ problem: "gone", note: null },
 		]);
 	});
 
-	it("doesn't change a listing that isn't shown", async () => {
-		const response = await send("/remove", { address: "attic.example" });
-		expect(await response.text()).toContain("show a community at this exact address");
-		expect(await statusOf(2)).toBe("parked");
-		expect(await rows("removals")).toMatchObject([{ url_key: "attic.example", hid_listing: 0 }]);
-	});
-
-	it("can be made for a community that isn't listed yet", async () => {
-		await send("/remove", { address: "tin.example" });
-		expect((await send("/submit", { address: "tin.example" })).status).toBe(409);
-	});
-
-	it("isn't recorded twice", async () => {
-		await send("/remove", { address: "harbor.example", note: "First" });
-		const response = await send("/remove", { address: "harbor.example", note: "Second" });
-		expect(await response.text()).toContain("We already have this request");
-		expect(await rows("removals")).toMatchObject([{ note: "First", hid_listing: 1 }]);
-	});
-
-	it("can't hide a listing again after one was rejected", async () => {
-		await run(
-			"INSERT INTO removals (url_key, status, decided_at) VALUES ('harbor.example', 'rejected', 5)",
-		);
-		const response = await send("/remove", { address: "harbor.example" });
-		expect(await response.text()).toContain("stays up until a person has looked");
-		expect(await statusOf(1)).toBe("listed");
-		expect(await rows("removals")).toMatchObject([{ status: "pending", decided_at: null }]);
-	});
-
-	it("is kept but hides nothing on a day with too many", async () => {
+	it("is refused when too many wait, or without a limit", async () => {
 		await setLimits(5, 1);
-		await send("/remove", { address: "tin.example" });
-		await send("/remove", { address: "harbor.example" });
-		expect(await statusOf(1)).toBe("listed");
-		expect(await rows("removals")).toHaveLength(2);
-		expect((await send("/remove", { address: "pewter.example" })).status).toBe(503);
+		await about({});
+		expect((await about({ problem: "gone" })).status).toBe(503);
+		await run("DELETE FROM settings");
+		await run("DELETE FROM reports");
+		vi.spyOn(console, "error").mockReturnValue();
+		expect((await about({})).status).toBe(503);
 	});
 
-	it("loses its note once it is decided", async () => {
-		await send("/remove", { address: "harbor.example", note: "Me" });
-		const decide = "UPDATE removals SET status = 'approved', decided_at = unixepoch()";
-		await expect(run(decide)).rejects.toThrow("CHECK");
-		await run(`${decide}, note = NULL`);
+	it("has the old address of the form lead to it", async () => {
+		const response = await exports.default.fetch(
+			new Request(`${site}/remove?address=harbor.example`, { redirect: "manual" }),
+		);
+		expect(response.status).toBe(302);
+		expect(response.headers.get("Location")).toBe("/report?address=harbor.example");
 	});
 });
 
 describe("the link on a community page", () => {
 	it.each(["https://rumor.example/", null])(
-		"is on second-hand pages with an address: %s",
+		"is on second-hand pages, with or without an address: %s",
 		(url) => {
 			const group = {
 				id: 9,
@@ -281,13 +301,16 @@ describe("the link on a community page", () => {
 				games: [],
 				tags: [],
 			};
-			expect(secondHandPage(group, 20_000).includes("/remove?address=")).toBe(url !== null);
+			const address = url ?? "/communities/9";
+			expect(secondHandPage(group, 20_000)).toContain(
+				`/report?address=${encodeURIComponent(address)}"`,
+			);
 		},
 	);
 
 	it("opens the form with the address filled in, out of search engines", async () => {
 		const community = await exports.default.fetch(new Request(`${site}/communities/1`));
-		const link = /href="(\/remove\?[^"]+)"/.exec(await community.text())?.[1] ?? "";
+		const link = /href="(\/report\?[^"]+)"/.exec(await community.text())?.[1] ?? "";
 		const response = await exports.default.fetch(new Request(site + link));
 		expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
 		expect(await response.text()).toContain('value="https://harbor.example/"');

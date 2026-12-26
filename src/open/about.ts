@@ -21,8 +21,8 @@ export function aboutPage(): string {
 			<h2>What you can do here</h2>
 			<ul class="bullets">
 				<li><a href="/communities">Look through the list</a>. You don't need an account.</li>
-				<li><a href="/submit">Suggest a community</a>, whether or not you run it.</li>
-				<li><a href="/remove">Ask us to remove a community</a> that you run.</li>
+				<li><a href="/submit">Suggest a community</a> that we're missing.</li>
+				<li><a href="/report">Report a listing</a> when something is wrong with it.</li>
 			</ul>
 			<p>
 				Gangseer is new. The list may be empty or very short when you visit, and the crawler that

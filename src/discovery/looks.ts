@@ -28,6 +28,18 @@ export async function askedToLeave(db: D1Database, host: string): Promise<boolea
 	return found !== null;
 }
 
+/** Whether a site refused the look at another of its leads, which counts for all of them. */
+export async function hasRefused(db: D1Database, host: string, leadId: number): Promise<boolean> {
+	const found = await db
+		.prepare(
+			`SELECT 1 FROM looks JOIN candidates ON candidates.id = candidate_id
+			WHERE reason = 'refused' AND candidate_id <> ?2 AND ${hostOf("url_key")} = ?1`,
+		)
+		.bind(host, leadId)
+		.first();
+	return found !== null;
+}
+
 /**
  * The leads to look at, oldest first. What people suggested goes straight to a person, and so does
  * a lead that a person has seen. A site that refused once is not asked again for its other leads.

@@ -17,8 +17,8 @@ export function privacyPage(): string {
 				community or ask us to remove one, and who else handles it.
 			</p>
 			<p>
-				In short: there are no accounts, no ads and no analytics, and we use no cookies to follow
-				you. We never ask who you are.
+				In short: there are no accounts, no ads and no analytics services, and we use no cookies to
+				follow you. We never ask who you are.
 			</p>
 			<h2>When you visit</h2>
 			<ul class="bullets">
@@ -32,6 +32,11 @@ export function privacyPage(): string {
 					Cloudflare keeps a log of each request to the site for up to 7 days. It holds the address
 					of the page, the time, your IP address and country, and what your browser sends, such as
 					its name and language, but not its cookies. We read it only to find faults.
+				</li>
+				<li>
+					We count how often the list of each tag is opened in a day, to choose which tags to point
+					out. The count holds only the tag, the day and a number, nothing about you. We delete old
+					counts.
 				</li>
 				<li>Fonts, pictures and scripts all come from our own site, not from other services.</li>
 			</ul>

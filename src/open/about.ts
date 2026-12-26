@@ -42,14 +42,16 @@ export function aboutPage(): string {
 			<p>
 				Gangseer keeps facts about communities, not about the people in them: an address, a name, a
 				short description, and counts and dates. It never stores messages, usernames, member lists
-				or profiles. <a href="/method">How it works</a> explains where the numbers come from.
+				or profiles. <a href="/method">How it works</a> explains where the numbers come from, and
+				the <a href="/privacy">privacy notice</a> says what the site keeps about visitors.
 			</p>
 			<h2>What search engines can see</h2>
 			<p>
 				Pages like this one are open to every crawler. The list, and the page of each community, are
 				closed to all of them, search engines included. That makes it harder to copy the list in
 				bulk. The rule is in our <a href="/robots.txt">robots.txt</a>, and people and crawlers see
-				the same page at the same address.
+				the same page at the same address. The <a href="/terms">terms for the community data</a> say
+				what you may copy and reuse.
 			</p>
 			<h2>Who makes it</h2>
 			<p>

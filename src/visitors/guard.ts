@@ -1,11 +1,11 @@
 import type { VisitorSettings } from "../settings.ts";
-import { checkPage } from "./check-page.ts";
+import type { Problem } from "./check-page.ts";
+import { checkPage, withoutCheck } from "./check-page.ts";
 import type { TurnstileKeys } from "./keys.ts";
 import { readKeys } from "./keys.ts";
 import type { Pass } from "./passes.ts";
 import { passCookie, readPass, scrambledAddress } from "./passes.ts";
 import { currentVisitorSettings } from "./settings.ts";
-import type { Verdict } from "./turnstile.ts";
 import { verifyToken } from "./turnstile.ts";
 
 const dayMs = 86_400_000;
@@ -22,11 +22,18 @@ const checkHeaders = {
 	"Cache-Control": "no-store",
 };
 
-function showCheck({ siteKey }: TurnstileKeys, problem?: Exclude<Verdict, "passed">): Response {
+const statuses: Record<Problem, number> = { failed: 403, unavailable: 503, "used-up": 429 };
+
+function showCheck({ siteKey }: TurnstileKeys, problem?: Problem): Response {
 	return new Response(checkPage(siteKey, problem), {
-		status: problem === "unavailable" ? 503 : 403,
+		status: problem === undefined ? 403 : statuses[problem],
 		headers: checkHeaders,
 	});
+}
+
+/** A list shows many communities at once. */
+function costOf(url: URL, settings: VisitorSettings): number {
+	return url.pathname === "/communities" ? settings.visitor_list_cost : 1;
 }
 
 /** Nothing when the visitor may see the page, or the check to show instead. */
@@ -45,10 +52,8 @@ export async function guard(
 	if (pass === undefined) {
 		return showCheck(keys);
 	}
-	// A list shows many communities at once.
-	const cost = url.pathname === "/communities" ? settings.visitor_list_cost : 1;
 	const allowed = await ctx.exports.Allowance.getByName(`pass:${pass.id}`).take(
-		cost,
+		costOf(url, settings),
 		pass.allowance,
 		pass.endsAt,
 	);
@@ -81,34 +86,69 @@ async function newPass(
 	};
 }
 
-async function readToken(request: Request): Promise<string | undefined> {
+/** What the check page sent: Turnstile's token, or a request to go without the check. */
+async function readAnswer(
+	request: Request,
+): Promise<{ token: string } | typeof withoutCheck | undefined> {
 	const size = Number(request.headers.get("Content-Length") ?? Infinity);
 	if (size > maxAnswerBytes) {
 		return undefined;
 	}
 	try {
-		const token = (await request.formData()).get("cf-turnstile-response");
-		return typeof token === "string" && token !== "" ? token : undefined;
+		const form = await request.formData();
+		const token = form.get("cf-turnstile-response");
+		if (typeof token === "string" && token !== "") {
+			return { token };
+		}
+		return form.get(withoutCheck.name) === withoutCheck.value ? withoutCheck : undefined;
 	} catch {
 		return undefined; // It isn't a form.
 	}
 }
 
-/** Handles the form on the check page. Nothing when the request isn't that form. */
+/**
+ * For people who can't pass the check, for example without JavaScript. Each address has a small
+ * daily allowance for pages without it, counted like the one for passes. A bot can use it as well,
+ * so it must stay small.
+ */
+async function openWithoutCheck(
+	address: string,
+	url: URL,
+	settings: VisitorSettings,
+	keys: TurnstileKeys,
+	ctx: ExecutionContext,
+): Promise<"open" | Response> {
+	const day = Math.floor(Date.now() / dayMs);
+	const name = await scrambledAddress(address, day, keys.secretKey);
+	const allowed = await ctx.exports.Allowance.getByName(`free:${name}`).take(
+		costOf(url, settings),
+		settings.visitor_free_allowance,
+		(day + 1) * dayMs,
+	);
+	return allowed ? "open" : showCheck(keys, "used-up");
+}
+
+/**
+ * Handles the forms on the check page: a response to send, "open" to show the page this once, or
+ * nothing when the request isn't one of those forms.
+ */
 export async function answerCheck(
 	request: Request,
 	url: URL,
 	env: Env,
 	ctx: ExecutionContext,
-): Promise<Response | undefined> {
+): Promise<Response | "open" | undefined> {
 	const settings = await currentVisitorSettings(env.DB);
-	const token = settings === undefined ? undefined : await readToken(request);
-	if (settings === undefined || token === undefined) {
+	const sent = settings === undefined ? undefined : await readAnswer(request);
+	if (settings === undefined || sent === undefined) {
 		return undefined;
 	}
 	const keys = readKeys(env);
 	const address = request.headers.get("CF-Connecting-IP");
-	const verdict = await verifyToken(token, keys.secretKey, address);
+	if (!("token" in sent)) {
+		return await openWithoutCheck(address ?? "unknown", url, settings, keys, ctx);
+	}
+	const verdict = await verifyToken(sent.token, keys.secretKey, address);
 	if (verdict !== "passed") {
 		return showCheck(keys, verdict);
 	}

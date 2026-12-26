@@ -21,6 +21,8 @@ const siteLinks = [
 	{ path: "/crawler", label: "Our crawler" },
 	{ path: "/submit", label: "Suggest a community" },
 	{ path: "/report", label: "Report a listing" },
+	{ path: "/terms", label: "Data terms" },
+	{ path: "/privacy", label: "Privacy" },
 ];
 
 export function layout(page: Page): string {

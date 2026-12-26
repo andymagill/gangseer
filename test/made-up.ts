@@ -25,6 +25,7 @@ export const madeUpVisitorSettings: VisitorSettings = {
 	visitor_list_cost: 3,
 	visitor_pass_hours: 5,
 	visitor_pages_per_list: 2,
+	visitor_free_allowance: 5,
 };
 
 /** Obviously made up too. */

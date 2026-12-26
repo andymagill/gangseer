@@ -165,12 +165,13 @@ async function guardedPage(
 	url: URL,
 	env: Env,
 	ctx: ExecutionContext,
+	withoutCheck = false,
 ): Promise<Response> {
 	const address = canonicalAddress(url, communityId(url));
 	if (address !== url.pathname + url.search) {
 		return redirect(address);
 	}
-	const refusal = await guard(request, url, env, ctx);
+	const refusal = withoutCheck ? undefined : await guard(request, url, env, ctx);
 	if (refusal !== undefined) {
 		return refusal;
 	}
@@ -190,7 +191,8 @@ async function guardedPage(
 		ctx.waitUntil(countVisit(env.DB, tags, Math.floor(Date.now() / 86_400_000)));
 	}
 	// Other caches on the way, such as an office proxy, must not hand the page to someone else.
-	response.headers.set("Cache-Control", "private, no-cache");
+	// A page opened without the check answers a form, and the browser mustn't keep it either.
+	response.headers.set("Cache-Control", withoutCheck ? "no-store" : "private, no-cache");
 	return response;
 }
 
@@ -214,6 +216,9 @@ export default {
 		}
 		if (guarded && request.method === "POST") {
 			const answer = await answerCheck(request, url, env, ctx);
+			if (answer === "open") {
+				return await guardedPage(request, url, env, ctx, true);
+			}
 			if (answer !== undefined) {
 				return answer;
 			}

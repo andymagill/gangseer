@@ -37,6 +37,18 @@ function sendCheck(path: string, address = "203.0.113.5"): Promise<Response> {
 	});
 }
 
+function openWithoutCheck(path: string, address = "203.0.113.5"): Promise<Response> {
+	return request(path, {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/x-www-form-urlencoded",
+			"Content-Length": "17",
+			"CF-Connecting-IP": address,
+		},
+		body: "without-check=yes",
+	});
+}
+
 async function pass(address?: string): Promise<string> {
 	const response = await sendCheck("/communities/1", address);
 	expect(response.status).toBe(303);
@@ -84,6 +96,63 @@ beforeEach(async () => {
 afterEach(() => {
 	vi.restoreAllMocks();
 	vi.useRealTimers();
+});
+
+describe("without the check", () => {
+	it("is offered on the check page, with a form that needs no script", async () => {
+		const text = await (await open("/communities/1")).text();
+		expect(text).toContain("<h2>Can't get past the check?</h2>");
+		expect(text).toMatch(
+			/<form method="post">\s*<input type="hidden" name="without-check" value="yes" \/>\s*<button class="button" type="submit">Open this page without the check<\/button>/,
+		);
+	});
+
+	it("opens the page asked for this once, without a pass", async () => {
+		const response = await openWithoutCheck("/communities?sort=name");
+		expect(response.status).toBe(200);
+		expect(response.headers.get("Set-Cookie")).toBeNull();
+		expect(response.headers.get("Cache-Control")).toBe("no-store");
+		expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+		expect(await response.text()).toContain("Teapot League");
+		expect(asked).toEqual([]);
+		expect((await open("/communities?sort=name")).status).toBe(403);
+	});
+
+	it("has a small daily allowance for each address, which a list uses faster", async () => {
+		const statuses = [];
+		for (let count = 0; count < 6; count += 1) {
+			statuses.push((await openWithoutCheck("/communities/1")).status);
+		}
+		expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
+		const usedUp = await openWithoutCheck("/communities/1");
+		expect(await usedUp.text()).toContain("as many pages without the check as we allow in a day");
+		expect((await openWithoutCheck("/communities", "203.0.113.6")).status).toBe(200);
+		expect((await openWithoutCheck("/communities", "203.0.113.6")).status).toBe(429);
+		expect((await sendCheck("/communities/1")).status).toBe(303);
+		vi.setSystemTime(now + 24 * hour);
+		expect((await openWithoutCheck("/communities/1")).status).toBe(200);
+	});
+
+	it("is counted under a scrambled name and deleted at the end of the day", async () => {
+		await openWithoutCheck("/communities/1");
+		const day = Math.floor(now / (24 * hour));
+		const name = await scrambledAddress("203.0.113.5", day, secret);
+		const count = exports.Allowance.getByName(`free:${name}`);
+		expect(await runInDurableObject(count, (_, state) => state.storage.kv.get("used"))).toBe(1);
+		expect(await runInDurableObject(count, (_, state) => state.storage.getAlarm())).toBe(
+			(day + 1) * 24 * hour,
+		);
+	});
+
+	it("can be switched off", async () => {
+		await saveSettings({ visitor_free_allowance: 0 });
+		expect((await openWithoutCheck("/communities/1")).status).toBe(429);
+	});
+
+	it("stays closed while the check is off", async () => {
+		await db.prepare("DELETE FROM settings").run();
+		expect((await openWithoutCheck("/communities/1")).status).toBe(405);
+	});
 });
 
 describe("visitor check", () => {

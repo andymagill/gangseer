@@ -132,6 +132,13 @@ export function methodPage(): string {
 				one status and the next are private, so that they are harder to game.
 			</p>
 
+			<h2 id="tags">Tags worth a look</h2>
+			<p>
+				The list can point out a few tags. Most of them have many communities and are opened often.
+				Some places always go to tags that few people open. For this we count how often the list of
+				each tag is opened in a day. The count doesn't say who opened it.
+			</p>
+
 			<h2 id="unknown">Why a number can be unknown</h2>
 			<p>
 				Unknown never means zero. It means that the site doesn't show the number, shows it only

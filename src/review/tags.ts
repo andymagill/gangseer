@@ -15,6 +15,8 @@ export interface Tag {
 	listings: number;
 	/** How many finds that wait for a decision were prepared with it. */
 	finds: number;
+	/** How often its list was opened lately. Empty while nothing is counted. */
+	visits: number | null;
 }
 
 /** A listing with a certain tag. */
@@ -37,7 +39,11 @@ export async function findTags(db: D1Database): Promise<Array<Tag>> {
 				WHERE decision = 'pending' GROUP BY item.value
 			)
 			SELECT tags.tag, label, group_name AS "group", coalesce(finds, 0) AS finds,
-				(SELECT count(*) FROM community_tags WHERE community_tags.tag = tags.tag) AS listings
+				(SELECT count(*) FROM community_tags WHERE community_tags.tag = tags.tag) AS listings,
+				(SELECT coalesce((
+					SELECT sum(visits) FROM tag_visits
+					WHERE tag_visits.tag = tags.tag AND day > unixepoch() / 86400 - value
+				), 0) FROM settings WHERE name = 'highlight_days' AND value > 0) AS visits
 			FROM tags LEFT JOIN waiting ON waiting.tag = tags.tag
 			ORDER BY group_name, label`,
 		)
@@ -227,6 +233,14 @@ function replaceTag(db: D1Database, tag: string, other: string | null): Array<D1
 		db
 			.prepare(`UPDATE prepared_finds SET tags = ${changed("tags")} WHERE ${has("tags")}`)
 			.bind(tag, other),
+		db
+			.prepare(
+				`INSERT INTO tag_visits (day, tag, visits)
+				SELECT day, ?2, visits FROM tag_visits WHERE tag = ?1 AND ?2 IS NOT NULL
+				ON CONFLICT DO UPDATE SET visits = visits + excluded.visits`,
+			)
+			.bind(tag, other),
+		db.prepare("DELETE FROM tag_visits WHERE tag = ?").bind(tag),
 	];
 }
 

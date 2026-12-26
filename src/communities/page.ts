@@ -164,6 +164,16 @@ function tagLinks(filters: Filters, tags: TagChoices): Html {
 					}
 				</ul>`
 		}
+		${
+			tags.highlights.length > 0 &&
+			html`<h3>Worth a look</h3>
+				<ul class="tags">
+					${tags.highlights.map(
+						({ tag, label }) =>
+							html`<li><a class="tag" href="${withTag(filters, tag)}">${label}</a></li>`,
+					)}
+				</ul>`
+		}
 		${groups.map(
 			(group) =>
 				html`<h3>${group}</h3>

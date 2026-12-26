@@ -15,6 +15,11 @@ function uses({ listings, finds }: Tag): string {
 	return plural(listings, "listing", "listings") + waiting;
 }
 
+/** How often its list was opened, over the days that count for pointing it out. */
+function visitsOf({ visits }: Tag): string | false {
+	return visits !== null && `, ${plural(visits, "recent visit", "recent visits")}`;
+}
+
 function textField(id: string, name: string, label: string, value = "", list?: string): Html {
 	return html`<div class="field">
 		<label for="${id}">${label}</label>
@@ -57,7 +62,7 @@ export function tagsPage(tags: Array<Tag>, waiting: Waiting, notice?: string): s
 									(tag) =>
 										html`<li>
 											<a href="${tagAddress(tag.tag)}">${tag.label}</a>
-											<span class="quiet">${uses(tag)}</span>
+											<span class="quiet">${uses(tag)}${visitsOf(tag)}</span>
 										</li>`,
 								)}
 							</ul>
@@ -115,7 +120,7 @@ export function tagPage(
 	return shell({
 		tab: "/review/tags",
 		title: `Tag: ${tag.label}`,
-		lead: html`${uses(tag)}. <a href="/review/tags">All tags</a>`,
+		lead: html`${uses(tag)}${visitsOf(tag)}. <a href="/review/tags">All tags</a>`,
 		waiting,
 		notice,
 		moreFonts: anyNeedMoreFonts([

@@ -180,6 +180,7 @@ beforeEach(async () => {
 		"detail_sources",
 		"community_links",
 		"community_games",
+		"community_tags",
 		"games",
 		"removals",
 		"communities",
@@ -310,6 +311,7 @@ describe("a summary", () => {
 		software: null,
 		founded: null,
 		games: [],
+		tags: [],
 	};
 
 	it("is made of known facts only", () => {
@@ -321,17 +323,47 @@ describe("a summary", () => {
 				software: "phpBB",
 				founded: 2004,
 				games: ["Kettle Quest", "Marmor Parade", "Zorblax"],
+				tags: [],
 			}),
 		).toBe(
-			"A community for older games and systems. Games there include Kettle Quest, Marmor Parade and Zorblax. Language: Brazilian Portuguese. Region: Brazil. Founded in 2004. Its forum runs on phpBB.",
+			"A community for older games and systems, in Brazilian Portuguese. Games there include Kettle Quest, Marmor Parade and Zorblax. Region: Brazil. Founded in 2004. Its forum runs on phpBB.",
 		);
-		expect(composeSummary({ ...none, language: "de" })).toBe(
-			"A gaming community. Language: German.",
+		expect(composeSummary({ ...none, language: "de", games: ["Zorblax"] })).toBe(
+			"A gaming community, in German. Games there include Zorblax.",
+		);
+	});
+
+	it.each([
+		[["pc", "retro", "shooter"], "A community for shooters on PC. Also about retro games."],
+		[["pc", "strategy"], "A community for strategy games on PC."],
+		[["all-genres", "all-platforms"], "A community for all kinds of games on all platforms."],
+		[
+			["all-genres", "horror", "all-platforms", "pc"],
+			"A community for all kinds of games on all platforms.",
+		],
+		[["nintendo", "xbox"], "A community for games on Nintendo and Xbox."],
+		[["indie", "modding"], "A community for indie games and modding."],
+		[["women", "visual-novel"], "A community for visual novels. Meant for women."],
+		[["older-players"], "A gaming community. Meant for older players."],
+		[["made-up", "arcade"], "A community for games on arcade machines."],
+	])("says what the tags %j mean", (tags, text) => {
+		expect(composeSummary({ ...none, tags })).toBe(text);
+	});
+
+	it("goes by the tags rather than the type", () => {
+		const facts = { ...none, type: "genre", language: "es", region: "CL" };
+		expect(composeSummary({ ...facts, tags: ["racing"] })).toBe(
+			"A community for racing games, in Spanish. Region: Chile.",
+		);
+		expect(composeSummary({ ...facts, tags: ["made-up"] })).toBe(
+			"A community about one kind of game, in Spanish. Region: Chile.",
 		);
 	});
 
 	it("isn't written when the facts say next to nothing", () => {
-		expect(composeSummary({ ...none, software: "phpBB", founded: 2004 })).toBeUndefined();
+		const facts = { ...none, language: "de", region: "AT", software: "phpBB", founded: 2004 };
+		expect(composeSummary(facts)).toBeUndefined();
+		expect(composeSummary({ ...facts, tags: ["made-up"] })).toBeUndefined();
 	});
 
 	it("never has more than 300 characters", () => {
@@ -341,6 +373,15 @@ describe("a summary", () => {
 		expect(summary.length).toBeLessThanOrEqual(300);
 		expect(summary).toContain("Games there include Kettle");
 		expect(composeSummary({ ...facts, games: ["x".repeat(500)] })).not.toContain("Games");
+		const tags = `arcade browser handheld home-computer linux nintendo pc playstation tabletop xbox
+			fighting horror idle interactive-fiction mmo racing roguelike role-playing shooter simulation
+			strategy visual-novel`.split(/\s+/);
+		const crowded =
+			composeSummary({ ...facts, games, tags: ["retro", ...tags.slice(0, 16)] }) ?? "";
+		expect(crowded.length).toBeLessThanOrEqual(300);
+		expect(crowded).toMatch(/^A community for .+\.$/);
+		// Then the tags beside it have to do.
+		expect(composeSummary({ ...facts, tags })).toBeUndefined();
 	});
 });
 
@@ -491,7 +532,7 @@ describe("filling in details", () => {
 			founded_year: 2004,
 			founded_source_id: own,
 			summary:
-				"A community about one kind of game. Games there include Kettle Quest and Marmor Parade. Language: German. Region: Austria. Founded in 2004.",
+				"A community about one kind of game, in German. Games there include Kettle Quest and Marmor Parade. Region: Austria. Founded in 2004.",
 		});
 		expect(await rows("SELECT url, kind, source_id FROM community_links ORDER BY kind")).toEqual([
 			{ url: "https://discord.gg/made-up", kind: "chat", source_id: own },
@@ -532,7 +573,7 @@ describe("filling in details", () => {
 		expect(await community()).toMatchObject({ region: "CH", language: "de" });
 		expect(await rows("SELECT game_id FROM community_games")).toEqual([{ game_id: 1 }]);
 		const { summary } = (await community()) ?? {};
-		expect(summary).toContain("Games there include Kettle Quest. Language: German");
+		expect(summary).toContain("in German. Games there include Kettle Quest. Region");
 		expect(summary).toContain("Region: Switzerland.");
 	});
 
@@ -655,9 +696,12 @@ describe("what isn't visited", () => {
 			address,
 		);
 		await run("INSERT INTO checks (community_id) VALUES (1)");
+		await run("INSERT INTO community_tags VALUES (1, 'racing')");
 		await crawl();
 		expect(sent).toEqual([]);
-		expect(await community()).toMatchObject({ summary: "A gaming community. Language: German." });
+		expect(await community()).toMatchObject({
+			summary: "A community for racing games, in German.",
+		});
 		expect(await rows("SELECT detail FROM detail_status")).toEqual([{ detail: "summary" }]);
 	});
 
@@ -774,7 +818,7 @@ describe("a summary in the database", () => {
 		await writeSummaries(db, [1], true, today);
 	});
 
-	const text = "A community for older games and systems. Language: German.";
+	const text = "A community for older games and systems, in German.";
 
 	it("goes when a fact in it is corrected or may no longer be displayed", async () => {
 		expect(await community()).toMatchObject({ summary: text });
@@ -790,12 +834,37 @@ describe("a summary in the database", () => {
 		expect(await community()).toMatchObject({ summary: null });
 	});
 
+	it("goes when a tag is added or taken away, and follows the tags", async () => {
+		await run("INSERT INTO community_tags VALUES (1, 'retro'), (1, 'pc')");
+		expect(await community()).toMatchObject({ summary: null });
+		await writeSummaries(db, [1], true, today);
+		expect(await community()).toMatchObject({
+			summary: "A community for games on PC, in German. Also about retro games.",
+		});
+		await run("DELETE FROM community_tags WHERE tag = 'retro'");
+		expect(await community()).toMatchObject({ summary: null });
+		await writeSummaries(db, [1], true, today);
+		expect(await community()).toMatchObject({ summary: "A community for games on PC, in German." });
+	});
+
+	it("loses the tags whose source may no longer be displayed", async () => {
+		await run("INSERT INTO community_tags VALUES (1, 'pc')");
+		await record("tags", directory);
+		await writeSummaries(db, [1], true, today);
+		await run("UPDATE sources SET can_display = 0 WHERE id = ?", directory);
+		expect(await community()).toMatchObject({ summary: null });
+		await writeSummaries(db, [1], true, today);
+		expect(await community()).toMatchObject({ summary: text });
+	});
+
 	it("stays at a reading, and when someone else wrote it", async () => {
 		await run("UPDATE communities SET software = 'phpBB', posts_total = 5");
 		expect(await community()).toMatchObject({ summary: text });
 		await record("summary", reviewer);
 		await run("UPDATE communities SET summary = 'By hand.'");
 		await run("UPDATE communities SET language = 'fr'");
+		await run("INSERT INTO community_tags VALUES (1, 'pc')");
+		await run("DELETE FROM community_tags");
 		expect(await community()).toMatchObject({ summary: "By hand." });
 	});
 

@@ -73,6 +73,7 @@ beforeEach(async () => {
 		"candidates",
 		"community_tags",
 		"old_tags",
+		"tag_visits",
 		"tags",
 		"detail_sources",
 		"communities",
@@ -101,6 +102,16 @@ describe("the list of tags", () => {
 		expect(body).toContain(
 			'<a href="/review/tags/simulation">Simulation</a> <span class="quiet">3 listings and 1 waiting find</span>',
 		);
+	});
+
+	it("shows recent visits while they are counted", async () => {
+		await run("INSERT INTO settings VALUES ('highlight_days', 9)");
+		await run("INSERT INTO tag_visits VALUES (unixepoch() / 86400, 'racing', 4)");
+		const body = await read("/review/tags");
+		expect(body).toContain("1 listing and 1 waiting find, 4 recent visits</span>");
+		expect(body).toContain("1 listing, 0 recent visits</span>");
+		expect(await read("/review/tags/racing")).toContain("1 waiting find, 4 recent visits.");
+		await run("DELETE FROM settings WHERE name = 'highlight_days'");
 	});
 
 	it("is there without any tags", async () => {

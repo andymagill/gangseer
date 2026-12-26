@@ -137,6 +137,9 @@ const facts = `json_object(
 	'games', json((SELECT json_group_array(name) FROM (
 		SELECT DISTINCT games.name FROM community_games JOIN games ON games.id = game_id
 		WHERE community_id = communities.id ORDER BY games.name
+	))),
+	'tags', json((SELECT json_group_array(tag) FROM (
+		SELECT tag FROM community_tags WHERE community_id = communities.id ORDER BY tag
 	)))
 )`;
 

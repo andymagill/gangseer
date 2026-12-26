@@ -1,5 +1,3 @@
-import { kinds } from "../kinds.ts";
-
 export const languageNames = new Intl.DisplayNames("en", { type: "language" });
 export const regionNames = new Intl.DisplayNames("en", { type: "region" });
 export const wholeNumber = new Intl.NumberFormat("en");
@@ -13,14 +11,12 @@ export function nameOf(names: Intl.DisplayNames, code: string): string {
 	}
 }
 
-/** The kind, language and region of a group, in words. */
+/** The language and region of a group, in words. */
 export function describe(group: {
-	type: string | null;
 	language: string | null;
 	region: string | null;
 }): Array<string> {
 	return [
-		kinds.find(({ type }) => type === group.type)?.label ?? "Kind unknown",
 		group.language === null ? "Language unknown" : nameOf(languageNames, group.language),
 		group.region === null ? "Region unknown" : nameOf(regionNames, group.region),
 	];

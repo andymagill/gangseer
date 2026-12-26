@@ -76,7 +76,7 @@ const details = [
 
 export interface ShopDetails {
 	name: string;
-	/** The kind of group it stands for, as in `kinds.ts`. */
+	/** Which of the shortcuts in src/starts.ts it stands for. */
 	type: string;
 	x: number;
 	width: number;

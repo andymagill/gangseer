@@ -75,9 +75,9 @@ export function genresPage(): string {
 				</p>
 				<p>
 					They describe such communities in general, and don't promise that one is in our list. The
-					link below each introduction filters the list by a tag. A tag only finds communities that
-					carry it, so also look at the <a href="/types/genre">genre communities</a> as a group. In
-					the list you can type any other tag as well.
+					link below each introduction filters the list by a tag, which only finds communities that
+					carry it. In the list you can add more tags to narrow it down. See also what
+					<a href="/types/genre">genre communities</a> have in common.
 				</p>
 			</section>
 			<div class="pair">
@@ -87,7 +87,7 @@ export function genresPage(): string {
 							<h2 id="${tag}">${name}</h2>
 							<p>${text}</p>
 							<p>
-								<a href="${listAddress({ tag, sort: "latest", page: 1 })}"
+								<a href="${listAddress({ tags: [tag], sort: "latest", page: 1 })}"
 									>Filter the list by "${tag}"</a
 								>
 							</p>

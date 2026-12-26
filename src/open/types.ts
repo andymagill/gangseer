@@ -1,3 +1,4 @@
+import { listAddress, readFilters } from "../communities/filters.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { kinds } from "../kinds.ts";
@@ -48,7 +49,7 @@ const introductions: Record<Kind["type"], Introduction> = {
 	genre: {
 		name: "Game genre communities",
 		summary: "Places for people who love one kind of game, such as strategy, fighting or puzzles.",
-		button: "See genre groups",
+		button: "Choose a genre in the list",
 		text: html`<p>
 				Genre communities form around a kind of game, not a title. Players move on from any single
 				game sooner or later, but a taste for turn-based tactics or side-scrolling shooters tends to
@@ -77,7 +78,7 @@ const introductions: Record<Kind["type"], Introduction> = {
 	regional: {
 		name: "Regional and language gaming communities",
 		summary: "Groups of players who share a country, a city or a language.",
-		button: "See regional groups",
+		button: "Choose a language or region",
 		text: html`<p>
 				Regional communities bring together players who share a place or a language. The games vary.
 				The common ground is being awake at the same hours, getting the same jokes and not having to
@@ -138,7 +139,7 @@ const introductions: Record<Kind["type"], Introduction> = {
 		name: "Gaming communities by audience",
 		summary:
 			"Groups for people who have something in common besides the game, such as a stage of life, a way of playing or a device.",
-		button: "See audience groups",
+		button: "Look through the list",
 		text: html`<p>
 				Some communities start with who is playing or how, and the choice of game comes second. They
 				include groups for older players, parents, women, LGBTQ+ players and disabled players. They
@@ -166,7 +167,7 @@ const introductions: Record<Kind["type"], Introduction> = {
 	clan: {
 		name: "Gaming clans and guilds",
 		summary: "Organized groups that play several games together and move between them.",
-		button: "See clans and guilds",
+		button: "Look through the list",
 		text: html`<p>
 				A clan or guild is a group with a name, members and usually some kind of plan. This page is
 				about the ones that play several games together. They may run a team in a shooter, a guild
@@ -197,7 +198,7 @@ const introductions: Record<Kind["type"], Introduction> = {
 	lan: {
 		name: "LAN party and gaming event groups",
 		summary: "People who meet to play in person, from living rooms to large halls.",
-		button: "See LAN and event groups",
+		button: "See in-person events",
 		text: html`<p>
 				LAN groups meet in the same room, often with their own computers, and play over a local
 				network. The type also covers groups that meet around consoles, arcade machines or
@@ -230,22 +231,26 @@ function kindIcon(kind: Kind): Html {
 	return html`<span class="slot"><img src="${kind.icon}" alt="" width="48" height="48" /></span>`;
 }
 
+/** The same list that an old link to the type finds. */
+function listOf(type: Kind["type"]): string {
+	return listAddress(readFilters(new URLSearchParams({ type })));
+}
+
 export function typesPage(): string {
 	return layout({
 		title: "Types of gaming community - Gangseer",
 		description:
-			"The seven types of gaming community that Gangseer sorts by, from retro forums and clans to LAN groups, and how to choose between them.",
+			"Seven types of gaming community, from retro forums and clans to in-person events, and how to choose between them.",
 		content: html`<section class="panel prose">
 				<h1>Types of gaming community</h1>
 				<p>
-					Gangseer sorts communities by what holds them together. That says more about a place than
-					the games it plays, because most of them play several. Each type has a short introduction:
+					What holds a community together says more about it than the games it plays, because most of
+					them play several. Each type has a short introduction:
 					what people do there, and what to know before you join.
 				</p>
 				<p>
 					Many groups fit more than one type. A Polish forum about old computers is both regional
-					and retro. Each listing has one type, so if you don't find what you want under the first,
-					try the next. Some groups are listed
+					and retro. That is why you can combine tags, languages and regions in the list. Some groups are listed
 					<a href="/method#second-hand">second-hand</a>, which says how we know about them and not
 					what they are like.
 				</p>
@@ -276,7 +281,7 @@ export function typePage(type: Kind["type"]): string {
 					<h1>${name}</h1>
 				</div>
 				${text}
-				<p><a class="button main-button" href="/communities?type=${type}">${button}</a></p>
+				<p><a class="button main-button" href="${listOf(type)}">${button}</a></p>
 				<p>Do you know one? <a href="/submit">Suggest it to us</a>.</p>
 			</article>
 			<nav class="panel" aria-labelledby="other-types">

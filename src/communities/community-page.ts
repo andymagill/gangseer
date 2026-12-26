@@ -1,12 +1,10 @@
-import all from "../../assets/icons/all.png";
 import { removalAddress } from "../forms/remove.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
-import { kinds } from "../kinds.ts";
 import { layout } from "../layout.ts";
+import { iconFor } from "../starts.ts";
 import type { CommunityDetails, Link } from "./community.ts";
 import { creditLines } from "./credits.ts";
-import type { Filters } from "./filters.ts";
 import { listAddress } from "./filters.ts";
 import {
 	dayName,
@@ -175,37 +173,35 @@ function links(community: CommunityDetails): Html | false {
 
 function topicList(
 	label: string,
-	items: Array<{ value: string; label: string }>,
-	filter: "game" | "tag",
+	items: Array<{ label: string; address: string }>,
 ): Html | false {
 	return (
 		items.length > 0 &&
 		html`<h3>${label}</h3>
 			<ul class="topics">
-				${items.map((item) => {
-					const filters: Filters = { [filter]: item.value, sort: "latest", page: 1 };
-					return html`<li>
-						<a href="${listAddress(filters)}"><bdi>${item.label}</bdi></a>
-					</li>`;
-				})}
+				${items.map(
+					(item) =>
+						html`<li>
+							<a href="${item.address}"><bdi>${item.label}</bdi></a>
+						</li>`,
+				)}
 			</ul>`
 	);
 }
 
 export function topics({ games, tags }: Topics): Html | false {
+	const list = { sort: "latest", page: 1 } as const;
 	return (
 		games.length + tags.length > 0 &&
 		html`<section class="panel" aria-labelledby="topics">
 			<h2 id="topics">What they're into</h2>
 			${topicList(
 				"Games",
-				games.map((name) => ({ value: name, label: name })),
-				"game",
+				games.map((game) => ({ label: game, address: listAddress({ ...list, game, tags: [] }) })),
 			)}
 			${topicList(
 				"Tags",
-				tags.map(({ tag, label }) => ({ value: tag, label })),
-				"tag",
+				tags.map(({ tag, label }) => ({ label, address: listAddress({ ...list, tags: [tag] }) })),
 			)}
 		</section>`
 	);
@@ -213,7 +209,6 @@ export function topics({ games, tags }: Topics): Html | false {
 
 export function communityPage(community: CommunityDetails, now: number): string {
 	const { name, summary, language } = community;
-	const kind = kinds.find(({ type }) => type === community.type);
 	const facts = describe(community);
 	if (community.founded_year !== null) {
 		facts.push(`Founded in ${community.founded_year}`);
@@ -226,7 +221,7 @@ export function communityPage(community: CommunityDetails, now: number): string 
 			needsMoreFonts([name, summary, ...community.games, ...labels].join("")) ||
 			postersNeedMoreFonts(community.mentioned),
 		content: html`<section class="panel profile">
-				<span class="slot"><img src="${kind?.icon ?? all}" alt="" width="96" height="96" /></span>
+				<span class="slot"><img src="${iconFor(community)}" alt="" width="96" height="96" /></span>
 				<div class="about">
 					<h1
 						${needsMoreFonts(name) && html` class="other-script"`}

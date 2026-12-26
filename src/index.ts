@@ -7,6 +7,7 @@ import type { FilterOptions as Options } from "./communities/filter-options.ts";
 import { findFilterOptions } from "./communities/filter-options.ts";
 import { findCommunities, pageSize } from "./communities/query.ts";
 import { findSecondHandGroup, findSecondHandGroups, wallSize } from "./communities/second-hand.ts";
+import { findTagChoices } from "./communities/tag-choices.ts";
 import { secondHandPage } from "./communities/second-hand-page.ts";
 import { readRemoval, remove, removePage } from "./forms/remove.ts";
 import { submit, submitPage } from "./forms/submit.ts";
@@ -63,11 +64,12 @@ async function communityList(url: URL, env: Env, ctx: ExecutionContext): Promise
 	}
 	const today = Math.floor(Date.now() / 86_400_000);
 	const onlySecondHand = filters.evidence !== undefined;
-	const [list, heard, options] = await Promise.all([
+	const [list, heard, tags, options] = await Promise.all([
 		onlySecondHand ? undefined : findCommunities(env.DB, filters, today),
 		onlySecondHand
 			? findSecondHandGroups(env.DB, filters, today, pageSize, (filters.page - 1) * pageSize)
 			: findSecondHandGroups(env.DB, filters, today, wallSize),
+		findTagChoices(env.DB, filters, today),
 		ctx.exports.FilterOptions.fetch(new URL("/", url)).then((response) => response.json<Options>()),
 	]);
 	if ((list ?? heard).total === 0 && filters.page > 1) {
@@ -75,8 +77,8 @@ async function communityList(url: URL, env: Env, ctx: ExecutionContext): Promise
 	}
 	const body =
 		list === undefined
-			? secondHandListPage(filters, heard, options, today, lastPage)
-			: communityListPage(filters, list, heard, options, today, lastPage);
+			? secondHandListPage(filters, heard, tags, options, today, lastPage)
+			: communityListPage(filters, list, heard, tags, options, today, lastPage);
 	return page(body, { "X-Robots-Tag": "noindex" });
 }
 

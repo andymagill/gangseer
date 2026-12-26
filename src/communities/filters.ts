@@ -1,5 +1,3 @@
-import { kinds } from "../kinds.ts";
-
 /** Member counts, from `min` up to but not including `below`. */
 export const sizes = [
 	{ size: "small", label: "Under 100 members", min: 0, below: 100 },
@@ -26,17 +24,27 @@ export interface Filters {
 	evidence?: "second-hand";
 	/** The words to search for. */
 	q?: string;
-	type?: string;
+	/** In order. A listing has to have all of them. */
+	tags: Array<string>;
 	game?: string;
 	language?: string;
 	region?: string;
 	size?: string;
-	tag?: string;
 	sort: Sort;
 	page: number;
 }
 
 export const maxTextLength = 100;
+
+/** Every combination is a list of its own, so there is a limit to them. */
+export const maxTags = 5;
+
+/** The list had kinds before it had tags. Links to the other kinds find the whole list. */
+const tagsForKinds = new Map([
+	["retro", "retro"],
+	["web-games", "browser"],
+	["lan", "in-person"],
+]);
 
 function text(value: string | null): string | undefined {
 	return value?.trim().slice(0, maxTextLength).trim() || undefined;
@@ -67,10 +75,17 @@ function matching(value: string | undefined, pattern: RegExp): string | undefine
 	return value !== undefined && pattern.test(value) ? value : undefined;
 }
 
+function readTags(params: URLSearchParams): Array<string> {
+	const kind = tagsForKinds.get(params.get("type") ?? "") ?? "";
+	const words = [kind, ...params.getAll("tag")]
+		.map((word) => word.trim().toLowerCase())
+		.filter((word) => /^[a-z0-9-]{1,40}$/.test(word));
+	return [...new Set(words)].slice(0, maxTags).toSorted();
+}
+
 /** Reads the filters from an address. Anything it doesn't recognize is ignored. */
 export function readFilters(params: URLSearchParams): Filters {
 	const secondHand = params.get("evidence") === "second-hand";
-	const type = params.get("type");
 	const size = params.get("size");
 	const q = searchText(params.get("q"));
 	const sort = sorts.find((item) => item.sort === params.get("sort"))?.sort;
@@ -79,13 +94,12 @@ export function readFilters(params: URLSearchParams): Filters {
 	return {
 		evidence: secondHand ? "second-hand" : undefined,
 		q,
-		type: kinds.find((kind) => kind.type === type)?.type,
+		tags: readTags(params),
 		game: text(params.get("game")),
 		language: matching(text(params.get("language"))?.toLowerCase(), /^[a-z]{2,3}$/),
 		region: matching(text(params.get("region"))?.toUpperCase(), /^[A-Z]{2}$/),
 		// Second-hand groups have no numbers to filter by either.
 		size: secondHand ? undefined : sizes.find((item) => item.size === size)?.size,
-		tag: text(params.get("tag"))?.toLowerCase(),
 		sort: (canSort ? sort : undefined) ?? defaultSort({ q }),
 		page: Number(matching(params.get("page") ?? undefined, /^[1-9]\d{0,3}$/) ?? 1),
 	};
@@ -97,20 +111,14 @@ export function readFilters(params: URLSearchParams): Filters {
  */
 export function listAddress(filters: Filters): string {
 	const params = new URLSearchParams();
-	for (const name of [
-		"evidence",
-		"q",
-		"type",
-		"game",
-		"language",
-		"region",
-		"size",
-		"tag",
-	] as const) {
+	for (const name of ["evidence", "q", "game", "language", "region", "size"] as const) {
 		const value = filters[name];
 		if (value !== undefined) {
 			params.set(name, value);
 		}
+	}
+	for (const tag of filters.tags) {
+		params.append("tag", tag);
 	}
 	const usual = [defaultSort(filters), "match"].includes(filters.sort);
 	if (filters.evidence === undefined && !usual) {
@@ -120,6 +128,15 @@ export function listAddress(filters: Filters): string {
 		params.set("page", String(filters.page));
 	}
 	return params.size === 0 ? "/communities" : `/communities?${params.toString()}`;
+}
+
+/** The same list with one more tag, from its first page. */
+export function withTag(filters: Filters, tag: string): string {
+	return listAddress({ ...filters, tags: [...filters.tags, tag].toSorted(), page: 1 });
+}
+
+export function withoutTag(filters: Filters, tag: string): string {
+	return listAddress({ ...filters, tags: filters.tags.filter((own) => own !== tag), page: 1 });
 }
 
 export function communityAddress(id: number): string {

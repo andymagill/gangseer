@@ -81,8 +81,8 @@ function makeSwitch({ allowed = true, runs = true } = {}) {
 			calls.push("start");
 			return allowed ? Promise.resolve() : Promise.reject(new Error("Not allowed"));
 		},
-		rest: () => {
-			calls.push("rest");
+		rest: (slowly) => {
+			calls.push(slowly ? "rest slowly" : "rest");
 		},
 		close: () => {
 			calls.push("close");
@@ -703,6 +703,23 @@ describe("sound button", () => {
 		await scheduler.wait(0);
 		expect(calls).toEqual(["make", "start", "rest", "start"]);
 		expect(sound.on).toBe(true);
+	});
+
+	it("fades out slowly only while the street is scrolled away", async () => {
+		const { sound, calls } = makeSwitch();
+		sound.press();
+		await scheduler.wait(0);
+		sound.setCityRuns(false, true);
+		sound.setCityRuns(false, true);
+		expect(calls).toEqual(["make", "start", "rest slowly"]);
+		// The tab was hidden or the city paused before the sound was gone.
+		sound.setCityRuns(false);
+		sound.setCityRuns(false);
+		expect(calls).toEqual(["make", "start", "rest slowly", "rest"]);
+		sound.setCityRuns(true);
+		await scheduler.wait(0);
+		sound.setCityRuns(false);
+		expect(calls).toEqual(["make", "start", "rest slowly", "rest", "start", "rest"]);
 	});
 
 	it("stays silent when muted before the city runs again", async () => {

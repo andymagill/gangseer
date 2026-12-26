@@ -34,8 +34,8 @@ export function carriesOver({ sound, leftAt }: LeftSound, now: number): boolean 
 export interface Speaker {
 	/** Resolves once there is sound, and rejects if the browser doesn't allow it. */
 	start: () => Promise<void>;
-	/** Goes silent and stops all work, but can start again. */
-	rest: () => void;
+	/** Goes silent, slowly if asked to, and stops all work, but can start again. */
+	rest: (slowly: boolean) => void;
 	/** Goes silent and gives everything back to the browser. */
 	close: () => void;
 }
@@ -55,6 +55,8 @@ export class SoundSwitch {
 	/** Sound was on when the visitor left the last page, and hasn't started on this one yet. */
 	#carried = false;
 	#cityRuns = false;
+	/** The city stopped because it was scrolled away, so the sound may still be fading out. */
+	#fadesSlowly = false;
 	/** Tells the latest start from earlier ones that no longer matter. */
 	#attempt = 0;
 
@@ -103,17 +105,22 @@ export class SoundSwitch {
 		}
 	}
 
-	/** The city runs when it is not paused, on the screen and in a visible tab. */
-	setCityRuns(runs: boolean): void {
-		if (runs === this.#cityRuns) {
+	/**
+	 * The city runs when it is not paused, on the screen and in a visible tab. When it only left the
+	 * screen, the sound fades out slowly. Every other stop is quick, also while it is still fading.
+	 */
+	setCityRuns(runs: boolean, scrolledAway = false): void {
+		const isQuicker = this.#fadesSlowly && !scrolledAway;
+		if (runs === this.#cityRuns && !isQuicker) {
 			return;
 		}
 		this.#cityRuns = runs;
+		this.#fadesSlowly = scrolledAway && !runs;
 		if (runs) {
 			this.#start();
 		} else {
 			this.#attempt += 1;
-			this.#speaker?.rest();
+			this.#speaker?.rest(this.#fadesSlowly);
 		}
 	}
 

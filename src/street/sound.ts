@@ -1,17 +1,22 @@
+import rainUrl from "../../assets/street/rain.mp3";
 import vehicleBoxes from "../../assets/street/vehicles.json";
 import type { City, CityEvent, Vehicle } from "./city.ts";
 import type { Speaker, View } from "./hearing.ts";
 import { loudnessAt, panAt } from "./hearing.ts";
 
-// The sound of the street, made in the browser from noise and simple tones. There are no
-// recordings. Every sound fades in and out, because a sudden start or stop is heard as a click.
+// The sound of the street. The rain is a recording, and the browser makes the rest from noise and
+// simple tones. Every sound fades in and out, because a sudden start or stop is heard as a click.
 
-/** Seconds for all sound to fade in, and to fade out. */
+/** Seconds for all sound to fade in, to fade out, and to fade out when the street is scrolled away. */
 const fadeIn = 0.6;
 const fadeOut = 0.06;
+const slowFadeOut = 2.5;
 const volume = 0.5;
 /** A browser that doesn't allow sound may never answer. */
 const patience = 2000;
+
+/** Where the part of the rain that repeats starts, and its length in seconds, as art/rain.py made it. */
+const rainLoop = { start: 0.1, length: 23 };
 
 /** Start and length in seconds of the beeps in a horn. */
 const horns = [
@@ -79,7 +84,21 @@ export class StreetMix {
 			samples[index] = Math.random() * 2 - 1;
 		}
 		this.#traffic = this.#addNoise("lowpass", 220, this.#out).level;
-		this.#rain = this.#addNoise("highpass", 1500, this.#out).level;
+		this.#rain = new GainNode(context, { gain: 0 });
+		this.#rain.connect(this.#out);
+	}
+
+	/** Until this is called, the rain is silent. */
+	addRain(buffer: AudioBuffer): void {
+		const { start, length } = rainLoop;
+		const source = new AudioBufferSourceNode(this.#context, {
+			buffer,
+			loop: true,
+			loopStart: start,
+			loopEnd: start + length,
+		});
+		source.connect(this.#rain);
+		source.start(0, start + Math.random() * length);
 	}
 
 	/** Follows the city: the vehicles, the rain and the traffic further away. */
@@ -94,7 +113,7 @@ export class StreetMix {
 				this.#motors.delete(vehicle);
 			}
 		}
-		this.#glide(this.#rain.gain, city.rain * 0.05, 0.4);
+		this.#glide(this.#rain.gain, city.rain * 0.5, 0.4);
 		this.#glide(this.#traffic.gain, 0.05 + city.traffic * 0.08, 0.5);
 	}
 
@@ -252,6 +271,7 @@ export class StreetSpeaker implements Speaker {
 	readonly #volume = new GainNode(this.#context, { gain: 0 });
 	readonly #mix = new StreetMix(this.#context, this.#volume);
 	#afterFade: ReturnType<typeof setTimeout> | undefined;
+	#askedForRain = false;
 
 	constructor() {
 		this.#volume.connect(this.#context.destination);
@@ -274,12 +294,13 @@ export class StreetSpeaker implements Speaker {
 		}
 	}
 
-	rest(): void {
+	rest(slowly: boolean): void {
+		const seconds = slowly ? slowFadeOut : fadeOut;
 		clearTimeout(this.#afterFade);
-		this.#fade(0, fadeOut);
+		this.#fade(0, seconds);
 		this.#afterFade = setTimeout(() => {
 			void this.#context.suspend();
-		}, fadeOut * 1500);
+		}, seconds * 1500);
 	}
 
 	close(): void {
@@ -293,12 +314,28 @@ export class StreetSpeaker implements Speaker {
 	update(city: City, view: View): void {
 		if (this.#context.state === "running") {
 			this.#mix.update(city, view);
+			if (city.rain > 0 && !this.#askedForRain) {
+				this.#askedForRain = true;
+				void this.#loadRain();
+			}
 		}
 	}
 
 	play(event: CityEvent, x: number, view: View, vehicle?: Vehicle): void {
 		if (this.#context.state === "running") {
 			this.#mix.play(event, x, view, vehicle);
+		}
+	}
+
+	/** Only for visitors who turn the sound on, once it rains. */
+	async #loadRain(): Promise<void> {
+		try {
+			const response = await fetch(rainUrl);
+			if (response.ok) {
+				this.#mix.addRain(await this.#context.decodeAudioData(await response.arrayBuffer()));
+			}
+		} catch {
+			// The page was left or the connection is down. The street does without the rain.
 		}
 	}
 

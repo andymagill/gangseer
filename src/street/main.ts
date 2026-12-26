@@ -134,7 +134,8 @@ async function start(): Promise<void> {
 		onChange: showSound,
 	});
 	const update = (): void => {
-		const running = moving && onScreen && !away && !document.hidden;
+		const inUse = moving && !away && !document.hidden;
+		const running = inUse && onScreen;
 		if (running && frame === 0) {
 			last = performance.now();
 			frame = requestAnimationFrame(animate);
@@ -145,7 +146,7 @@ async function start(): Promise<void> {
 		street.dataset.state = moving ? "moving" : "paused";
 		button.setAttribute("aria-label", moving ? "Pause the city" : "Play the city");
 		showSound();
-		sound.setCityRuns(running);
+		sound.setCityRuns(running, inUse && !onScreen);
 	};
 
 	const save = (): void => {

@@ -8,7 +8,7 @@ import { layout } from "../src/layout.ts";
 import { openAddresses } from "../src/open/pages.ts";
 import styles from "../src/site.css?raw";
 import { tagCard } from "../src/tag-card.ts";
-import { madeUpVisitorSettings, saveSettings } from "./made-up.ts";
+import { madeUpBoardSettings, madeUpVisitorSettings, saveSettings } from "./made-up.ts";
 
 const db = env.DB;
 const site = "https://gangseer.example";
@@ -101,8 +101,19 @@ beforeAll(async () => {
 		`INSERT INTO looks (candidate_id, looked_at, verdict, reason, pages, latest_day, filtered_at)
 			VALUES (4, unixepoch(), 'drop', 'too-quiet', 2, ${today - 400}, unixepoch())`,
 		"INSERT INTO reports (community_id, problem, note) VALUES (3, 'gone', 'It has closed.')",
+		"UPDATE communities SET founded_year = 1990 + id WHERE id < 4",
+		`INSERT INTO board_holds (id, community_id, change, day, was, became, decision, decided_at)
+			VALUES (1, 2, 'posts', ${today - 9}, 30, 4000, NULL, NULL),
+			(2, 3, 'founded', ${today - 9}, 2004, 1993, 'real', unixepoch())`,
+		`INSERT INTO board_numbers (community_id, day, liveliness, hidden_gems, growing,
+			longest_running, posts_per_day, intensity, steady_weeks, posts_recent, posts_before,
+			posts_hold, founded_hold) VALUES
+			(1, ${today}, 3, 3, 3, 1991, 20, 48, 8, 560, 400, NULL, NULL),
+			(2, ${today}, 2, 2, 2, NULL, 9, 30, 8, 240, 10, 1, NULL),
+			(3, ${today}, 1, 1, NULL, 1993, 0.5, 17, 6, 14, 15, NULL, 2)`,
 	];
 	await db.batch(statements.map((sql) => db.prepare(sql)));
+	await saveSettings(madeUpBoardSettings);
 	const signedIn = await post("/review/sign-in", { key });
 	reviewCookie = signedIn.headers.get("Set-Cookie")?.split(";")[0] ?? "";
 	// A decision, so that the page of decisions has one to show.
@@ -137,6 +148,11 @@ describe("accessibility", () => {
 		["/communities/1", "a community with readings"],
 		["/communities/2", "a community without readings"],
 		["/communities/11", "a second-hand group"],
+		["/communities/boards/liveliness", "a leaderboard"],
+		["/communities/boards/hidden-gems", "a leaderboard by size"],
+		["/communities/boards/longest-running", "a leaderboard by age"],
+		["/communities/boards/growing", "a leaderboard with too few to rank"],
+		["/communities/boards/liveliness?tag=retro", "a leaderboard with a limit"],
 	])("of %s (%s)", async (path) => {
 		const response = await send(path);
 		expect(response.status, path).toBe(200);
@@ -145,6 +161,12 @@ describe("accessibility", () => {
 
 	it("covers the tags that the list points out", async () => {
 		expect(await (await send("/communities")).text()).toContain("Worth a look");
+	});
+
+	it("covers leaderboards with and without a ranking", async () => {
+		const ranking = await (await send("/communities/boards/liveliness")).text();
+		expect(ranking).toContain("سوق الألعاب");
+		expect(await (await send("/communities/boards/growing")).text()).toContain("Too few to rank");
 	});
 
 	it.each([
@@ -175,6 +197,7 @@ describe("accessibility", () => {
 		"/review/filtered",
 		"/review/tags",
 		"/review/tags/co-op",
+		"/review/boards",
 	])("of the review page %s", async (path) => {
 		const response = await send(path, { headers: { Cookie: reviewCookie } });
 		expect(response.status, path).toBe(200);

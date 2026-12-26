@@ -5,6 +5,7 @@ import type { Unopened } from "../discovery/unopened.ts";
 import { isFiltered, isFilteredFind } from "../discovery/looks.ts";
 import type { Reason } from "../discovery/verdict.ts";
 import type { Scope } from "../sorting/scope.ts";
+import { heldCount } from "./holds.ts";
 import type { Obstacles } from "./decide.ts";
 import { findObstacles, isLatest } from "./decide.ts";
 import type { TypedDetails } from "./details.ts";
@@ -21,6 +22,8 @@ export interface Waiting {
 	reports: number;
 	/** Finds that the filter keeps out of the queue. */
 	filtered: number;
+	/** Unusual changes on the leaderboards. Null while those are off. */
+	held: number | null;
 }
 
 export interface Find {
@@ -115,11 +118,11 @@ export async function countWaiting(db: D1Database): Promise<Waiting> {
 				WHERE ${isFiltered} AND decision = 'pending'
 			)
 			SELECT (SELECT count(*) FROM candidates WHERE decision = 'pending') - n AS finds, n AS filtered,
-				(SELECT count(*) FROM reports) AS reports
+				(SELECT count(*) FROM reports) AS reports, ${heldCount} AS held
 			FROM filtered`,
 		)
 		.first<Waiting>();
-	return row ?? { finds: 0, reports: 0, filtered: 0 };
+	return row ?? { finds: 0, reports: 0, filtered: 0, held: null };
 }
 
 const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.scope, find.scope_reason,

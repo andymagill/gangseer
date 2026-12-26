@@ -44,6 +44,10 @@ export const notices = {
 	"tag-split": "Done. The listings that you ticked have this tag now.",
 	"tag-deleted": "Tag deleted.",
 	"group-renamed": "Group renamed.",
+	"change-real": "Done. The community can be ranked on those boards.",
+	"change-kept-off":
+		"Done. The community stays off those boards while its numbers include the change.",
+	"change-undone": "Undone. The change waits for a decision again, and keeps the community off.",
 } as const;
 
 export type Notice = keyof typeof notices;
@@ -91,6 +95,7 @@ const tabs = [
 	{ address: "/review/filtered", label: "Filtered", count: "filtered" },
 	{ address: "/review/decisions", label: "Decisions", count: undefined },
 	{ address: "/review/tags", label: "Tags", count: undefined },
+	{ address: "/review/boards", label: "Leaderboards", count: "held" },
 ] as const;
 
 export type Tab = (typeof tabs)[number]["address"];
@@ -118,6 +123,7 @@ export function shell(page: {
 					<ul>
 						${tabs.map(
 							({ address, label, count }) =>
+								(count === undefined || waiting[count] !== null) &&
 								html`<li>
 									<a href="${address}" ${address === page.tab && html` aria-current="page"`}
 										>${label}${count !== undefined && ` (${waiting[count]})`}</a

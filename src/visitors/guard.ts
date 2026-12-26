@@ -1,3 +1,4 @@
+import { readBoardView } from "../boards/boards.ts";
 import type { VisitorSettings } from "../settings.ts";
 import type { Problem } from "./check-page.ts";
 import { checkPage, withoutCheck } from "./check-page.ts";
@@ -31,9 +32,10 @@ function showCheck({ siteKey }: TurnstileKeys, problem?: Problem): Response {
 	});
 }
 
-/** A list shows many communities at once. */
+/** A list shows many communities at once, and so does a leaderboard. */
 function costOf(url: URL, settings: VisitorSettings): number {
-	return url.pathname === "/communities" ? settings.visitor_list_cost : 1;
+	const isList = url.pathname === "/communities" || readBoardView(url) !== undefined;
+	return isList ? settings.visitor_list_cost : 1;
 }
 
 /** Nothing when the visitor may see the page, or the check to show instead. */

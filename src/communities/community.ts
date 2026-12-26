@@ -35,17 +35,29 @@ export interface CommunityDetails extends Omit<Community, "postsPerDay">, Topics
 	reach: number;
 }
 
-/** Reach: how many listed communities link to this one. A mention by name alone is no link. */
-async function countLinkingTo(db: D1Database, id: number): Promise<number> {
-	const count = await db
+/** Reach: how many listed communities link to each of these. A mention by name alone is no link. */
+export async function countLinksTo(
+	db: D1Database,
+	ids: Array<number>,
+): Promise<Map<number, number>> {
+	const { results } = await db
 		.prepare(
-			`SELECT count(*) AS n FROM mentions JOIN communities ON communities.id = mentioned_by
-			WHERE community_id = ? AND how = 'link' AND ${shown}`,
+			`SELECT community_id AS id, count(*) AS n
+			FROM mentions JOIN communities ON communities.id = mentioned_by
+			WHERE community_id IN (SELECT value FROM json_each(?)) AND how = 'link' AND ${shown}
+			GROUP BY community_id`,
 		)
-		.bind(id)
-		.first<number>("n");
-	return count ?? 0;
+		.bind(JSON.stringify(ids))
+		.all<{ id: number; n: number }>();
+	return new Map(results.map(({ id, n }) => [id, n]));
 }
+
+/** The year a community says it began, unless that came from a source that may not be displayed. */
+export const foundedYear = `iif(
+	communities.founded_source_id IS NULL
+		OR communities.founded_source_id IN (SELECT id FROM sources WHERE can_display = 1),
+	communities.founded_year, NULL
+)`;
 
 /** Finds a measured community that the site may show. */
 export async function findCommunity(
@@ -57,11 +69,7 @@ export async function findCommunity(
 		.prepare(
 			`SELECT id, url, name, summary, language, region, members, posts_total, online,
 				last_post_day, last_checked_at, ${readingState} AS reading,
-				iif(
-					founded_source_id IS NULL
-						OR founded_source_id IN (SELECT id FROM sources WHERE can_display = 1),
-					founded_year, NULL
-				) AS founded_year
+				${foundedYear} AS founded_year
 			FROM communities WHERE id = ? AND ${shown}`,
 		)
 		.bind(id)
@@ -83,7 +91,7 @@ export async function findCommunity(
 		return null;
 	}
 
-	const [links, topics, mentioned, history, reach, settings] = await Promise.all([
+	const [links, topics, mentioned, history, reaches, settings] = await Promise.all([
 		db
 			.prepare(
 				`SELECT url, kind FROM community_links
@@ -96,7 +104,7 @@ export async function findCommunity(
 		findTopics(db, id),
 		findMentionedBy(db, id, today),
 		findReadings(db, [id], today),
-		countLinkingTo(db, id),
+		countLinksTo(db, [id]),
 		readStatusSettings(db),
 	]);
 
@@ -117,7 +125,7 @@ export async function findCommunity(
 		average,
 		weeks: weeklyPosts(readings, heldUntil),
 		signals,
-		reach,
+		reach: reaches.get(id) ?? 0,
 		status: findStatus(signals, community.last_checked_at, today, settings),
 	};
 }

@@ -18,6 +18,8 @@ interface Shown {
 	named?: Array<number>;
 	/** The listing whose links and founding year it shows. */
 	linksOf?: number;
+	/** Listings whose founding year it shows. */
+	foundedOf?: Array<number>;
 }
 
 /**
@@ -40,11 +42,17 @@ export async function findCredits(db: D1Database, shown: Shown): Promise<Array<C
 				UNION SELECT source_id FROM mentions
 				WHERE community_id IN (SELECT value FROM json_each(?1))
 				UNION SELECT source_id FROM community_links WHERE community_id = ?3
-				UNION SELECT founded_source_id FROM communities WHERE id = ?3
+				UNION SELECT founded_source_id FROM communities
+				WHERE id = ?3 OR id IN (SELECT value FROM json_each(?4))
 			)
 			ORDER BY text`,
 		)
-		.bind(JSON.stringify(shown.listings), JSON.stringify(shown.named ?? []), shown.linksOf ?? null)
+		.bind(
+			JSON.stringify(shown.listings),
+			JSON.stringify(shown.named ?? []),
+			shown.linksOf ?? null,
+			JSON.stringify(shown.foundedOf ?? []),
+		)
 		.all<Credit>();
 	return results;
 }

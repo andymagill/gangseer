@@ -74,6 +74,8 @@ describe("migrations", () => {
 			)
 			.all<{ name: string }>();
 		expect(results.map(({ name }) => name)).toEqual([
+			"board_holds",
+			"board_numbers",
 			"candidates",
 			"checks",
 			"communities",

@@ -451,6 +451,22 @@ describe("a site that can't be read", () => {
 		expect(sent).toHaveLength(before);
 		expect(await look(2)).toBeNull();
 	});
+
+	it("isn't asked again for other leads of the same day either", async () => {
+		await addLead(1, page);
+		await addLead(2, "https://tin.example/other");
+		await addLead(3, "https://copper.example/");
+		answers[page] = () => new Response(null, { status: 403 });
+		answers["https://copper.example/"] = redirectTo("https://tin.example/third");
+		vi.spyOn(console, "error").mockReturnValue();
+		await crawl();
+		expect(sent.map(({ url }) => url).filter((url) => url.startsWith("https://tin."))).toEqual([
+			"https://tin.example/robots.txt",
+			page,
+		]);
+		expect(await look(2)).toMatchObject({ verdict: "unsure", reason: "refused", pages: 0 });
+		expect(await look(3)).toMatchObject({ verdict: "unsure", reason: "refused" });
+	});
 });
 
 describe("looking", () => {
@@ -569,11 +585,17 @@ describe("looking", () => {
 		answers["https://copper.example/news/1"] = website("");
 		answers["https://copper.example/"] = website("");
 		await crawler.wake();
-		await run("ALTER TABLE looks RENAME TO away");
-		await runDurableObjectAlarm(crawler);
-		vi.setSystemTime(start + gap);
-		await runDurableObjectAlarm(crawler);
-		await run("ALTER TABLE away RENAME TO looks");
+		await run(
+			"CREATE TRIGGER full BEFORE INSERT ON looks BEGIN SELECT RAISE(ABORT, 'made up'); END",
+		);
+		// The rules, the page, and then the front page, whose verdict can't be saved.
+		for (const step of [0, 1, 2]) {
+			vi.setSystemTime(start + step * gap);
+			await runDurableObjectAlarm(crawler);
+		}
+		expect(opened()).toHaveLength(2);
+		expect(await look()).toBeNull();
+		await run("DROP TRIGGER full");
 		await runTimers();
 		expect(await look()).toMatchObject({ reason: "no-forum", pages: 2 });
 	});

@@ -41,6 +41,60 @@
 	}
 }
 
+/* The street may be at another time of day than the theme. src/theme.js sets this. */
+:root[data-street="day"] .street {
+	--street-art: url("../assets/street/day-open.png");
+	--sky-art: url("../assets/street/sky-day.png");
+}
+
+:root[data-street="night"] .street {
+	--street-art: url("../assets/street/night-open.png");
+	--sky-art: url("../assets/street/sky-night.png");
+}
+
+/* Holds the header of the last page on the screen until this page's street is drawn, for a second
+   at most. src/theme.js ends it. The rest of the page changes at once. */
+@view-transition {
+	navigation: auto;
+}
+
+:root {
+	view-transition-name: none;
+}
+
+header {
+	view-transition-name: header;
+}
+
+::view-transition {
+	pointer-events: none;
+}
+
+::view-transition-group(header),
+::view-transition-new(header) {
+	animation: none;
+}
+
+::view-transition-old(header) {
+	animation: hold 1s steps(1, jump-end) both;
+	mix-blend-mode: normal;
+}
+
+::view-transition-new(header) {
+	opacity: 0;
+}
+
+/* The last page's header was scrolled away, so there is nothing to hold. */
+::view-transition-new(header):only-child {
+	opacity: 1;
+}
+
+@keyframes hold {
+	to {
+		opacity: 0;
+	}
+}
+
 *,
 *::before,
 *::after {

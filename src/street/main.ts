@@ -1,46 +1,24 @@
-import type { Weather } from "./city.ts";
 import { blockWidth, City } from "./city.ts";
-import type { LeftSound, View } from "./hearing.ts";
+import type { View } from "./hearing.ts";
 import { carriesOver, SoundSwitch } from "./hearing.ts";
 import { Painter } from "./painter.ts";
+import type { Saved } from "./saved.ts";
+import { readSaved, storageKey, writeSaved } from "./saved.ts";
 import { canPlaySound, StreetSpeaker } from "./sound.ts";
 
 // Runs the street in the page header. The page works without it: the header then shows a
 // still picture, and the links to each kind of group do the same as the storefronts.
 
-/** What a visit remembers from page to page, so that the city doesn't start over. */
-interface Saved extends LeftSound {
-	hour?: number;
-	weather?: Weather;
-	/** The middle of the view, on screens that show only a part of the street. */
-	look?: number;
-	moving?: boolean;
-}
-
-const storageKey = "street";
 const root = document.documentElement;
 const nightTheme = matchMedia("(prefers-color-scheme: dark)");
 const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-/** Only this script writes the entry, so its fields can be trusted. */
-function isSaved(value: unknown): value is Saved {
-	return typeof value === "object" && value !== null;
-}
-
-function readSaved(): Saved {
+/** The browser throws when storage is blocked. */
+function storage(): Storage | undefined {
 	try {
-		const saved: unknown = JSON.parse(sessionStorage.getItem(storageKey) ?? "{}");
-		return isSaved(saved) ? saved : {};
+		return sessionStorage;
 	} catch {
-		return {}; // Storage is blocked.
-	}
-}
-
-function save(state: Saved): void {
-	try {
-		sessionStorage.setItem(storageKey, JSON.stringify(state));
-	} catch {
-		// The city starts over on the next page.
+		return undefined;
 	}
 }
 
@@ -75,19 +53,22 @@ async function start(): Promise<void> {
 	const soundButton = document.querySelector<HTMLButtonElement>("#street-sound");
 	const painter = await Painter.create(canvas);
 
-	const saved = readSaved();
+	const saved = readSaved(storage());
 	let speaker: StreetSpeaker | undefined;
 	const city = new City({
-		hour: saved.hour ?? startingHour[theme()],
-		weather: saved.weather ?? startingWeather[theme()],
+		hour: startingHour[theme()],
+		weather: startingWeather[theme()],
 		onEvent: (event, x, vehicle) => {
 			speaker?.play(event, x, view(), vehicle);
 		},
 	});
+	city.restore(saved.city);
 	// A narrow screen starts at the pizza shop, whose roof has the clock.
 	let look = saved.look ?? 226;
 	let moving = saved.moving ?? !lessMotion.matches;
 	let onScreen = true;
+	/** The visitor is on another page, and the browser keeps this one for the Back button. */
+	let away = false;
 	let frame = 0;
 
 	const viewLeft = (): number => {
@@ -108,7 +89,8 @@ async function start(): Promise<void> {
 		const scale = clientWidth < 1700 ? 2 : 3;
 		const width = Math.ceil(clientWidth / scale);
 		const height = Math.ceil(clientHeight / scale);
-		if (canvas.width === width && canvas.height === height) {
+		const cityWidth = Math.max(blockWidth, width);
+		if (canvas.width === width && canvas.height === height && city.width === cityWidth) {
 			return;
 		}
 		canvas.width = width;
@@ -116,8 +98,8 @@ async function start(): Promise<void> {
 		// Whole multiples only, so that every pixel stays square.
 		canvas.style.width = `${width * scale}px`;
 		canvas.style.height = `${height * scale}px`;
-		if (Math.max(blockWidth, width) !== city.width) {
-			city.setWidth(width);
+		if (city.width !== cityWidth) {
+			city.setWidth(cityWidth);
 		}
 		draw();
 	};
@@ -152,7 +134,7 @@ async function start(): Promise<void> {
 		onChange: showSound,
 	});
 	const update = (): void => {
-		const running = moving && onScreen && !document.hidden;
+		const running = moving && onScreen && !away && !document.hidden;
 		if (running && frame === 0) {
 			last = performance.now();
 			frame = requestAnimationFrame(animate);
@@ -166,12 +148,26 @@ async function start(): Promise<void> {
 		sound.setCityRuns(running);
 	};
 
+	const save = (): void => {
+		const state: Saved = {
+			city: city.save(),
+			look,
+			moving,
+			sound: sound.wanted,
+			leftAt: Date.now(),
+		};
+		writeSaved(storage(), state);
+	};
+
 	const applyTheme = (): void => {
 		painter.setPageColor(getComputedStyle(document.body).backgroundColor);
 		draw();
 	};
 	const changeTheme = (): void => {
 		city.setHour(startingHour[theme()]);
+		if (!moving) {
+			city.settleShops();
+		}
 		applyTheme();
 	};
 
@@ -180,6 +176,8 @@ async function start(): Promise<void> {
 	update();
 	status.hidden = false;
 	button.hidden = false;
+	// src/theme.js holds the last page's street on the screen until now.
+	document.dispatchEvent(new Event("street-ready"));
 	if (soundButton !== null && canPlaySound()) {
 		soundButton.hidden = false;
 		soundButton.addEventListener("click", () => {
@@ -204,27 +202,53 @@ async function start(): Promise<void> {
 			changeTheme();
 		}
 	});
-	new ResizeObserver(resize).observe(street);
+	// On wide windows only the padding changes, so the content alone would never tell.
+	new ResizeObserver(resize).observe(street, { box: "border-box" });
 	new IntersectionObserver((entries) => {
 		onScreen = entries.at(-1)?.isIntersecting ?? true;
 		update();
 	}).observe(street);
-	document.addEventListener("visibilitychange", update);
+	document.addEventListener("visibilitychange", () => {
+		// A phone may close a hidden tab without another word, and load the page again later.
+		if (document.hidden && !away) {
+			save();
+		}
+		update();
+	});
 	addEventListener("pagehide", () => {
-		save({
-			hour: city.hour,
-			weather: city.weather,
-			look,
-			moving,
-			sound: sound.wanted,
-			leftAt: Date.now(),
-		});
+		save();
+		away = true;
+		update();
 		// The browser may keep this page for the Back button, and must not keep its sound.
 		sound.turnOff();
 	});
-	addEventListener("pageshow", ({ persisted }) => {
-		if (persisted && carriesOver(readSaved(), Date.now())) {
+	/** Takes over the city as the visitor last saw it, on whichever page that was. */
+	const catchUp = (): void => {
+		const latest = readSaved(storage());
+		if (city.restore(latest.city)) {
+			look = latest.look ?? look;
+			moving = latest.moving ?? moving;
+		}
+		resize();
+		draw();
+		update();
+		if (carriesOver(latest, Date.now())) {
 			sound.carryOn();
+		} else {
+			sound.turnOff();
+		}
+	};
+	addEventListener("pageshow", ({ persisted }) => {
+		if (persisted) {
+			away = false;
+			catchUp();
+		}
+	});
+	// A page that the Back button brings back may show before the other page has saved the city.
+	// Only pages in the same tab share this storage, so nothing else can cause this.
+	addEventListener("storage", ({ key }) => {
+		if (key === storageKey && !away) {
+			catchUp();
 		}
 	});
 

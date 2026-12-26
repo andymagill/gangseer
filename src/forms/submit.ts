@@ -56,6 +56,11 @@ export function submitPage(
 			<ul class="bullets">
 				<li>A person looks at every suggestion before it is listed.</li>
 				<li>
+					Only after a person has approved it, our <a href="/crawler">crawler</a> visits the site
+					and fills in what it can, such as the language, the games and how active it is. So the
+					address is enough, also when the community is your own.
+				</li>
+				<li>
 					We list communities that cover several games, in any language and of any size. For now, we
 					leave out communities about a single game and those with adult content.
 				</li>

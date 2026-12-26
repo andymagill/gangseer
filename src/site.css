@@ -375,14 +375,6 @@ h2 {
 	background: var(--slot);
 }
 
-.kinds a[aria-current] {
-	background: var(--selected);
-}
-
-.pointer {
-	margin: 0 -6px;
-}
-
 .columns {
 	display: grid;
 	grid-template-columns: 256px minmax(0, 1fr);
@@ -390,8 +382,67 @@ h2 {
 	gap: 28px;
 }
 
-.columns .kinds {
-	grid-template-columns: 1fr;
+.tag-links {
+	display: grid;
+	/* On a phone the rows of tags are wider than the panel, and scroll inside it. */
+	grid-template-columns: minmax(0, 1fr);
+	gap: 8px;
+}
+
+.tag-links h3 {
+	margin-top: 8px;
+	font-size: 13px;
+}
+
+.switch {
+	display: grid;
+	grid-template-columns: auto auto;
+	border: 3px solid;
+	border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);
+	background: var(--slot);
+}
+
+.switch a {
+	display: grid;
+	place-items: center;
+	min-height: 40px;
+	font-weight: 500;
+	text-decoration: none;
+}
+
+.switch a[aria-current] {
+	background: var(--selected);
+}
+
+.tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.tag {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 36px;
+	padding: 0 9px;
+	background: var(--slot);
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.tag:hover {
+	text-decoration: underline;
+}
+
+.chosen .tag {
+	background: var(--selected);
+	/* The name of a game can be long. */
+	white-space: normal;
+}
+
+.tag-line {
+	font-weight: 500;
 }
 
 .results {
@@ -403,7 +454,7 @@ h2 {
 
 .filters {
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-columns: repeat(4, minmax(0, 1fr));
 	gap: 14px;
 }
 
@@ -1163,8 +1214,12 @@ h3:has(+ .topics) {
 		grid-template-columns: minmax(0, 1fr);
 	}
 
-	.columns .kinds {
-		grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+	.tags:not(.chosen) {
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		/* Room for the outline of a link that has the focus. */
+		margin: -4px;
+		padding: 4px;
 	}
 }
 

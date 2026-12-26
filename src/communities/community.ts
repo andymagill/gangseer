@@ -55,7 +55,7 @@ export async function findCommunity(
 ): Promise<CommunityDetails | null> {
 	const community = await db
 		.prepare(
-			`SELECT id, url, name, summary, type, language, region, members, posts_total, online,
+			`SELECT id, url, name, summary, language, region, members, posts_total, online,
 				last_post_day, last_checked_at, ${readingState} AS reading,
 				iif(
 					founded_source_id IS NULL

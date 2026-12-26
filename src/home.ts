@@ -1,6 +1,6 @@
 import { html } from "./html.ts";
-import { kinds, secondHand } from "./kinds.ts";
 import { layout } from "./layout.ts";
+import { starts } from "./starts.ts";
 
 /** Open to crawlers, so it must never show community names, counts or rankings. */
 export function homePage(): string {
@@ -12,28 +12,23 @@ export function homePage(): string {
 				<h1>Find your gang</h1>
 				<p>
 					Gangseer finds and tracks online gaming communities that the big platforms overlook: genre
-					and retro forums, regional and language groups, web-game communities, clans and LAN
-					groups.
+					and retro forums, regional and language groups, web-game communities, clans and people who
+					meet to play in person.
 				</p>
 				<p><a class="button main-button" href="/communities">See all communities</a></p>
 				<p>Know one that we're missing? <a href="/submit">Suggest a community</a>.</p>
 			</section>
-			<nav class="panel" aria-labelledby="kinds">
-				<h2 id="kinds">Kinds of group</h2>
+			<nav class="panel" aria-labelledby="starts">
+				<h2 id="starts">Good places to start</h2>
 				<ul class="kinds">
-					${kinds.map(
-						(kind) =>
+					${starts.map(
+						({ shop, address, icon, label }) =>
 							html`<li>
-								<a href="/communities?type=${kind.type}" data-kind="${kind.type}"
-									><img src="${kind.icon}" alt="" width="32" height="32" />${kind.label}</a
+								<a href="${address}" data-kind="${shop}"
+									><img src="${icon}" alt="" width="32" height="32" />${label}</a
 								>
 							</li>`,
 					)}
-					<li>
-						<a href="${secondHand.address}" data-kind="second-hand"
-							><img src="${secondHand.icon}" alt="" width="32" height="32" />${secondHand.label}</a
-						>
-					</li>
 				</ul>
 				<p class="more">
 					New to this? Read about the <a href="/types">types of community</a>,

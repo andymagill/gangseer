@@ -7,7 +7,10 @@ import retro from "../assets/icons/retro.png";
 import secondHandIcon from "../assets/icons/second-hand.png";
 import webGames from "../assets/icons/web-games.png";
 
-/** The kinds of group, as stored in `communities.type`, in the order they are shown. */
+/**
+ * The kinds of group, as stored in `communities.type`. The sorting uses them, and /types introduces
+ * them. The list itself is filtered by tags.
+ */
 export const kinds = [
 	{ type: "retro", label: "Retro", icon: retro },
 	{ type: "genre", label: "Genre", icon: genre },
@@ -15,7 +18,7 @@ export const kinds = [
 	{ type: "web-games", label: "Web games", icon: webGames },
 	{ type: "audience", label: "Audience", icon: audience },
 	{ type: "clan", label: "Clans", icon: clans },
-	{ type: "lan", label: "LAN", icon: lan },
+	{ type: "lan", label: "In-person events", icon: lan },
 ] as const;
 
 /** Groups that we only know from mentions. They can be of any kind. */

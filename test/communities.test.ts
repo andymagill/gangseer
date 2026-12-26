@@ -46,7 +46,7 @@ beforeAll(async () => {
 describe("list address", () => {
 	it("keeps every filter, the sorting and the page", () => {
 		const address =
-			"/communities?type=retro&game=Mudlark&language=pt&region=BR&size=small&tag=co-op&sort=name&page=2";
+			"/communities?game=Mudlark&language=pt&region=BR&size=small&tag=co-op&tag=pc&sort=name&page=2";
 		expect(listAddress(filters(address.split("?")[1] ?? ""))).toBe(address);
 	});
 
@@ -66,7 +66,11 @@ describe("list address", () => {
 describe("filters", () => {
 	it.each([
 		["", "1"],
-		["type=clan", "type = 'clan'"],
+		[
+			"tag=co-op&tag=retro",
+			`id IN (SELECT community_id FROM community_tags WHERE tag = 'co-op')
+			AND id IN (SELECT community_id FROM community_tags WHERE tag = 'retro')`,
+		],
 		["language=en", "language IN ('en', 'en-GB')"],
 		["region=BR", "region = 'BR'"],
 		["size=small", "members < 100"],
@@ -75,8 +79,8 @@ describe("filters", () => {
 		["game=lantern+keep", "id IN (SELECT community_id FROM community_games WHERE game_id = 1)"],
 		["tag=co-op", "id IN (SELECT community_id FROM community_tags WHERE tag = 'co-op')"],
 		[
-			"type=retro&language=en&region=US&size=medium&game=Mudlark&tag=modding",
-			`type = 'retro' AND language LIKE 'en%' AND region = 'US' AND members BETWEEN 100 AND 999
+			"language=en&region=US&size=medium&game=Mudlark&tag=modding",
+			`language LIKE 'en%' AND region = 'US' AND members BETWEEN 100 AND 999
 			AND id IN (SELECT community_id FROM community_games WHERE game_id = 7)
 			AND id IN (SELECT community_id FROM community_tags WHERE tag = 'modding')`,
 		],
@@ -101,13 +105,11 @@ describe("filters", () => {
 		}
 	});
 
-	it("offer the languages, regions, games and tags in use", async () => {
+	it("offer the languages and regions in use", async () => {
 		const options = await findFilterOptions(db, today);
 		expect(options.languages).toContain("pt");
 		expect(options.languages).not.toContain("pt-BR");
 		expect(options.regions).toContain("KR");
-		expect(options.games).toHaveLength(8);
-		expect(options.tags).toContain("strategy");
 	});
 });
 
@@ -129,8 +131,8 @@ describe("sorting", () => {
 	});
 
 	it("goes back to the first page when there is no such page", async () => {
-		const response = await request("/communities?type=lan&page=9999");
-		expect(response.headers.get("Location")).toBe("/communities?type=lan");
+		const response = await request("/communities?tag=pc&page=9999");
+		expect(response.headers.get("Location")).toBe("/communities?tag=pc");
 	});
 });
 
@@ -193,7 +195,7 @@ describe("list page", () => {
 		url: "https://pixel-harbor.example",
 		name: "Pixel Harbor",
 		summary: null,
-		type: "retro",
+		tags: [],
 		language: "pt-BR",
 		region: "BR",
 		members: null,
@@ -202,7 +204,7 @@ describe("list page", () => {
 		status: null,
 		reading: "taken",
 	};
-	const options = { languages: [], regions: [], games: [], tags: [] };
+	const options = { languages: [], regions: [] };
 
 	function page(changes: Partial<Community>, query = ""): string {
 		const communities = [{ ...community, ...changes }];
@@ -211,6 +213,7 @@ describe("list page", () => {
 			filters(query),
 			{ total: 1, communities, credits: [] },
 			heard,
+			{ chosen: [], offered: [{ tag: "pc", label: "PC", group: "Played on", count: 3 }] },
 			options,
 			today,
 		);
@@ -247,7 +250,7 @@ describe("list page", () => {
 		const attack = '"><script>alert(1)</script>';
 		const body = page(
 			{ name: attack, summary: attack, language: attack, region: attack },
-			`game=${encodeURIComponent(attack)}&tag=${encodeURIComponent(attack)}`,
+			`game=${encodeURIComponent(attack)}`,
 		);
 		expect(body).not.toContain("<script>");
 	});
@@ -256,9 +259,9 @@ describe("list page", () => {
 		expect(page({})).toContain('<a href="/communities/1">');
 	});
 
-	it("keeps the filters when changing the kind of group", () => {
+	it("keeps the filters when adding a tag", () => {
 		expect(page({}, "language=de&sort=name&page=3")).toContain(
-			'href="/communities?type=clan&amp;language=de&amp;sort=name"',
+			'href="/communities?language=de&amp;tag=pc&amp;sort=name"',
 		);
 	});
 
@@ -287,11 +290,11 @@ describe("list response", () => {
 		"/communities",
 		"/communities?sort=name&page=300",
 		"/communities?sort=members",
-		"/communities?type=retro&language=en&size=medium&tag=co-op",
+		"/communities?language=en&size=medium&tag=co-op&tag=retro",
 		"/communities?game=Mudlark",
 		"/communities?q=made-up+community",
 		"/communities?q=a+b+c+d+e",
-		"/communities?q=lantern&type=retro&sort=members",
+		"/communities?q=lantern&tag=retro&sort=members",
 		"/communities?evidence=second-hand&q=crew",
 		"/communities?evidence=second-hand",
 	])("takes under 500 ms with 10,000 communities: %s", async (path) => {

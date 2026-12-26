@@ -164,7 +164,6 @@ describe("community page", () => {
 		url: "https://harbor.example",
 		name: "Pixel Harbor",
 		summary: null,
-		type: null,
 		language: null,
 		region: null,
 		members: null,
@@ -223,7 +222,7 @@ describe("community page", () => {
 	it("says when a number is unknown", () => {
 		const body = communityPage(community, now);
 		expect(body.match(/>Unknown<\/strong>/g)).toHaveLength(5);
-		expect(body).toContain("Kind unknown, Language unknown, Region unknown");
+		expect(body).toContain("Language unknown, Region unknown");
 		expect(body).toContain("There aren't enough readings for a weekly chart yet.");
 		expect(body).not.toContain("<svg");
 	});

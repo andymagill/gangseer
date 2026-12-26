@@ -107,6 +107,7 @@ A lead is dropped only for what was seen:
 | No community | A website's front page was opened, and it shows no forum and no active comments |
 
 - A lead goes to a person when its activity can't be read, when the site refuses or doesn't answer, when it moved, or when its forum is on another site. No second attempt is made.
+- After one refusal, the site isn't visited for any of its other leads, also not for those planned for the same day.
 - What counts as recent and as enough is private. While one of these settings is missing, nothing is looked at or dropped.
 - Looking and dropping are switched on separately. In a trial run every lead stays in the queue. The verdict is saved and shown only after the person's decision, so that it can't influence it. The review queue then shows how many good leads the filter would have lost.
 - Once dropping is on, a small share of what would be dropped still goes to a person. It is picked at random and not marked.

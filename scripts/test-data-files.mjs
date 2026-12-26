@@ -60,6 +60,8 @@ describe("data files", () => {
 			refuses(path, gzipSync("a list"), /database, archive/);
 		}
 		refuses("notes", new Uint8Array([1, 2, 0, 3]), /binary/);
+		refuses("assets/a.mp3", new Uint8Array([0xff, 0xfb, 0, 0]), /binary/);
+		refuses("assets/street/rain.mp3", database, /database, archive/);
 		// Spreadsheets often save text this way.
 		refuses("notes.txt", Buffer.from("name,members", "utf16le"), /binary/);
 	});
@@ -89,6 +91,7 @@ describe("data files", () => {
 		accepts("LICENSE", "");
 		accepts("assets/a.png", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0]));
 		accepts("assets/a.svg", "<?xml version='1.0'?><svg/>");
+		accepts("assets/street/rain.mp3", new Uint8Array([0xff, 0xfb, 0, 0]));
 		accepts("package.json", "{}");
 		accepts(".github/workflows/new.yml", "on: push");
 		accepts("test/feed.xml", "<a href='https://tin.example/'>");

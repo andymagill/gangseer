@@ -16,6 +16,8 @@ export const allowedFiles = [
 	"assets/logo-wobble.json",
 	"assets/street/map.json",
 	"assets/street/vehicles.json",
+	// The recording of the rain, made by art/rain.py. Sounds always have to be listed.
+	"assets/street/rain.mp3",
 	// Database structure. The rules for migrations below still apply.
 	"migrations/*.sql",
 	// Made-up communities for local development. The rule for test addresses below still applies.
@@ -70,6 +72,8 @@ const binaryData = words(`
 const code = words("ts tsx mts cts js jsx mjs cjs css html py sh");
 
 const picturesAndFonts = words("png jpg jpeg gif webp avif ico woff woff2 ttf otf");
+
+const sounds = words("mp3");
 
 /** What these files start with, whatever they are called. */
 const signatures = [
@@ -270,7 +274,8 @@ export function problemsWith(path, bytes = new Uint8Array()) {
 	const last = path.toLowerCase().split(".").at(-1);
 
 	const start = Array.from(bytes.subarray(0, 8000), (byte) => String.fromCharCode(byte)).join("");
-	const isBinary = start.includes("\0") && !picturesAndFonts.has(last);
+	const isMedia = picturesAndFonts.has(last) || (allowed && sounds.has(last));
+	const isBinary = start.includes("\0") && !isMedia;
 	if (
 		(!allowed && names.some((name) => binaryData.has(name))) ||
 		signatures.some((signature) => start.startsWith(signature)) ||
@@ -281,7 +286,7 @@ export function problemsWith(path, bytes = new Uint8Array()) {
 	if (!allowed && !inTests && names.some((name) => textData.has(name))) {
 		return [`is a data file. ${dataAdvice}`];
 	}
-	if (picturesAndFonts.has(last)) {
+	if (isMedia) {
 		return [];
 	}
 

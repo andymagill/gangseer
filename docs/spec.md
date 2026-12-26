@@ -256,6 +256,7 @@ Leaderboards rank activity, not raw size, so small, lively groups can do well. P
 | Submission | Duplicates and dead links are rejected with a reason |
 | Review queue | Nothing submitted or discovered appears before it is reviewed |
 | Reports | A report changes nothing until a person has read it, and a listing that was taken down is not added again by discovery |
+| Badge | It shows one word and no numbers, links to the community's page, and does not follow the visitors of the site it is on |
 | Leaderboards | Each rank links to an explanation of what the board measures |
 
 Pages are built on the server and meet WCAG 2.2 AA. The tests check every kind of page with axe-core and the contrast of both themes, and a person checks with a keyboard and a screen reader before a release. The list is at `/communities` and each community has a page at `/communities/` and its number, apart from the home page, because the home page is open to crawlers and those are not. Cloudflare caches each community page and each combination of filters for ten minutes, behind the visitor check.
@@ -345,13 +346,14 @@ Scraping can be slowed but not fully prevented, so the site limits what is open 
 | Home, about, method and crawler pages, the data terms and the privacy notice | Community pages |
 | Introductions to each genre, type and language | The list, filters and search results |
 | Pages to suggest a community or report a listing | Leaderboards |
+| | [Badges](#badges) |
 
 - The same rule applies to every crawler, search engines included.
 - `robots.txt` states the rule, and the site map lists only open pages. Both come from the table in `src/open/pages.ts`.
 - A search engine can still show the bare address of a closed page that others link to, but none of its contents. Addresses of community pages hold a number and no name.
 - Open pages never read the database.
 - Open pages hold no community names, counts or rankings. People and crawlers see the same page at the same address.
-- Every closed page is at or below `/communities`. The visitor check covers those addresses, so community data must never be served anywhere else. The only exception is the review queue, which needs its key.
+- Every closed page is at or below `/communities`. The visitor check covers those addresses, so community data must never be served anywhere else. There are two exceptions: the review queue, which needs its key, and the one word on a [badge](#badges).
 - There is no public data file and no open data API.
 
 ### Visitor check
@@ -365,6 +367,19 @@ Scraping can be slowed but not fully prevented, so the site limits what is open 
 A list also stops after a number of pages, and adding a filter shows others. All of these numbers are private.
 
 Addresses are counted under a scrambled name that changes every day, and each count is deleted at the end of the day (UTC).
+
+### Badges
+
+A badge is a small picture that links to the page of a measured, listed community. Anyone can copy its code from that page, because communities can't be claimed. A picture on another site can't pass the visitor check, so it is served at `/badge/` without it, and shows as little as possible:
+
+- It says "Gangseer" and one word: "Growing", "Active" for the status steady, or "Listed" for everything else. Quiet, dormant, archived and not yet known all look the same, so it never calls a place inactive. It never has a name or a number.
+- Its address holds the community's number and a code that can't be guessed. The code is signed with the secret key of the visitor check, so nothing new is stored. Numbers count up, so without the code anyone could go through them all.
+- A wrong code gets a picture with only "Gangseer", without reading the database. A right one gets the same picture, with the same headers, once the community is hidden, removed or second-hand. Trying addresses therefore shows neither which numbers exist nor how any community is doing.
+- Someone who opened a community's page can keep asking for its badge without the check, and so follow that one word. That is what the badge is for.
+- The link goes to the community's page, which has the visitor check as usual.
+- Our cache keeps the word for 12 hours and a browser keeps the picture for 12 more. A badge can therefore be up to a day behind, also after a listing was taken down.
+- It has no cookies and no scripts, and nobody counts who loads it. The code asks browsers not to send the address of the page around it. Cloudflare's ordinary request log covers it like any other address, and the privacy notice says so.
+- `robots.txt` closes `/badge` to crawlers.
 
 ## Terms and privacy
 

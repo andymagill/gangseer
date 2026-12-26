@@ -917,6 +917,25 @@ legend {
 	font-size: 16px;
 }
 
+.badge summary {
+	width: fit-content;
+	min-height: 24px;
+	cursor: pointer;
+}
+
+.badge > div {
+	display: grid;
+	gap: 14px;
+	max-width: 42rem;
+	margin-top: 14px;
+}
+
+.badge textarea {
+	/* Keeps the focus ring off the line above. */
+	margin-top: 8px;
+	overflow-wrap: anywhere;
+}
+
 .pair {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));

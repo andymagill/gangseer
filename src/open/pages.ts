@@ -31,12 +31,12 @@ const pages = new Map<string, () => string>([
 export const openAddresses = [...pages.keys(), "/submit", "/report"];
 
 /**
- * Closed to every crawler alike, along with everything below them. Pages at /communities also ask
- * search engines not to list them, with a noindex header. A crawler that follows this file never
- * sees that header, so a search engine can still show the bare address of a page that others link
- * to, without its contents. The header is for crawlers that open the page anyway.
+ * Closed to every crawler alike, along with everything below them. Pages at /communities and badges
+ * also ask search engines not to list them, with a noindex header. A crawler that follows this file
+ * never sees that header, so a search engine can still show the bare address of a page that others
+ * link to, without its contents. The header is for crawlers that open the page anyway.
  */
-const closed = ["/communities", "/review"];
+const closed = ["/communities", "/badge", "/review"];
 
 function robots(origin: string): string {
 	return `# The same rule for every crawler. ${origin}/about says what is open.

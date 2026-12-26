@@ -81,6 +81,8 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 
 **Status.** The word, such as "Status: Steady", after a small square lamp: full and lime for growing, full and amber for steady, half full for quiet, and empty for dormant and archived. An unknown status says "Not yet known" and has no lamp.
 
+**Badge.** A small panel for other sites, 164 by 68 pixels: "Gangseer" in lime, and below it one word with the lamp of its status, or "Listed" without a lamp. It always has the night colors, because it can't know the page around it. The lettering is drawn into the picture at twice its size, so no font is loaded. On the page of a community it sits near the bottom and stays closed until someone opens it.
+
 **Community row.** An icon for its most telling tag, or a coin, then the name, one sentence, the tags, and the language and region. The activity bar sits on the right, or below on a phone.
 
 **Poster.** Second-hand groups appear as paper posters on a brick wall, under the heading "Word on the street". The section always says "Second-hand: we have not seen these groups ourselves." A poster names who mentioned the group and when. It never has a bar, a number or a status.

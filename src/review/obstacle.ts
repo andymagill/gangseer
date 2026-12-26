@@ -22,7 +22,7 @@ export function obstacle(obstacles: Obstacles): string | undefined {
 		return "Its address is not a web address, so it can't be listed.";
 	}
 	if (obstacles.isRemoved === 1) {
-		return "Someone asked us to leave this community out, so it can't be listed. If that request was a prank, reject the request first.";
+		return "We took this community down, so it can't be listed again. To allow it, undo that under Decisions first.";
 	}
 	return listing === null
 		? undefined

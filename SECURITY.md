@@ -25,7 +25,7 @@ These are out of scope:
 - The communities that Gangseer lists or links to. Report a problem with one of those to the people who run it.
 - Cloudflare, GitHub and other services that the project uses, unless the problem is how Gangseer uses them
 
-To ask for a listing to be removed, use the [removal form](https://gangseer.andymagill.workers.dev/remove) instead. For an ordinary bug, [open an issue](https://github.com/andymagill/gangseer/issues).
+If something is wrong with a listing, [report the listing](https://gangseer.andymagill.workers.dev/report) instead. For an ordinary bug, [open an issue](https://github.com/andymagill/gangseer/issues).
 
 ## While testing
 

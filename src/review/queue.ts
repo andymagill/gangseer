@@ -1,5 +1,6 @@
 import type { LeadMentions } from "../discovery/mentions.ts";
 import { findLeadMentions, isLeftOut, mentionedBySeveral } from "../discovery/mentions.ts";
+import type { Problem } from "../forms/report.ts";
 import type { Unopened } from "../discovery/unopened.ts";
 import { isFiltered, isFilteredFind } from "../discovery/looks.ts";
 import type { Reason } from "../discovery/verdict.ts";
@@ -17,7 +18,7 @@ const duplicatesShown = 5;
 
 export interface Waiting {
 	finds: number;
-	removals: number;
+	reports: number;
 	/** Finds that the filter keeps out of the queue. */
 	filtered: number;
 }
@@ -61,7 +62,7 @@ export type PlainFind = Omit<Find, "duplicates" | "mentions" | "obstacles" | "de
 /** Something we already know that could be the same community. */
 export interface Duplicate {
 	kind: "listing" | "find" | "removal";
-	/** Empty for a removal request. */
+	/** Empty for a listing that was taken down. */
 	id: number | null;
 	name: string | null;
 	language: string | null;
@@ -77,16 +78,16 @@ interface Duplicates {
 	more: boolean;
 }
 
-export interface Removal {
-	url_key: string;
+export interface WaitingReport {
+	id: number;
+	problem: Problem;
 	note: string | null;
-	hid_listing: number;
-	requested_at: number;
-	community_id: number | null;
-	name: string | null;
+	reported_at: number;
+	community_id: number;
+	name: string;
 	language: string | null;
 	url: string | null;
-	status: string | null;
+	status: string;
 }
 
 export interface Made {
@@ -114,11 +115,11 @@ export async function countWaiting(db: D1Database): Promise<Waiting> {
 				WHERE ${isFiltered} AND decision = 'pending'
 			)
 			SELECT (SELECT count(*) FROM candidates WHERE decision = 'pending') - n AS finds, n AS filtered,
-				(SELECT count(*) FROM removals WHERE status = 'pending') AS removals
+				(SELECT count(*) FROM reports) AS reports
 			FROM filtered`,
 		)
 		.first<Waiting>();
-	return row ?? { finds: 0, removals: 0, filtered: 0 };
+	return row ?? { finds: 0, reports: 0, filtered: 0 };
 }
 
 const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.scope, find.scope_reason,
@@ -303,18 +304,16 @@ export async function oneFind(db: D1Database, id: number): Promise<Find | undefi
 	return find;
 }
 
-/** The removal requests that wait for a decision, oldest first. */
-export async function waitingRemovals(db: D1Database, page: number): Promise<Array<Removal>> {
+/** The reports that wait for a person, oldest first. */
+export async function waitingReports(db: D1Database, page: number): Promise<Array<WaitingReport>> {
 	const { results } = await db
 		.prepare(
-			`SELECT removals.url_key, note, hid_listing, requested_at, communities.id AS community_id,
-				name, language, url, communities.status
-			FROM removals LEFT JOIN communities ON communities.url_key = removals.url_key
-			WHERE removals.status = 'pending'
-			ORDER BY requested_at, removals.url_key LIMIT ? OFFSET ?`,
+			`SELECT reports.id, problem, note, reported_at, community_id, name, language, url, status
+			FROM reports JOIN communities ON communities.id = community_id
+			ORDER BY reports.id LIMIT ? OFFSET ?`,
 		)
 		.bind(pageSize, (page - 1) * pageSize)
-		.all<Removal>();
+		.all<WaitingReport>();
 	return results;
 }
 

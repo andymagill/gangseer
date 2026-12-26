@@ -1,4 +1,4 @@
-import { removalAddress } from "../forms/remove.ts";
+import { reportAddress } from "../forms/report.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { layout } from "../layout.ts";
@@ -243,8 +243,8 @@ export function communityPage(community: CommunityDetails, now: number): string 
 			${community.mentioned.length > 0 && wall(posters(community.mentioned, Math.floor(now / 86_400)))}
 			${creditLines(community.credits)}
 			<p class="panel">
-				Do you run this community?
-				<a href="${removalAddress(community.url)}" rel="nofollow">Ask us to remove it</a>.
+				Is something wrong here?
+				<a href="${reportAddress(community)}" rel="nofollow">Report this listing</a>.
 			</p>`,
 	});
 }

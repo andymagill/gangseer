@@ -252,7 +252,7 @@ export async function readFilterSettings(db: D1Database): Promise<FilterSettings
 }
 
 /** Limits that protect the forms from floods. These are private too. */
-type FormLimit = "submissions_waiting" | "removals_per_day";
+type FormLimit = "submissions_waiting" | "reports_waiting";
 
 /** Zero when the limit is missing or makes no sense, which is the careful choice for both forms. */
 export async function readFormLimit(db: D1Database, name: FormLimit): Promise<number> {

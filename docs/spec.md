@@ -9,13 +9,12 @@ This is the public specification. It describes the product and the method. Tunab
 - A public list of communities with filters, sorting and search
 - A page for each community with its current details and numbers
 - Automatic discovery and refresh, with a review queue
-- Owner submission and removal
+- Forms to suggest a community and to report a listing
 
 ### Later
 
 - Leaderboards, once enough readings have built up
 - Highlighted tags on the site, chosen by how many communities have them and how often visitors use them
-- Owners claiming a community. At first they can only submit one or ask for its removal.
 - Single-game communities, which are saved when found but not shown
 - An interface in languages other than English
 
@@ -89,7 +88,7 @@ Search covers the name, summary, games and tags, by the names of tags and by the
 
 ## Finding communities
 
-Finds come from open directories, repeated searches, owner submissions and links from approved communities. Every find is saved with where it came from and checked for duplicates. Filters then drop leads that are clearly inactive or are not communities, and a person reviews the rest. Owner submissions skip the filters and go straight to a person.
+Finds come from open directories, repeated searches, suggestions and links from approved communities. Every find is saved with where it came from and checked for duplicates. Filters then drop leads that are clearly inactive or are not communities, and a person reviews the rest. Owner submissions skip the filters and go straight to a person.
 
 Discovery is automated and improves with use. One loop looks for new groups and favors the kinds of search that have led to approved finds, while keeping some effort for untried ones. A second loop fills in missing or outdated details, guided by a completeness score. A person approves every find that passes the filters at first. Clear cases may be approved automatically later, once the sorting has proved accurate. The filters are off until they have been checked against leads reviewed by hand.
 
@@ -119,20 +118,20 @@ The crawler reads directories and repeated searches under the same rules as any 
 - Which sources and phrases are used is private. The code only knows kinds of source, and each kind has a reader. A new kind needs a new reader and no other change.
 - A source is read only when its license, credit and terms are recorded, a person has read those terms, they allow the results to be kept, and it is switched on.
 - Each source has a daily limit. It covers every request, whichever lane or page it is for, and is checked before each one.
-- From each page, only the addresses and names of possible communities are kept, with the lane and the date. Links to the source's own site are left out, and so is anything already listed, waiting, rejected, parked or removed.
+- From each page, only the addresses and names of possible communities are kept, with the lane and the date. Links to the source's own site are left out, and so is anything already listed, waiting, rejected, parked or taken down.
 - A source that fails is left alone for a while, and one that refuses for much longer. Nothing is opened on another site that it leads to, because nobody has read the terms there.
 - No general web search provider is chosen. One can be added only if its terms allow the results to be kept.
 
 ### Links from approved communities
 
-On a slow schedule, the crawler opens the front pages of approved communities to see where they link to. Only listed, measured communities without a removal request count, and only those that a person lets the crawler visit. Leads are never followed themselves, so spam can't spread.
+On a slow schedule, the crawler opens the front pages of approved communities to see where they link to. Only listed, measured communities that weren't taken down count, and only those that a person lets the crawler visit. Leads are never followed themselves, so spam can't spread.
 
 - A link to the community's own chat, wiki or group is attached to its listing. It has to be clear that it is theirs: a wiki on their own domain, or the only invitation on the page that doesn't name someone else. Links that a person corrected are never changed.
 - Shops, share buttons, social networks, makers of forum software, paid links and links that members posted are left out.
 - The rest become leads, one for each site. Each lead remembers every approved community that links to it, and the latest day.
 - Chat servers and other closed platforms are never opened. A lead there, or one that refuses the crawler, is marked as a possible second-hand listing, and a person decides.
 - A link to a group that already has a listing counts as a mention, which keeps a second-hand group on the site.
-- Nothing is saved about, or shown from, a community that is removed or asked for it.
+- Nothing is saved about, or shown from, a community that was taken down.
 
 ### Missing details
 
@@ -175,26 +174,27 @@ Crawler rules:
 
 Visiting the Gangseer website never triggers a request to a listed community. Submitting a link doesn't either: it only asks Cloudflare's name service whether the domain exists. Later, the crawler will fill in the details of a submitted link under the same rules.
 
-## Submissions and removals
+## Suggestions and reports
 
-Anyone can suggest a community at `/submit` and ask for a removal at `/remove`. There are no accounts, and neither form asks who is sending it.
+Anyone can suggest a community at `/submit` and report a listing at `/report`. There are no accounts, and neither form asks who is sending it.
 
-- A suggestion goes to the review queue. One that is already known, was turned down or removed before, or has a domain that doesn't exist is refused with the reason.
-- A removal request hides the listing right away, and cached pages follow within ten minutes. A person then checks the request, and a prank is undone.
-- After a rejected request, or on a day with unusually many, a listing stays up until a person has looked.
-- A removal request can include a note on how to check it. The database refuses to keep that note once the request is decided.
-- Both forms refuse messages sent from other sites and have a hidden field that catches simple bots. Private limits keep a flood from filling the queue or hiding many listings.
+- A suggestion goes to the review queue. One that is already known, was turned down or taken down before, or has a domain that doesn't exist is refused with the reason.
+- A report says what is wrong with a listing: it is wrong, gone, harmful, shows personal details, uses copied text, or something else. A note is optional.
+- A report changes nothing by itself. A person reads it, then corrects the listing, takes it down or leaves it. The site makes no promise about which or when.
+- Listings are about public communities, so there is no right to be left out. A site can keep the crawler away with its `robots.txt`.
+- A report is deleted with its note as soon as it is handled. When a listing is taken down, only its address is kept, so that nothing adds it again.
+- Both forms refuse messages sent from other sites and have a hidden field that catches simple bots. Private limits keep a flood from filling the queue.
 
 ## Review queue
 
-The owner decides about finds and removal requests at `/review`. There are no accounts: one private key opens it, and it is closed while no key is set.
+The owner decides about finds and reports at `/review`. There are no accounts: one private key opens it, and it is closed while no key is set.
 
 - The owner never has to look anything up. A prepared find comes with the kind, language, region, tags and summary of its listing, a recommendation and the reason for it. What couldn't be worked out is left out. Finds that aren't prepared yet are listed apart, below the others.
 - One press decides about a find, with the details that the page shows, and one press approves all that are recommended. Changing the details first is possible, but never needed.
 - A recommendation decides nothing by itself, and is private.
-- Each find shows its address, where it came from and possible duplicates: listings, other finds and removals at the same site, and listings and finds with the same name.
+- Each find shows its address, where it came from and possible duplicates: listings, other finds and listings that were taken down at the same site, and listings and finds with the same name.
 - A find that was sorted shows the suggestion and the reason for it. The suggestion decides nothing.
-- A find is approved, rejected, parked as single-game or marked as adult content. A community that asked to be removed can't be approved.
+- A find is approved, rejected, parked as single-game or marked as adult content. A community that was taken down can't be approved until that is undone.
 - Finds that are recommended for approval come first, then other prepared ones. Among each, those that several approved communities link to lead, then the oldest. Each shows who links to it and when that was last seen.
 - A find with an address becomes a measured listing. One that the crawler can't open can become a second-hand listing instead, if an approved community links to it. One known only by name is always second-hand, and needs a mention by another community.
 - Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
@@ -239,7 +239,7 @@ Leaderboards rank activity, not raw size, so small, lively groups can do well. P
 | Community page | Every number shows its source and age |
 | Submission | Duplicates and dead links are rejected with a reason |
 | Review queue | Nothing submitted or discovered appears before it is reviewed |
-| Removal | A listing is hidden within 24 hours of an owner's request and is not added again by discovery |
+| Reports | A report changes nothing until a person has read it, and a listing that was taken down is not added again by discovery |
 | Leaderboards | Each rank links to an explanation of what the board measures |
 
 Pages are built on the server and meet WCAG 2.2 AA. The list is at `/communities` and each community has a page at `/communities/` and its number, apart from the home page, because the home page is open to crawlers and those are not. Cloudflare caches each community page and each combination of filters for ten minutes, behind the visitor check.
@@ -286,7 +286,8 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `settings` | Private configuration |
 | `sources` | License, credit and resale rules for each source of data, whether its facts may be displayed, and its terms |
 | `detail_sources` | Which source each detail of a community came from. Written when the detail is set, never at an activity reading. |
-| `removals` | Opt-outs, so that removed communities are not added again, and removal requests waiting for a decision |
+| `removals` | The addresses of listings that were taken down, so that they are not added again |
+| `reports` | What visitors say is wrong with a listing, until a person has handled it |
 
 Storage rules:
 
@@ -326,7 +327,7 @@ Scraping can be slowed but not fully prevented, so the site limits what is open 
 | --- | --- |
 | Home, about, method and crawler pages | Community pages |
 | Introductions to each genre, type and language | The list, filters and search results |
-| Submission and removal pages | Leaderboards |
+| Pages to suggest a community or report a listing | Leaderboards |
 
 - The same rule applies to every crawler, search engines included.
 - `robots.txt` states the rule, and the site map lists only open pages. Both come from the table in `src/open/pages.ts`.

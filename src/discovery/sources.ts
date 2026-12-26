@@ -10,7 +10,7 @@ export type SourceProblem =
 	| "setup"
 	/** The page isn't what the reader expects. The site may have changed, or an option is wrong. */
 	| "unreadable"
-	/** The site asked to be removed from Gangseer. */
+	/** We took the site itself off Gangseer. */
 	| "removed";
 
 /**

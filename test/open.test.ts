@@ -183,10 +183,16 @@ describe("robots.txt", () => {
 		expect(text).toContain(`\nSitemap: ${site}/sitemap.xml\n`);
 	});
 
-	it("closes the community pages and the review page, and nothing else", async () => {
+	it("closes the community pages, the badges and the review page, and nothing else", async () => {
 		const robots = parseRobots(await read("/robots.txt"));
 		const allowed = (path: string): boolean => isAllowed(robots, new URL(path, site));
-		for (const path of ["/communities", "/communities?type=retro", "/communities/1", "/review"]) {
+		for (const path of [
+			"/communities",
+			"/communities?type=retro",
+			"/communities/1",
+			"/badge/1-0.svg",
+			"/review",
+		]) {
 			expect(allowed(path), path).toBe(false);
 		}
 		// Search engines need the styles and pictures to see a page as people do.

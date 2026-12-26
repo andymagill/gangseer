@@ -1,3 +1,5 @@
+import type { Badge } from "../badge/badge.ts";
+import { badgePanel } from "../badge/badge.ts";
 import { reportAddress } from "../forms/report.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
@@ -204,7 +206,7 @@ export function topics({ games, tags }: Topics): Html | false {
 	);
 }
 
-export function communityPage(community: CommunityDetails, now: number): string {
+export function communityPage(community: CommunityDetails, now: number, badge?: Badge): string {
 	const { name, summary, language } = community;
 	const facts = describe(community);
 	if (community.founded_year !== null) {
@@ -241,7 +243,7 @@ export function communityPage(community: CommunityDetails, now: number): string 
 			${community.reading === "taken" ? signalsPanel(community.signals, community.reach) : reachPanel(community.reach)}
 			<div class="pair">${links(community)} ${topics(community)}</div>
 			${community.mentioned.length > 0 && wall(posters(community.mentioned, Math.floor(now / 86_400)))}
-			${creditLines(community.credits)}
+			${creditLines(community.credits)} ${badge !== undefined && badgePanel(badge)}
 			<p class="panel">
 				Is something wrong here?
 				<a href="${reportAddress(community)}" rel="nofollow">Report this listing</a>.

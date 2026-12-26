@@ -1,6 +1,7 @@
 import { plural } from "../communities/format.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
+import { tagCard } from "../tag-card.ts";
 import { anyNeedMoreFonts, delay, pages, shell } from "./pages.ts";
 import type { Waiting } from "./queue.ts";
 import type { Tag, Tagged } from "./tags.ts";
@@ -16,8 +17,8 @@ function uses({ listings, finds }: Tag): string {
 }
 
 /** How often its list was opened, over the days that count for pointing it out. */
-function visitsOf({ visits }: Tag): string | false {
-	return visits !== null && `, ${plural(visits, "recent visit", "recent visits")}`;
+function visitsOf({ visits }: Tag): string {
+	return visits === null ? "" : `, ${plural(visits, "recent visit", "recent visits")}`;
 }
 
 function textField(id: string, name: string, label: string, value = "", list?: string): Html {
@@ -57,12 +58,15 @@ export function tagsPage(tags: Array<Tag>, waiting: Waiting, notice?: string): s
 					({ group, tags: own }, index) =>
 						html`<div class="review-item">
 							<h2>${group}</h2>
-							<ul class="review-facts">
+							<ul class="cartridges">
 								${own.map(
 									(tag) =>
 										html`<li>
-											<a href="${tagAddress(tag.tag)}">${tag.label}</a>
-											<span class="quiet">${uses(tag)}${visitsOf(tag)}</span>
+											${tagCard({
+												href: tagAddress(tag.tag),
+												label: tag.label,
+												facts: [uses(tag) + visitsOf(tag)],
+											})}
 										</li>`,
 								)}
 							</ul>

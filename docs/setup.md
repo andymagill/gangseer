@@ -236,7 +236,7 @@ The [specification](spec.md#visitor-check) says how it works. To switch it on:
 2. Open Workers & Pages, `gangseer`, Settings, Variables and Secrets. Add the widget's two keys with the type **Secret**, named `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. Do this for **Production** and again for **Previews Base**. Don't use **Build variables and secrets**, which the site can't read.
 3. Add the `visitor_` settings, with `visitor_checks_enabled` last. `visitor_free_allowance` is one of them: without it, the community pages stop with an error while the check is on.
 
-Changes to the settings take up to a minute to apply. If the check causes trouble, set `visitor_checks_enabled` to 0. A new secret key ends every pass. After a change of host name, add the new one to the widget.
+Changes to the settings take up to a minute to apply. If the check causes trouble, set `visitor_checks_enabled` to 0. A new secret key ends every pass. It also makes every [badge](spec.md#badges) on another site a plain one without a word, until its code is copied again, so change the key only when you have to. After a change of host name, add the new one to the widget.
 
 Previews follow the live settings. A preview gets its keys when its branch is first built, so one that is older than the keys shows an error on community pages.
 

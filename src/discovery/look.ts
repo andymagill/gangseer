@@ -9,7 +9,7 @@ import { loadSorting, sortFetchedLead } from "../sorting/sort.ts";
 import type { Lead } from "./looks.ts";
 import { platformGroup } from "./platforms.ts";
 import { markUnopened } from "./unopened.ts";
-import { askedToLeave, findLead, findUnseen, saveVerdict } from "./looks.ts";
+import { askedToLeave, findLead, hasRefused, findUnseen, saveVerdict } from "./looks.ts";
 import { isSameCommunity, readSigns } from "./signs.ts";
 import type { Found, Verdict } from "./verdict.ts";
 import { addDates, addSigns, conclude, mostPages, stepsLeft } from "./verdict.ts";
@@ -59,6 +59,19 @@ async function judge(
 	return verdict;
 }
 
+/** Sends a lead to a person without opening its next page, because its site refuses the crawler. */
+async function giveUp(db: D1Database, errand: Errand, now: number): Promise<void> {
+	const [lead, limits] = await Promise.all([
+		findLead(db, Number(errand.key)),
+		readFilterSettings(db),
+	]);
+	if (lead !== null && limits !== undefined) {
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only `read` sets it.
+		const found = (errand.state as Found | undefined) ?? { pages: 0 };
+		await saveVerdict(db, lead, { verdict: "unsure", reason: "refused" }, found, limits, now);
+	}
+}
+
 /**
  * Looks at new leads, to filter out those that are clearly inactive or no community. Each gets one
  * look at its own page. Before it is dropped, its forum, latest posts or front page is opened as
@@ -84,11 +97,19 @@ export const lookKind: ErrandKind = {
 		return errands;
 	},
 
-	/** A redirect can still lead to a platform, or to a site that asked us to stay away. */
+	/**
+	 * A redirect can still lead to a platform, or to a site that asked us to stay away. A site can
+	 * also have refused another lead since this one was planned.
+	 */
 	async mayRequest(db, errand, now) {
 		const isClosed = isOnPlatform(errand.url);
-		if (!isClosed && !(await askedToLeave(db, siteOf(new URL(errand.url))))) {
-			return true;
+		const host = siteOf(new URL(errand.url));
+		if (!isClosed && !(await askedToLeave(db, host))) {
+			if (!(await hasRefused(db, host, Number(errand.key)))) {
+				return true;
+			}
+			await giveUp(db, errand, now);
+			return false;
 		}
 		await lookKind.read(db, errand, { problem: "private-address" }, now);
 		if (isClosed && errand.state === undefined) {

@@ -3,8 +3,11 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, describe, expect, inject, it, vi } from "vite-plus/test";
+import { html } from "../src/html.ts";
+import { layout } from "../src/layout.ts";
 import { openAddresses } from "../src/open/pages.ts";
 import styles from "../src/site.css?raw";
+import { tagCard } from "../src/tag-card.ts";
 import { madeUpBoardSettings, madeUpVisitorSettings, saveSettings } from "./made-up.ts";
 
 const db = env.DB;
@@ -201,6 +204,20 @@ describe("accessibility", () => {
 		await expectNoProblems(response, path);
 	});
 
+	// No page picks a tag with a card yet.
+	it("of a picked tag card", async () => {
+		const card = tagCard({ href: "/", label: "Retro", facts: ["2 listings"], picked: true });
+		const page = layout({
+			title: "Cards",
+			content: html`<h1>Cards</h1>
+				<ul class="cartridges">
+					<li>${card}</li>
+				</ul>`,
+		});
+		const headers = { "Content-Type": "text/html; charset=utf-8" };
+		await expectNoProblems(new Response(page, { headers }), "/");
+	});
+
 	it("of the review sign-in", async () => {
 		await expectNoProblems(await send("/review"), "/review");
 		await expectNoProblems(await post("/review/sign-in", { key: "wrong" }), "/review/sign-in");
@@ -276,6 +293,8 @@ describe("contrast", () => {
 		["text on a panel", "--text", "--panel"],
 		["quiet text on a panel", "--text-quiet", "--panel"],
 		["text in a field", "--text", "--slot"],
+		["text on a tag card", "--text", "--shell"],
+		["the word on a picked tag card", "#ffffff", "--outline"],
 		["text on a selected filter", "--text", "--selected"],
 		["white on the main button", "#ffffff", "--action"],
 		["white footer links on the page", "#ffffff", "--page"],

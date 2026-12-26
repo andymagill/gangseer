@@ -184,6 +184,13 @@ export function methodPage(): string {
 				</li>
 			</ul>
 
+			<h2 id="badge">The badge</h2>
+			<p>
+				The page of each measured community has a badge for other sites. It says "Growing" when that
+				is the status, and "Active" when the status is steady. In every other case it says "Listed",
+				which only means that the community is in our list. It says nothing about how busy it is.
+			</p>
+
 			<h2 id="tags">Tags worth a look</h2>
 			<p>
 				The list can point out a few tags. Most of them have many communities and are opened often.

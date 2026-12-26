@@ -2,6 +2,8 @@
 -- The first few are written by hand to cover several scripts and missing numbers.
 
 DELETE FROM community_tags;
+DELETE FROM old_tags;
+DELETE FROM tags;
 DELETE FROM community_games;
 DELETE FROM games;
 DELETE FROM history;
@@ -151,6 +153,10 @@ INSERT INTO games (id, name) VALUES
 INSERT INTO community_games (community_id, game_id)
 SELECT communities.id, games.id FROM communities JOIN games ON (communities.id + games.id) % 5 = 0;
 
+INSERT INTO tags (tag, label, group_name) VALUES
+	('role-playing', 'Role-playing (RPG)', 'Genre'), ('strategy', 'Strategy', 'Genre'),
+	('pc', 'PC', 'Played on'), ('co-op', 'Co-op', 'Into'), ('in-person', 'In-person events', 'Into'),
+	('indie', 'Indie games', 'Into'), ('modding', 'Modding', 'Into'), ('retro', 'Retro', 'Into');
 INSERT INTO community_tags (community_id, tag)
 SELECT communities.id, value FROM communities
 JOIN json_each('["co-op","in-person","modding","indie","pc","retro","role-playing","strategy"]')

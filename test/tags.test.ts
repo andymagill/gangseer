@@ -1,0 +1,237 @@
+import { applyD1Migrations } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
+import { beforeAll, beforeEach, describe, expect, inject, it } from "vite-plus/test";
+import { readFilters } from "../src/communities/filters.ts";
+import { findCommunities } from "../src/communities/query.ts";
+import { sessionCookie } from "../src/review/session.ts";
+
+const db = env.DB;
+const site = "https://gangseer.example";
+const key = "made-up-review-key-for-the-tests-only"; // As in vitest.config.ts.
+
+let cookie: string;
+
+function run(sql: string, ...values: Array<unknown>): Promise<D1Result> {
+	return db
+		.prepare(sql)
+		.bind(...values)
+		.run();
+}
+
+async function rows(sql: string): Promise<Array<unknown>> {
+	return (await db.prepare(sql).raw()).map((row) => (row.length === 1 ? row[0] : row));
+}
+
+const tagsOf = (id: number): Promise<Array<unknown>> =>
+	rows(`SELECT tag FROM community_tags WHERE community_id = ${id} ORDER BY tag`);
+
+async function read(path: string): Promise<string> {
+	const response = await exports.default.fetch(
+		new Request(site + path, { headers: { Cookie: cookie }, redirect: "manual" }),
+	);
+	expect(response.status, path).toBe(200);
+	return (await response.text()).replaceAll(/\s+/g, " ");
+}
+
+/** Sends a form, and says where it leads or what the answer says. */
+async function send(path: string, ...fields: Array<[string, string]>): Promise<string> {
+	const response = await exports.default.fetch(
+		new Request(site + path, {
+			method: "POST",
+			body: new URLSearchParams(fields),
+			headers: { Origin: site, Cookie: cookie },
+			redirect: "manual",
+		}),
+	);
+	return response.headers.get("Location") ?? `${response.status} ${await response.text()}`;
+}
+
+/** What the public list finds with a tag in its address. */
+async function listed(tag: string): Promise<Array<string>> {
+	const filters = readFilters(new URLSearchParams({ tag, sort: "name" }));
+	const { communities } = await findCommunities(db, filters, Math.floor(Date.now() / 86_400_000));
+	return communities.map(({ name }) => name);
+}
+
+const add = (label: string, group: string): Promise<string> =>
+	send("/review/tags", ["action", "add"], ["label", label], ["group", group]);
+const save = (label: string): Promise<string> =>
+	send("/review/tags/retro", ["action", "save"], ["label", label], ["group", "Era"]);
+const merge = (from: string, into: string): Promise<string> =>
+	send(`/review/tags/${from}`, ["action", "merge"], ["into", into]);
+const split = (label: string, ...more: Array<[string, string]>): Promise<string> =>
+	send("/review/tags/simulation", ["action", "split"], ["label", label], ...more);
+
+beforeAll(async () => {
+	await applyD1Migrations(db, inject("migrations"));
+	cookie = `__Host-review=${(await sessionCookie(key, Math.floor(Date.now() / 1000))).split(";")[0]?.split("=")[1]}`;
+});
+
+beforeEach(async () => {
+	const tables = [
+		"prepared_finds",
+		"candidates",
+		"community_tags",
+		"old_tags",
+		"tags",
+		"detail_sources",
+		"communities",
+		"sources",
+	];
+	await db.batch(tables.map((table) => db.prepare(`DELETE FROM ${table}`)));
+	await run("INSERT INTO sources (id, name, can_display) VALUES (1, 'Open', 1), (2, 'Closed', 0)");
+	await run(`INSERT INTO communities (id, url, url_key, name, summary, evidence, status) VALUES
+		(1, 'https://a.example', 'a.example', 'Anvil', 'Trains and planes.', 'measured', 'listed'),
+		(2, 'https://b.example', 'b.example', 'Beacon', NULL, 'measured', 'listed'),
+		(3, 'https://c.example', 'c.example', 'Candle', NULL, 'measured', 'hidden')`);
+	await run(`INSERT INTO tags (tag, label, group_name) VALUES
+		('simulation', 'Simulation', 'Genre'), ('racing', 'Racing', 'Genre'), ('retro', 'Retro', 'Into')`);
+	await run(`INSERT INTO community_tags (community_id, tag) VALUES
+		(1, 'simulation'), (2, 'simulation'), (2, 'racing'), (3, 'simulation'), (1, 'retro')`);
+	await run(`INSERT INTO candidates (id, url, url_key, name, source_id) VALUES
+		(1, 'https://d.example', 'd.example', 'Drum', 1)`);
+	await run(`INSERT INTO prepared_finds (candidate_id, advice, reason, tags) VALUES
+		(1, 'approved', 'Busy.', '["racing","simulation"]')`);
+});
+
+describe("the list of tags", () => {
+	it("shows each group with what has the tag", async () => {
+		const body = await read("/review/tags");
+		expect(body).toMatch(/<h3>Genre<\/h3>.*Racing.*Simulation.*<h3>Into<\/h3>.*Retro/);
+		expect(body).toContain(
+			'<a href="/review/tags/simulation">Simulation</a> <span class="quiet">3 listings and 1 waiting find</span>',
+		);
+	});
+
+	it("is there without any tags", async () => {
+		await db.batch(["community_tags", "tags"].map((table) => db.prepare(`DELETE FROM ${table}`)));
+		expect(await read("/review/tags")).toContain("There are no tags yet.");
+	});
+
+	it("takes a new tag, with a word for addresses and the group's usual spelling", async () => {
+		expect(await add("  Pokémon &  friends ", "genre")).toBe("/review/tags?done=tag-added#main");
+		expect(await rows("SELECT * FROM tags WHERE tag LIKE 'pok%'")).toEqual([
+			["pokemon-friends", "Pokémon & friends", "Genre"],
+		]);
+		expect(await add("RETRO", "Into")).toContain("There is already a tag like that: Retro.");
+		expect(await add("Pokemon friends", "Into")).toContain("already a tag like that");
+		expect(await add("", "Into")).toContain("needs a name and a group");
+		expect(await add("レトロ", "Into")).toContain("needs a letter from A to Z");
+		expect(await add("x".repeat(41), "Into")).toContain("40 characters at most");
+		expect(await rows("SELECT count(*) FROM tags")).toEqual([4]);
+	});
+
+	it("renames a group, or makes one of two", async () => {
+		const rename = (name: string): Promise<string> =>
+			send("/review/tags", ["action", "rename-group"], ["group", "Into"], ["name", name]);
+		expect(await rename("Focus")).toBe("/review/tags?done=group-renamed#main");
+		expect(await rows("SELECT DISTINCT group_name FROM tags ORDER BY 1")).toEqual([
+			"Focus",
+			"Genre",
+		]);
+		expect(await rename("Again")).toContain("Nothing was changed");
+		await send("/review/tags", ["action", "rename-group"], ["group", "Focus"], ["name", "GENRE"]);
+		expect(await rows("SELECT DISTINCT group_name FROM tags")).toEqual(["Genre"]);
+	});
+});
+
+describe("a tag", () => {
+	it("can be renamed, and keeps its word in addresses", async () => {
+		expect(await save("Old games")).toBe("/review/tags/retro?done=tag-saved#main");
+		expect(await rows("SELECT * FROM tags WHERE tag = 'retro'")).toEqual([
+			["retro", "Old games", "Era"],
+		]);
+		expect(await read("/communities/1")).toContain(
+			'<a href="/communities?tag=retro"><bdi>Old games</bdi></a>',
+		);
+		expect(await save("racing")).toContain("Another tag has that name");
+	});
+
+	it("can be merged into another, in listings, waiting finds and links", async () => {
+		expect(await merge("racing", "simulation")).toBe(
+			"/review/tags/simulation?done=tag-merged#main",
+		);
+		expect(await tagsOf(2)).toEqual(["simulation"]);
+		expect(await rows("SELECT tags FROM prepared_finds")).toEqual(['["simulation"]']);
+		expect(await listed("racing")).toEqual(["Anvil", "Beacon"]);
+
+		// A link still works after the second merge.
+		await merge("simulation", "retro");
+		expect(await tagsOf(1)).toEqual(["retro"]);
+		expect(await listed("racing")).toEqual(["Anvil", "Beacon"]);
+		expect(await rows("SELECT * FROM old_tags ORDER BY tag")).toEqual([
+			["racing", "retro"],
+			["simulation", "retro"],
+		]);
+
+		// The old name can be a tag of its own again.
+		await send("/review/tags", ["action", "add"], ["label", "Racing"], ["group", "Genre"]);
+		expect(await rows("SELECT tag FROM old_tags")).toEqual(["simulation"]);
+	});
+
+	it.each(["", "retro", "nope"])("can't be merged into '%s'", async (into) => {
+		expect(await send("/review/tags/retro", ["action", "merge"], ["into", into])).toContain(
+			"Choose another tag",
+		);
+		expect(await tagsOf(1)).toEqual(["retro", "simulation"]);
+	});
+
+	it("can be split, with a new tag or one that is there", async () => {
+		expect(await read("/review/tags/simulation")).toMatch(/Anvil.*Trains and planes.*Candle/);
+		await run("INSERT INTO detail_sources (community_id, detail, source_id) VALUES (1, 'tags', 1)");
+		expect(await split("Flight sims", ["listing", "1"], ["listing", "3"], ["move", "yes"])).toBe(
+			"/review/tags/flight-sims?done=tag-split#main",
+		);
+		expect(await rows("SELECT * FROM tags WHERE tag = 'flight-sims'")).toEqual([
+			["flight-sims", "Flight sims", "Genre"],
+		]);
+		expect(await tagsOf(1)).toEqual(["flight-sims", "retro"]);
+		expect(await tagsOf(2)).toEqual(["racing", "simulation"]);
+		expect(await tagsOf(3)).toEqual(["flight-sims"]);
+		// What the owner decides is the owner's.
+		expect(
+			await rows(`SELECT name FROM detail_sources JOIN sources ON sources.id = source_id
+				WHERE detail = 'tags' ORDER BY community_id`),
+		).toEqual(["Reviewer", "Reviewer"]);
+
+		// Tags can overlap, so the first one stays unless it is taken off.
+		await split("retro", ["listing", "2"]);
+		expect(await tagsOf(2)).toEqual(["racing", "retro", "simulation"]);
+	});
+
+	it("only gives another tag to listings that have the first", async () => {
+		await send("/review/tags/racing", ["action", "split"], ["label", "Karts"], ["listing", "1"]);
+		expect(await tagsOf(1)).toEqual(["retro", "simulation"]);
+	});
+
+	it("needs listings and another name to be split", async () => {
+		expect(await split("Trains")).toContain("Tick at least one listing.");
+		expect(await split("Simulation", ["listing", "1"])).toContain("already have that tag");
+		expect(await split("", ["listing", "1"])).toContain("needs a name");
+		expect(await rows("SELECT count(*) FROM tags")).toEqual([3]);
+	});
+
+	it("can be deleted, with the links that led to it", async () => {
+		await send("/review/tags/racing", ["action", "merge"], ["into", "simulation"]);
+		expect(await send("/review/tags/simulation", ["action", "delete"])).toBe(
+			"/review/tags?done=tag-deleted#main",
+		);
+		expect(await rows("SELECT DISTINCT tag FROM community_tags")).toEqual(["retro"]);
+		expect(await rows("SELECT tags FROM prepared_finds")).toEqual(["[]"]);
+		expect(await rows("SELECT count(*) FROM old_tags")).toEqual([0]);
+		expect(await send("/review/tags/simulation", ["action", "delete"])).toContain("409");
+	});
+
+	it("also changes where it is withheld, so that it doesn't come back", async () => {
+		await run(`INSERT INTO detail_sources (community_id, detail, source_id) VALUES
+			(1, 'tags', 2), (1, 'summary', 2)`);
+		expect(await tagsOf(1)).toEqual([]);
+		await send("/review/tags/simulation", ["action", "merge"], ["into", "racing"]);
+		await send("/review/tags/retro", ["action", "delete"]);
+		await run("UPDATE sources SET can_display = 1 WHERE id = 2");
+		expect(await tagsOf(1)).toEqual(["racing"]);
+		expect(await rows("SELECT summary FROM communities WHERE id = 1")).toEqual([
+			"Trains and planes.",
+		]);
+	});
+});

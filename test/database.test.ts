@@ -99,10 +99,12 @@ describe("migrations", () => {
 			"link_looks",
 			"looks",
 			"mentions",
+			"old_tags",
 			"prepared_finds",
 			"removals",
 			"settings",
 			"sources",
+			"tags",
 		]);
 	});
 

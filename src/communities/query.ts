@@ -95,7 +95,13 @@ export function conditions(
 		);
 	}
 	if (filters.tag !== undefined) {
-		add("id IN (SELECT community_id FROM community_tags WHERE tag = ?)", filters.tag);
+		// Links to a tag that was merged into another find the listings of that one.
+		add(
+			`id IN (SELECT community_id FROM community_tags WHERE tag = coalesce(
+				(SELECT merged_into FROM old_tags WHERE tag = ?), ?))`,
+			filters.tag,
+			filters.tag,
+		);
 	}
 	const size = sizes.find((item) => item.size === filters.size);
 	if (size?.size === "unknown") {

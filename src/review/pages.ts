@@ -12,7 +12,6 @@ import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { kinds } from "../kinds.ts";
 import { layout } from "../layout.ts";
-import { tagGroups, tagLabel } from "../tags.ts";
 import type { FindDecision } from "./decide.ts";
 import type { Problems, TypedDetails } from "./details.ts";
 import { longestName, longestSummary } from "./details.ts";
@@ -24,6 +23,8 @@ import type { Duplicate, Find, Made, Removal, Waiting } from "./queue.ts";
 import { pageSize } from "./queue.ts";
 import type { Agreement } from "./suggestion.ts";
 import { agreementPanel, scopeNames, suggestion } from "./suggestion.ts";
+import type { Tag } from "./tags.ts";
+import { byGroup, labelOf } from "./tags.ts";
 
 /** What the page says after a decision. The address only holds the word, never the text. */
 export const notices = {
@@ -36,6 +37,12 @@ export const notices = {
 	accepted: "Request accepted. The listing is off the site and won't be added again.",
 	restored: "Back in the queue. The filter won't take it out again.",
 	refused: "Request rejected. If it had hidden the listing, that is shown again.",
+	"tag-added": "Tag added.",
+	"tag-saved": "Tag saved.",
+	"tag-merged": "Merged. This tag now covers both.",
+	"tag-split": "Done. The listings that you ticked have this tag now.",
+	"tag-deleted": "Tag deleted.",
+	"group-renamed": "Group renamed.",
 } as const;
 
 export type Notice = keyof typeof notices;
@@ -82,6 +89,7 @@ const tabs = [
 	{ address: "/review/removals", label: "Removals", count: "removals" },
 	{ address: "/review/filtered", label: "Filtered", count: "filtered" },
 	{ address: "/review/decisions", label: "Decisions", count: undefined },
+	{ address: "/review/tags", label: "Tags", count: undefined },
 ] as const;
 
 export type Tab = (typeof tabs)[number]["address"];
@@ -132,7 +140,7 @@ export function shell(page: {
 	});
 }
 
-export function pages(address: Tab, page: number, hasNext: boolean): Html | false {
+export function pages(address: string, page: number, hasNext: boolean): Html | false {
 	return (
 		(page > 1 || hasNext) &&
 		html`<nav class="pages" aria-label="Pages">
@@ -297,12 +305,23 @@ function adviceLine({ advice }: Find): Html | false {
 }
 
 /** What the listing would say. A detail that we don't know is left out. */
-function detailLines({ type, language, region, summary, tags }: TypedDetails): Html {
+function detailLines(
+	{ type, language, region, summary, tags }: TypedDetails,
+	known: Array<Tag>,
+): Html {
 	const facts = [
 		["Kind", kinds.find((kind) => kind.type === type)?.label],
 		["Language", language === "" ? undefined : nameOf(languageNames, language)],
 		["Region", region === "" ? undefined : nameOf(regionNames, region)],
-		["Tags", tags === "" ? undefined : tags.split(" ").map(tagLabel).join(", ")],
+		[
+			"Tags",
+			tags === ""
+				? undefined
+				: tags
+						.split(" ")
+						.map((tag) => labelOf(known, tag))
+						.join(", "),
+		],
 	].flatMap(([label, value]) =>
 		value === undefined ? [] : [html`<li><span class="quiet">${label}:</span> ${value}</li>`],
 	);
@@ -316,13 +335,13 @@ function detailLines({ type, language, region, summary, tags }: TypedDetails): H
 }
 
 /** One find in the queue. What was prepared comes first, and the rest is folded away. */
-function findItem(find: Find): Html {
+function findItem(find: Find, tags: Array<Tag>): Html {
 	const { advice, details, url } = find;
 	const blocked = obstacle(find.obstacles);
 	return html`<li class="review-item">
 		${title(details.name || find.name, details.language || null)}
 		${url === null ? html`<p>No address, known only by name</p>` : html`<p>${outside(url)}</p>`}
-		${detailLines(details)} ${adviceLine(find)}
+		${detailLines(details, tags)} ${adviceLine(find)}
 		${blocked !== undefined && html`<p class="problem">${blocked}</p>`}
 		${
 			advice === null
@@ -387,6 +406,7 @@ function recommendedPanel({ items, until }: Recommended): Html | false {
 export function findsPage(
 	finds: Array<Find>,
 	recommended: Recommended,
+	tags: Array<Tag>,
 	waiting: Waiting,
 	page: number,
 	notice?: string,
@@ -408,7 +428,7 @@ export function findsPage(
 					finds.length === 0
 						? html`<p>No finds are waiting.</p>`
 						: html`<ul>
-								${prepared.map((find) => findItem(find))}
+								${prepared.map((find) => findItem(find, tags))}
 							</ul>`
 				}
 			</section>`
@@ -422,7 +442,7 @@ export function findsPage(
 					are filled in.
 				</p>
 				<ul>
-					${others.map((find) => findItem(find))}
+					${others.map((find) => findItem(find, tags))}
 				</ul>
 			</section>`
 		}
@@ -464,7 +484,7 @@ function problemText(name: string, problem: string | undefined): Html | false {
 }
 
 /** One box for every tag, in their groups. */
-function tagBoxes(typed: TypedDetails, problem: string | undefined): Html {
+function tagBoxes(known: Array<Tag>, typed: TypedDetails, problem: string | undefined): Html {
 	const ticked = new Set(typed.tags.split(" "));
 	return html`<fieldset
 		class="field"
@@ -472,12 +492,13 @@ function tagBoxes(typed: TypedDetails, problem: string | undefined): Html {
 	>
 		<legend>Tags (optional)</legend>
 		<p class="quiet" id="tags-hint">
-			Tick what the community is about, not everything it has a section for
+			Tick every one that fits what the community is about. Tags can overlap. You can
+			<a href="/review/tags">change the list of tags</a>.
 		</p>
 		${problemText("tags", problem)}
-		${tagGroups.map(
-			({ label: group, tags }) =>
-				html`<fieldset class="tag-group">
+		${byGroup(known).map(
+			({ group, tags }) =>
+				html`<fieldset class="ticks">
 					<legend>${group}</legend>
 					${tags.map(
 						({ tag, label }) =>
@@ -499,6 +520,7 @@ function tagBoxes(typed: TypedDetails, problem: string | undefined): Html {
 /** The details of a find, with the form that lists it. */
 export function findPage(
 	find: Find,
+	tags: Array<Tag>,
 	waiting: Waiting,
 	typed: TypedDetails = find.details,
 	problems: Problems = {},
@@ -545,7 +567,7 @@ ${typed.summary}</textarea>
 		</div>
 		${detailField("language", "Language (optional)", "A code, such as en, ja or pt-BR", 35, typed, problems)}
 		${detailField("region", "Country or region (optional)", "Two letters, such as BR. Leave it empty for a worldwide community.", 2, typed, problems)}
-		${tagBoxes(typed, problems.tags)}
+		${tagBoxes(tags, typed, problems.tags)}
 		${!canApprove && html`<p>We have no address for it and no mention that we can show, so there is nothing to base a listing on. It can only be parked.</p>`}
 		<div class="review-actions">
 			${canApprove && html`<button class="button main-button" name="decision" value="approved">${approveLabel(find)}</button>`}

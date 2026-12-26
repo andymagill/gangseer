@@ -14,6 +14,7 @@ This is the public specification. It describes the product and the method. Tunab
 ### Later
 
 - Leaderboards, once enough readings have built up
+- Highlighted tags on the site, chosen by how many communities have them and how often visitors use them
 - Owners claiming a community. At first they can only submit one or ask for its removal.
 - Single-game communities, which are saved when found but not shown
 - An interface in languages other than English
@@ -48,7 +49,14 @@ A series counts as one game. Each find gets a suggestion, multi-game, single-gam
 
 ### Tags
 
-A listing has one type but any number of tags, so that a retro forum for role-playing games can be found as both. All tags come from one public list, `src/tags.ts`, in five groups: genre, what it is played on, what people are into, how they get together, and who it is for. Meetups, tournaments and LAN parties share one tag, "in-person". Language and region are separate details, not tags. A person approves the tags of each listing.
+A listing has one type but any number of tags. Tags overlap on purpose, so that a retro forum for role-playing games can be found as both. The tags are data, not code. The owner edits them at `/review/tags`, as the collection grows:
+
+- **Add, rename and group.** A group exists as long as a tag is in it. Renaming a tag changes what people read, never the word in addresses.
+- **Merge.** Listings and waiting finds with one tag get the other, and links to the first find the second.
+- **Split.** Some listings with a tag get another one, new or not. They keep the first too, unless the owner takes it off.
+- **Delete.** The tag is taken off everything.
+
+Language and region are separate details, not tags. A person approves the tags of each listing.
 
 Adult-content communities are left out of the first release.
 
@@ -248,7 +256,8 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `community_links` | Forum, wiki, chat and other addresses for a community |
 | `mentions` | Which community mentioned a group, how, and when. The only evidence for a second-hand listing. |
 | `games`, `community_games` | Which games a community covers |
-| `community_tags` | Short labels for a community, such as "role-playing" |
+| `tags`, `old_tags` | The tags that a community can have, in groups, and which tag an older one was merged into |
+| `community_tags` | Which community has which tags |
 | `community_search` | The full-text index of names, summaries, games and tags |
 | `history` | One small row of whole numbers per reading |
 | `candidates` | Finds waiting for review, where each came from, which lane found it, the suggested scope and why, why it couldn't be opened, and the decision |

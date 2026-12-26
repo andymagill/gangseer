@@ -112,6 +112,11 @@ beforeEach(async () => {
 	);
 	await run(`INSERT INTO sources (id, name, can_display) VALUES
 		(1, 'Suggestion form', 1), (2, 'Mentions', 1)`);
+	await run("DELETE FROM tags");
+	await run(`INSERT INTO tags (tag, label, group_name) VALUES
+		('cozy', 'Cozy games', 'Genre'), ('role-playing', 'Role-playing (RPG)', 'Genre'),
+		('pc', 'PC', 'Played on'), ('in-person', 'In-person events', 'Into'),
+		('retro', 'Retro', 'Into')`);
 	await run("INSERT INTO settings VALUES ('second_hand_shown_for_days', 1000)");
 	await run(`INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES
 		(1, 'https://harbor.example/', 'harbor.example', 'Harbor', 'measured', 'listed')`);
@@ -128,11 +133,20 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-const pages = ["/review", "/review/removals", "/review/decisions", "/review/finds/1"];
+const pages = [
+	"/review",
+	"/review/removals",
+	"/review/decisions",
+	"/review/finds/1",
+	"/review/tags",
+	"/review/tags/retro",
+];
 const forms = [
 	"/review/finds/1",
 	"/review/removals",
 	"/review/undo",
+	"/review/tags",
+	"/review/tags/retro",
 	"/review/sign-out",
 	"/review/nothing-here",
 ];

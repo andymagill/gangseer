@@ -478,18 +478,22 @@ fieldset {
 	border: 0;
 }
 
-.tag-group {
+legend {
+	padding: 0;
+}
+
+.ticks {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0 18px;
 	margin-top: 6px;
 }
 
-.tag-group legend {
+.ticks legend {
 	color: var(--text-quiet);
 }
 
-.tag-group label {
+.ticks label {
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -497,7 +501,7 @@ fieldset {
 	font-weight: 400;
 }
 
-.tag-group input {
+.ticks input {
 	flex: none;
 	width: 20px;
 	height: 20px;

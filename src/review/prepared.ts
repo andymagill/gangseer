@@ -4,6 +4,7 @@ import type { FindDecision, Item } from "./decide.ts";
 import { findObstacles } from "./decide.ts";
 import type { TypedDetails } from "./details.ts";
 import { checkDetails, longestName } from "./details.ts";
+import { findTags } from "./tags.ts";
 import { canVisit, obstacle } from "./obstacle.ts";
 
 /** What to decide about a find, worked out before a person sees it. */
@@ -106,11 +107,15 @@ export async function findRecommended(db: D1Database, until?: number): Promise<R
 		.bind(until ?? null)
 		.all<{ id: number; prepared_at: number }>();
 	const ids = results.map(({ id }) => id);
-	const [prepared, obstacles] = await Promise.all([findPrepared(db, ids), findObstacles(db, ids)]);
+	const [prepared, obstacles, tags] = await Promise.all([
+		findPrepared(db, ids),
+		findObstacles(db, ids),
+		findTags(db),
+	]);
 	const items = ids.flatMap((id) => {
 		const inTheWay = obstacles.get(id);
 		const known = prepared.get(id);
-		const details = known === undefined ? undefined : checkDetails(known.details).details;
+		const details = known === undefined ? undefined : checkDetails(known.details, tags).details;
 		return inTheWay === undefined || obstacle(inTheWay) !== undefined || details === undefined
 			? []
 			: { id, details, visit: canVisit(inTheWay) };

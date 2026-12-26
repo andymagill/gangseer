@@ -1,7 +1,14 @@
 /** The row in `sources` for everything that the owner types or confirms. */
 const reviewerName = "Reviewer";
 
-const reviewer = `(SELECT id FROM sources WHERE name = '${reviewerName}')`;
+export const reviewer = `(SELECT id FROM sources WHERE name = '${reviewerName}')`;
+
+/** Makes sure that there is one. */
+export function addReviewer(db: D1Database): D1PreparedStatement {
+	return db
+		.prepare("INSERT INTO sources (name, can_display) VALUES (?, 1) ON CONFLICT DO NOTHING")
+		.bind(reviewerName);
+}
 
 /**
  * Records where the details of the listings of some finds came from. `items` is a JSON list of
@@ -23,9 +30,7 @@ export function recordSources(db: D1Database, items: string): Array<D1PreparedSt
 			ON known.community_id = listing.id AND known.detail = typed.key`;
 	const save = "ON CONFLICT DO UPDATE SET source_id = excluded.source_id";
 	return [
-		db
-			.prepare("INSERT INTO sources (name, can_display) VALUES (?, 1) ON CONFLICT DO NOTHING")
-			.bind(reviewerName),
+		addReviewer(db),
 		db
 			.prepare(
 				`INSERT INTO detail_sources (community_id, detail, source_id)

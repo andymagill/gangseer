@@ -1,5 +1,4 @@
 import { kinds } from "../kinds.ts";
-import { isTag } from "../tags.ts";
 
 export const longestName = 100;
 export const longestSummary = 300;
@@ -55,8 +54,11 @@ export function regionCode(typed: string): string | undefined {
 		: undefined;
 }
 
-/** Turns what was typed into details to save. Without them, it says what is wrong with each field. */
-export function checkDetails(typed: TypedDetails): { details?: Details; problems: Problems } {
+/** Turns what was typed into details to save, with `known` as the tags to choose from. Without them, it says what is wrong with each field. */
+export function checkDetails(
+	typed: TypedDetails,
+	known: Array<{ tag: string }>,
+): { details?: Details; problems: Problems } {
 	const problems: Problems = {};
 	const language = languageCode(typed.language);
 	const region = regionCode(typed.region);
@@ -78,7 +80,7 @@ export function checkDetails(typed: TypedDetails): { details?: Details; problems
 		problems.region = "There is no country or region with that code.";
 	}
 	const tags = [...new Set(typed.tags.split(" "))].filter((tag) => tag !== "").toSorted();
-	const unknown = tags.filter((tag) => !isTag(tag));
+	const unknown = tags.filter((word) => !known.some(({ tag }) => tag === word));
 	if (unknown.length > 0) {
 		problems.tags = `Not in the list of tags: ${unknown.join(", ")}.`;
 	}

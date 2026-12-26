@@ -7,14 +7,14 @@ const repository = "https://github.com/andymagill/gangseer";
 export function privacyPage(): string {
 	return layout({
 		title: "Privacy notice - Gangseer",
-		description: "What Gangseer keeps when you visit, suggest a community or ask for a removal.",
+		description: "What Gangseer keeps when you visit, suggest a community or report a listing.",
 		content: html`<article class="panel prose">
 			<h1>Privacy notice</h1>
 			<p class="quiet">Last changed on 26 December 2026.</p>
 			<p>
 				Gangseer is run by the Gangseer project, which develops it in the open
 				<a href="${repository}">on GitHub</a>. This page says what we keep when you visit, suggest a
-				community or ask us to remove one, and who else handles it.
+				community or report a listing, and who else handles it.
 			</p>
 			<p>
 				In short: there are no accounts, no ads and no analytics services, and we use no cookies to
@@ -83,21 +83,27 @@ export function privacyPage(): string {
 				</li>
 				<li>A person reviews the suggestion, and we keep the decision and its date.</li>
 			</ul>
-			<h2>When you ask for a removal</h2>
+			<h2>When you report a listing</h2>
 			<ul class="bullets">
-				<li>We keep the address, when the request came and what we decided.</li>
 				<li>
-					We delete your note once the request is decided. Please leave names and email addresses
-					out of it.
+					We keep which listing it is about, what you say is wrong with it, your note if you wrote
+					one, and when it arrived. We don't keep who sent it.
 				</li>
-				<li>After that we keep only the address, so that the community isn't added again.</li>
+				<li>
+					We delete the report, with your note, as soon as a person has handled it. Please leave
+					names and email addresses out of it.
+				</li>
+				<li>
+					If we take the listing down, we keep its address and the date, so that the community isn't
+					added again.
+				</li>
 			</ul>
 			<h2>The communities we list</h2>
 			<p>
 				We keep facts about communities, not about the people in them: an address, a name, a short
 				description, and counts and dates. We never store messages, usernames, member lists or
 				profiles. If a listing says something about you,
-				<a href="/remove">ask for its removal</a> or contact us as described below.
+				<a href="/report">report the listing</a> or contact us as described below.
 			</p>
 			<h2>The review queue</h2>
 			<p>

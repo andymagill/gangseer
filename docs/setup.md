@@ -115,7 +115,7 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `links_per_day` | How many communities' front pages it opens in a day to [look for links](#links-from-communities). Without it, none. |
 | `links_every_days` | Days between two looks at the links of one community. Without it, there are none. |
 | `submissions_waiting` | How many suggestions can wait for review before the form takes no more. Without it, the form takes none. |
-| `removals_per_day` | How many removal requests in 24 hours can hide a listing by themselves. Without it, every listing stays up until a person decides. |
+| `reports_waiting` | How many reports can wait before the form takes no more. Without it, the form takes none. |
 | `looks_per_day` | How many new finds the crawler takes a [first look](#filtering-finds) at in a day. Without it, or with 0, it looks at none. |
 | `filter_enabled` | 1 lets the filter take weak finds out of the queue. Without it, or with 0, the filter only notes its verdicts, which is a trial run. |
 | `filter_active_within_days` | How recent a post or comment has to be to count as recent activity |
@@ -140,8 +140,13 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `details_tries` | After how many tries in a row a detail is left alone for longer. After a refusal, that happens at once. |
 | `details_rest_days` | How long it is then left alone |
 | `details_language_words` | How many different common words of a language, from 1 to 14, a page must have before we believe the language that it claims |
+| `highlight_days` | How many days of visits to the lists of tags are kept and count. Without it, nothing is counted. Set it by itself first to collect some. |
+| `highlight_places` | How many tags the list points out, at least 2. Without it, or at 0, none. |
+| `highlight_quiet_places` | How many of those places go to tags with few visits, at least 1 |
+| `highlight_min_listings` | The fewest communities a tag must have to be pointed out |
+| `highlight_listings_weight`, `highlight_visits_weight` | How much the number of communities and the visits count for the other places |
 
-The crawler doesn't need the settings that start with `status_`, `filter_` or `details_`. While `details_per_day` is set and another one of its settings is missing or invalid, no details are filled in, and the log names the setting. While one of the four thresholds among the `filter_` settings is missing or invalid, no find is looked at or filtered.
+The crawler doesn't need the settings that start with `status_`, `filter_`, `highlight_` or `details_`. While `details_per_day` is set and another one of its settings is missing or invalid, no details are filled in, and the log names the setting. While one of the four thresholds among the `filter_` settings is missing or invalid, no find is looked at or filtered.
 
 While a `status_` setting is missing or invalid, every status shows as not yet known, and the log names the setting.
 
@@ -190,9 +195,9 @@ While `details_per_day` is above 0, the crawler also fills in missing and outdat
 INSERT INTO sources (name, can_display) VALUES ('Gangseer', 1);
 ```
 
-- It only opens the front page of measured listings that are on the site and have a row in `checks`, and never after a removal request. It skips a site while its latest check failed.
+- It only opens the front page of measured listings that are on the site and have a row in `checks`, and never after they were taken down. It skips a site while its latest check failed.
 - It takes the language, region, type, games, founding year, and links to the community's own chat and wiki, when the page states them clearly. The type and games also need the `sorting_` settings and names in the `games` table.
-- It writes summaries from those details, for second-hand groups too. When a fact in such a summary changes, the database removes the summary at once, and it is written again later.
+- It writes summaries from the tags and those details, for second-hand groups too. How each tag reads in a sentence is in `src/details/summary.ts`, by its word in addresses. Another tag, such as a new one, is left out until it is added there. When a fact in such a summary changes, the database removes the summary at once, and it is written again later.
 - `detail_status` shows when each detail was last looked for, and how many tries in a row didn't find it.
 - It fills in what is empty, and changes only what it wrote itself. A detail with another source, or with a value and no source, is a person's.
 
@@ -309,7 +314,7 @@ Nothing is read until you do all of this:
 
 - Links to the source's own site are never finds, and pages on another site are never opened.
 - A source with several rows would get several limits, so give each site one row.
-- When a visit fails, the source is left alone for a while. `problem` says why, and `retry_day` until when. `setup` means that the reader, an option or the address makes no sense. `unreadable` means that the page isn't what the reader expects. `moved` means that the address now leads to another site, whose terms you haven't read. `removed` means that the site asked to be removed.
+- When a visit fails, the source is left alone for a while. `problem` says why, and `retry_day` until when. `setup` means that the reader, an option or the address makes no sense. `unreadable` means that the page isn't what the reader expects. `moved` means that the address now leads to another site, whose terms you haven't read. `removed` means that the site was taken down from Gangseer.
 - To try again at once after fixing it:
 
   ```sql
@@ -321,7 +326,7 @@ Nothing is read until you do all of this:
 
 ### The review queue
 
-Suggestions, other finds and removal requests wait at `/review` until you decide. No public page links to it, and only someone with the key can open it.
+Suggestions, other finds and reports wait at `/review` until you decide. No public page links to it, and only someone with the key can open it.
 
 To set the key, or change it:
 
@@ -353,11 +358,12 @@ What each decision does:
 | Approve as second-hand | The same, but labeled as second-hand, with the communities that link to it. Offered for a find that the crawler can't open and that an approved community links to. |
 | Park as single-game | Saved, but not shown |
 | Reject, or adult content | Not listed, and not suggested again |
-| Accept a removal request | The listing is removed and never added again |
-| Reject a removal request | The listing is shown again if the request had hidden it |
+| Take down, for a report | The listing is off the site and isn't added again. This deletes every report about it. |
+| Close report | The report is deleted, and the listing stays as it is |
 
 - Every decision can be undone under **Decisions**. Undoing an approval hides the listing but keeps its row, so approving it again brings back the same page and history.
-- A removal request's note is deleted when you decide, and undoing can't bring it back.
+- Reports are deleted when you handle them, and undoing can't bring them back.
+- To correct a listing after a report, undo its approval, approve it again with the right details, then close the report.
 - **Approve and crawl** also adds the listing to [`checks`](#the-crawler), so the crawler takes its first reading when it next plans a day. A plain **Approve** means that the crawler can't open the find, because its site refused before or it is on a platform that is never opened. Undoing an approval deletes the row.
 - A listing that was approved before this was added, or in the console, may have no row. Its page says "No readings yet." until you add one:
 

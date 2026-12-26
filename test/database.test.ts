@@ -102,8 +102,10 @@ describe("migrations", () => {
 			"old_tags",
 			"prepared_finds",
 			"removals",
+			"reports",
 			"settings",
 			"sources",
+			"tag_visits",
 			"tags",
 		]);
 	});

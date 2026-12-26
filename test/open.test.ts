@@ -108,7 +108,7 @@ describe("open pages", () => {
 				`<${site}${address.split("?")[0]}>; rel="canonical"`,
 			);
 		}
-		const filledIn = await request("/remove?address=harbor.example");
+		const filledIn = await request("/report?address=harbor.example");
 		expect(filledIn.headers.get("Link")).toBeNull();
 		expect(filledIn.headers.get("X-Robots-Tag")).toBe("noindex");
 	});
@@ -124,7 +124,7 @@ describe("open pages", () => {
 		const internal = [...links].filter((link) => link.startsWith("/"));
 		// Filters are only linked to at the one address that isn't redirected.
 		expect(internal).toEqual(
-			expect.arrayContaining(["/communities?type=retro", "/communities?language=ja", "/about"]),
+			expect.arrayContaining(["/communities?tag=retro", "/communities?language=ja", "/about"]),
 		);
 		for (const link of internal) {
 			const [address = "", id] = link.split("#");
@@ -148,7 +148,7 @@ describe("open pages", () => {
 	it("are linked from the foot of every page", async () => {
 		for (const path of [...openAddresses, "/communities", "/communities/1", "/missing"]) {
 			const footer = /<footer>.*<\/footer>/s.exec(await (await request(path)).text())?.[0];
-			for (const link of ["/about", "/method", "/crawler", "/submit", "/remove"]) {
+			for (const link of ["/about", "/method", "/crawler", "/submit", "/report"]) {
 				expect(footer, path).toContain(`href="${link}"`);
 			}
 		}

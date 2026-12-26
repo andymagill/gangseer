@@ -6,9 +6,11 @@ import { communityListPage, secondHandListPage } from "./communities/page.ts";
 import type { FilterOptions as Options } from "./communities/filter-options.ts";
 import { findFilterOptions } from "./communities/filter-options.ts";
 import { findCommunities, pageSize } from "./communities/query.ts";
+import { countVisit, isAutomatic } from "./communities/highlights.ts";
 import { findSecondHandGroup, findSecondHandGroups, wallSize } from "./communities/second-hand.ts";
+import { findTagChoices } from "./communities/tag-choices.ts";
 import { secondHandPage } from "./communities/second-hand-page.ts";
-import { readRemoval, remove, removePage } from "./forms/remove.ts";
+import { readReport, report, reportPage } from "./forms/report.ts";
 import { submit, submitPage } from "./forms/submit.ts";
 import { notFoundPage } from "./open/not-found.ts";
 import { canonical, openPage } from "./open/pages.ts";
@@ -30,7 +32,10 @@ const securityHeaders = {
 // saved could refer to files that a newer version of the site has replaced.
 const pageCache = "public, max-age=0, s-maxage=600";
 
-const forms = new Set(["/submit", "/remove"]);
+const forms = new Set(["/submit", "/report"]);
+
+/** Where the form for reports was before. Search engines may still know it. */
+const oldReportForm = "/remove";
 
 /** In bytes. Letters outside English take up to nine in a sent form. */
 const longestForm = 10_000;
@@ -63,11 +68,12 @@ async function communityList(url: URL, env: Env, ctx: ExecutionContext): Promise
 	}
 	const today = Math.floor(Date.now() / 86_400_000);
 	const onlySecondHand = filters.evidence !== undefined;
-	const [list, heard, options] = await Promise.all([
+	const [list, heard, tags, options] = await Promise.all([
 		onlySecondHand ? undefined : findCommunities(env.DB, filters, today),
 		onlySecondHand
 			? findSecondHandGroups(env.DB, filters, today, pageSize, (filters.page - 1) * pageSize)
 			: findSecondHandGroups(env.DB, filters, today, wallSize),
+		findTagChoices(env.DB, filters, today),
 		ctx.exports.FilterOptions.fetch(new URL("/", url)).then((response) => response.json<Options>()),
 	]);
 	if ((list ?? heard).total === 0 && filters.page > 1) {
@@ -75,8 +81,8 @@ async function communityList(url: URL, env: Env, ctx: ExecutionContext): Promise
 	}
 	const body =
 		list === undefined
-			? secondHandListPage(filters, heard, options, today, lastPage)
-			: communityListPage(filters, list, heard, options, today, lastPage);
+			? secondHandListPage(filters, heard, tags, options, today, lastPage)
+			: communityListPage(filters, list, heard, tags, options, today, lastPage);
 	return page(body, { "X-Robots-Tag": "noindex" });
 }
 
@@ -95,11 +101,11 @@ async function community(id: number, env: Env): Promise<Response> {
 
 /** Shows a form, or takes in what was sent. */
 async function form(request: Request, url: URL, env: Env): Promise<Response> {
-	const removal = url.pathname === "/remove";
+	const isReport = url.pathname === "/report";
 	if (request.method !== "POST") {
-		return removal
+		return isReport
 			? page(
-					removePage(readRemoval(url.searchParams)),
+					reportPage(readReport(url.searchParams)),
 					url.search === "" ? canonical(url) : { "X-Robots-Tag": "noindex" },
 				)
 			: page(submitPage(), canonical(url));
@@ -116,7 +122,7 @@ async function form(request: Request, url: URL, env: Env): Promise<Response> {
 		return new Response("That is too much text", { status: 413, headers: securityHeaders });
 	}
 	const values = new URLSearchParams(new TextDecoder().decode(body));
-	const answer = await (removal ? remove : submit)(env.DB, values);
+	const answer = await (isReport ? report(env.DB, values, url.origin) : submit(env.DB, values));
 	const response = page(answer.body, { "Cache-Control": "no-store" });
 	return new Response(response.body, { status: answer.status, headers: response.headers });
 }
@@ -172,6 +178,18 @@ async function guardedPage(
 	// A new request, so that nothing about the visitor can end up in a cached page.
 	const cached = await ctx.exports.CommunityPages.fetch(new Request(url, { redirect: "manual" }));
 	const response = new Response(cached.body, cached);
+	const { tags, page: number } = readFilters(url.searchParams);
+	if (
+		url.pathname === "/communities" &&
+		tags.length > 0 &&
+		number === 1 &&
+		request.method === "GET" &&
+		response.status === 200 &&
+		!isAutomatic(request)
+	) {
+		// Here and not where the page is made, because most visitors get a cached one.
+		ctx.waitUntil(countVisit(env.DB, tags, Math.floor(Date.now() / 86_400_000)));
+	}
 	// Other caches on the way, such as an office proxy, must not hand the page to someone else.
 	// A page opened without the check answers a form, and the browser mustn't keep it either.
 	response.headers.set("Cache-Control", withoutCheck ? "no-store" : "private, no-cache");
@@ -183,6 +201,10 @@ export default {
 		const url = new URL(request.url);
 		if (isReview(url)) {
 			return review(request, url, env, securityHeaders);
+		}
+
+		if (url.pathname === oldReportForm) {
+			return redirect(`/report${url.search}`);
 		}
 
 		// All pages with community data are at or below /communities, which is what the check guards.

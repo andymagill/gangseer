@@ -6,7 +6,7 @@ Gangseer finds and tracks online gaming communities that the big platforms overl
 
 ## How it works
 
-1. **Find.** Gangseer collects links to communities from open directories, searches, owner submissions and other communities.
+1. **Find.** Gangseer collects links to communities from open directories, searches, suggestions and other communities.
 2. **Review.** A person approves each find before it is listed.
 3. **Measure.** A slow, polite crawler reads public totals, such as post and member counts, on a schedule.
 4. **Show.** The website shows each community's details, with the source and age of every number.

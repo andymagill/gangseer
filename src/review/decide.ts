@@ -5,7 +5,6 @@ import type { Details } from "./details.ts";
 import { recordSources } from "./sources.ts";
 
 export type FindDecision = "approved" | "parked" | "rejected" | "adult";
-export type RemovalDecision = "approved" | "rejected";
 
 /**
  * Makes a decision and everything that follows from it, or nothing at all.
@@ -37,7 +36,7 @@ export interface Obstacles {
 	canBeSecondHand: number;
 	/** Why the crawler couldn't open it, if it tried. */
 	unopened: Unopened | null;
-	/** Someone asked us to leave this community out. */
+	/** We took this community down after a report. */
 	isRemoved: number;
 	/** The listing that already has this address, unless it came from this same find. */
 	listing: number | null;
@@ -234,59 +233,59 @@ export function turnDown(
 }
 
 /**
- * Whether a listing may be on the site as far as its find is concerned. Without this, a decision
- * about a removal could show a listing whose approval was undone in the meantime.
+ * Whether a listing may be on the site as far as its find is concerned. Without this, undoing could
+ * show a listing whose approval was undone in the meantime.
  */
 const isApproved = `NOT EXISTS (
 	SELECT 1 FROM candidates WHERE community_id = communities.id AND decision <> 'approved'
 )`;
 
 /**
- * Decides a removal request. The time it was made is checked too, so that an old tab can't decide
- * a newer request for the same community, with a note that nobody has read.
+ * Takes the listing of a report off the site for good, along with every report about it. Its
+ * address stays in `removals`, so that nothing adds it again. A group known only by name has no
+ * address to keep, so this can't be done for one.
  */
-export function decideRemoval(
-	db: D1Database,
-	key: string,
-	requestedAt: number,
-	decision: RemovalDecision,
-): Promise<boolean> {
-	// listing_was stays empty when the decision doesn't change the listing.
-	const changed =
-		decision === "approved"
-			? "status <> 'removed'"
-			: "status = 'hidden' AND (SELECT hid_listing FROM removals WHERE url_key = ?1) = 1";
+export function takeDown(db: D1Database, report: number): Promise<boolean> {
+	const listing = `FROM reports JOIN communities ON communities.id = community_id
+		WHERE reports.id = ?1 AND url_key IS NOT NULL AND status <> 'removed'`;
 	return decide(db, [
+		// First, because the decision refers to it. It is undone when there is nothing to decide.
 		db
 			.prepare(
-				`INSERT INTO decisions (removal_key, decision, listing_was) VALUES (
-					(SELECT url_key FROM removals
-						WHERE url_key = ?1 AND requested_at = ?2 AND status = 'pending'),
-					?3,
-					(SELECT status FROM communities WHERE url_key = ?1 AND ${changed})
-				)`,
+				`INSERT INTO removals (url_key, status, decided_at)
+				SELECT url_key, 'approved', unixepoch() ${listing}
+				ON CONFLICT DO UPDATE SET status = 'approved', decided_at = excluded.decided_at`,
 			)
-			.bind(key, requestedAt, decision),
+			.bind(report),
 		db
 			.prepare(
-				decision === "approved"
-					? `UPDATE communities SET status = 'removed' WHERE url_key = ?1 AND ${changed}`
-					: `UPDATE communities SET status = 'listed'
-						WHERE url_key = ?1 AND ${changed} AND ${isApproved}`,
+				`INSERT INTO decisions (removal_key, decision, listing_was)
+				VALUES ((SELECT url_key ${listing}), 'approved', (SELECT status ${listing}))`,
 			)
-			.bind(key),
-		// The note may hold personal details, so it goes as soon as the request is decided.
+			.bind(report),
 		db
 			.prepare(
-				`UPDATE removals SET status = ?2, decided_at = unixepoch(), note = NULL,
-					hid_listing = iif(?2 = 'rejected', 0, hid_listing)
-				WHERE url_key = ?1`,
+				`UPDATE communities SET status = 'removed'
+				WHERE id = (SELECT community_id FROM reports WHERE id = ?)`,
 			)
-			.bind(key, decision),
+			.bind(report),
+		// Notes may hold personal details, so they go as soon as a report is handled.
+		db
+			.prepare(
+				`DELETE FROM reports
+				WHERE community_id = (SELECT community_id FROM reports WHERE id = ?)`,
+			)
+			.bind(report),
 	]);
 }
 
-/** True when no later decision was made about the same find or request. Expects `decisions AS made`. */
+/** Deletes a report and leaves its listing alone. False when it is gone already. */
+export async function closeReport(db: D1Database, report: number): Promise<boolean> {
+	const { meta } = await db.prepare("DELETE FROM reports WHERE id = ?").bind(report).run();
+	return meta.changes > 0;
+}
+
+/** True when no later decision was made about the same find or address. Expects `decisions AS made`. */
 export const isLatest = `NOT EXISTS (
 	SELECT 1 FROM decisions AS later WHERE later.id > made.id
 		AND (later.candidate_id = made.candidate_id OR later.removal_key = made.removal_key)
@@ -323,61 +322,44 @@ function undoFind(db: D1Database, made: number, id: number): Promise<boolean> {
 	]);
 }
 
-/** Makes a request wait again, with its listing as it was. Its note is gone for good. */
-function undoRemoval(
+/** Brings back a listing that was taken down, as it was before. Its reports are gone for good. */
+function undoTakeDown(
 	db: D1Database,
 	made: number,
 	key: string,
-	decision: string,
 	listingWas: string | null,
 ): Promise<boolean> {
-	const guard = db
-		.prepare(
-			`INSERT INTO decisions (removal_key, decision) VALUES ((
-				SELECT url_key FROM decisions AS made JOIN removals ON url_key = removal_key
-				WHERE made.id = ?1 AND made.decision = removals.status AND ${isLatest}
-			), 'undone')`,
-		)
-		.bind(made);
-	const reopen = "UPDATE removals SET status = 'pending', decided_at = NULL";
-	if (decision === "approved") {
-		return decide(db, [
-			guard,
-			db
-				.prepare(
-					`UPDATE communities SET status = iif(?2 = 'listed' AND NOT ${isApproved}, 'hidden', ?2)
-					WHERE url_key = ?1 AND status = 'removed' AND ?2 IS NOT NULL`,
-				)
-				.bind(key, listingWas),
-			db.prepare(`${reopen} WHERE url_key = ?`).bind(key),
-		]);
-	}
-	// The request had hidden the listing, so it hides it again.
-	const hides = `status = 'listed' AND ?2 = 'hidden'`;
 	return decide(db, [
-		guard,
 		db
 			.prepare(
-				`${reopen}, hid_listing = EXISTS (
-					SELECT 1 FROM communities WHERE url_key = ?1 AND ${hides}
-				) WHERE url_key = ?1`,
+				`INSERT INTO decisions (removal_key, decision) VALUES ((
+					SELECT url_key FROM decisions AS made JOIN removals ON url_key = removal_key
+					WHERE made.id = ?1 AND made.decision = 'approved' AND status = 'approved' AND ${isLatest}
+				), 'undone')`,
+			)
+			.bind(made),
+		db
+			.prepare(
+				`UPDATE communities SET status = iif(?2 = 'listed' AND NOT ${isApproved}, 'hidden', ?2)
+				WHERE url_key = ?1 AND status = 'removed' AND ?2 IS NOT NULL`,
 			)
 			.bind(key, listingWas),
 		db
-			.prepare(`UPDATE communities SET status = 'hidden' WHERE url_key = ?1 AND ${hides}`)
-			.bind(key, listingWas),
+			.prepare(
+				"UPDATE removals SET status = 'rejected', decided_at = unixepoch() WHERE url_key = ?",
+			)
+			.bind(key),
 	]);
 }
 
 /** Undoes a decision, going by its row in `decisions`. False when there is nothing left to undo. */
 export async function undo(db: D1Database, made: number): Promise<boolean> {
 	const row = await db
-		.prepare("SELECT candidate_id, removal_key, decision, listing_was FROM decisions WHERE id = ?")
+		.prepare("SELECT candidate_id, removal_key, listing_was FROM decisions WHERE id = ?")
 		.bind(made)
 		.first<{
 			candidate_id: number | null;
 			removal_key: string | null;
-			decision: string;
 			listing_was: string | null;
 		}>();
 	if (row === null) {
@@ -386,8 +368,5 @@ export async function undo(db: D1Database, made: number): Promise<boolean> {
 	if (row.candidate_id !== null) {
 		return undoFind(db, made, row.candidate_id);
 	}
-	return (
-		row.removal_key !== null &&
-		undoRemoval(db, made, row.removal_key, row.decision, row.listing_was)
-	);
+	return row.removal_key !== null && undoTakeDown(db, made, row.removal_key, row.listing_was);
 }

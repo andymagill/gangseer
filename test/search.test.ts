@@ -248,10 +248,9 @@ describe("search and filters", () => {
 		await add(1, "Lantern One");
 		await add(2, "Lantern Two");
 		await add(3, "Dice Three");
-		await run("UPDATE communities SET type = 'lan', language = 'pt-BR', members = 5 WHERE id > 1");
+		await run("UPDATE communities SET language = 'pt-BR', members = 5 WHERE id > 1");
 		await run("INSERT INTO community_tags VALUES (2, 'co-op'), (3, 'co-op')");
 		for (const [name, value] of [
-			["type", "lan"],
 			["language", "pt"],
 			["size", "small"],
 			["tag", "co-op"],
@@ -261,8 +260,8 @@ describe("search and filters", () => {
 	});
 
 	it("have one address, with the page", () => {
-		expect(address({ page: "2", type: "retro", q: "  star \n ferry " })).toBe(
-			"/communities?q=star+ferry&type=retro&page=2",
+		expect(address({ page: "2", tag: "retro", q: "  star \n ferry " })).toBe(
+			"/communities?q=star+ferry&tag=retro&page=2",
 		);
 		expect(address({ q: "star", sort: "match" })).toBe("/communities?q=star");
 		expect(address({ q: "star", sort: "latest" })).toBe("/communities?q=star&sort=latest");
@@ -402,10 +401,10 @@ describe("search on the page", () => {
 	});
 
 	it("says which filters are still on when nothing is found, and how to go on", async () => {
-		const body = await open("/communities?q=%3Cb%3Ezebra&type=retro&language=de");
+		const body = await open("/communities?q=%3Cb%3Ezebra&language=de&tag=retro");
 		expect(body).toContain("Nothing here matches “<bdi>&lt;b&gt;zebra</bdi>”.");
-		expect(body).toContain("Kind: Retro, Language: German.");
+		expect(body).toContain("Tags: retro, Language: German.");
 		expect(body).toContain('href="/communities?q=%3Cb%3Ezebra"');
-		expect(body).toContain('href="/communities?type=retro&amp;language=de"');
+		expect(body).toContain('href="/communities?language=de&amp;tag=retro"');
 	});
 });

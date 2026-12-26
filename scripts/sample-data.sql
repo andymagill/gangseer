@@ -13,6 +13,7 @@ DELETE FROM link_looks;
 DELETE FROM community_links;
 DELETE FROM looks;
 DELETE FROM decisions;
+DELETE FROM prepared_finds;
 DELETE FROM candidates;
 DELETE FROM detail_status;
 DELETE FROM detail_sources;

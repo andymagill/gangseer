@@ -8,6 +8,7 @@ import {
 	regionNames,
 	webHost,
 } from "../communities/format.ts";
+import { problems } from "../forms/report.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { kinds } from "../kinds.ts";
@@ -19,7 +20,7 @@ import { mentionPanel } from "./mentioned.ts";
 import { madeByFilter } from "./filter.ts";
 import { canVisit, findStatuses, hasEvidence, obstacle } from "./obstacle.ts";
 import type { Recommended } from "./prepared.ts";
-import type { Duplicate, Find, Made, Removal, Waiting } from "./queue.ts";
+import type { Duplicate, Find, Made, Waiting, WaitingReport } from "./queue.ts";
 import { pageSize } from "./queue.ts";
 import type { Agreement } from "./suggestion.ts";
 import { agreementPanel, scopeNames, suggestion } from "./suggestion.ts";
@@ -33,10 +34,10 @@ export const notices = {
 	parked: "Parked. It is saved as a single-game community and not shown.",
 	rejected: "Rejected.",
 	adult: "Marked as adult content. It is not listed.",
-	undone: "Undone. It is waiting for a decision again.",
-	accepted: "Request accepted. The listing is off the site and won't be added again.",
+	undone: "Undone. A find waits for a decision again, and a listing is as it was.",
+	"taken-down": "Taken down. The listing is off the site and won't be added again.",
 	restored: "Back in the queue. The filter won't take it out again.",
-	refused: "Request rejected. If it had hidden the listing, that is shown again.",
+	closed: "Report closed. The listing stays as it is.",
 	"tag-added": "Tag added.",
 	"tag-saved": "Tag saved.",
 	"tag-merged": "Merged. This tag now covers both.",
@@ -86,7 +87,7 @@ export function messagePage(title: string, text: string, back = "/review"): stri
 
 const tabs = [
 	{ address: "/review", label: "Finds", count: "finds" },
-	{ address: "/review/removals", label: "Removals", count: "removals" },
+	{ address: "/review/reports", label: "Reports", count: "reports" },
 	{ address: "/review/filtered", label: "Filtered", count: "filtered" },
 	{ address: "/review/decisions", label: "Decisions", count: undefined },
 	{ address: "/review/tags", label: "Tags", count: undefined },
@@ -183,7 +184,7 @@ function named(name: string, language: string | null): Html {
 	return html`<bdi ${language !== null && html` lang="${language}"`}>${name}</bdi>`;
 }
 
-const kindsOfDuplicate = { listing: "Listing", find: "Find", removal: "Removal request" };
+const kindsOfDuplicate = { listing: "Listing", find: "Find", removal: "Taken down" };
 
 function duplicate(known: Duplicate): Html {
 	const status =
@@ -613,78 +614,73 @@ ${typed.summary}</textarea>
 	});
 }
 
-/** What a request did to the listing, and what deciding it does. */
-function removalState(removal: Removal): string {
-	switch (removal.status) {
-		case null:
-			return "We have no listing at this address. Accepting the request keeps it from being added later.";
-		case "listed":
-			return "The listing is still on the site. Accepting the request takes it off.";
-		case "hidden":
-			return removal.hid_listing === 1
-				? "The request hid the listing. Rejecting the request shows it again."
-				: "The listing was already hidden before the request.";
-		default:
-			return `The listing is not on the site: it is ${removal.status}.`;
-	}
-}
-
-export function removalsPage(
-	removals: Array<Removal>,
+export function reportsPage(
+	reports: Array<WaitingReport>,
 	waiting: Waiting,
 	page: number,
 	notice?: string,
 ): string {
 	return shell({
-		tab: "/review/removals",
-		title: "Removal requests",
-		lead: html`${howMany(waiting.removals, "removal request", "removal requests")} The note is
-		deleted as soon as you decide, so check it first. Undoing can't bring it back. ${delay}`,
+		tab: "/review/reports",
+		title: "Reports",
+		lead: html`${howMany(waiting.reports, "report", "reports")} Nothing changes until you decide.
+			Both buttons delete the report and its note for good. To correct a listing, undo its approval
+			under <a href="/review/decisions">Decisions</a> and approve it again with the right details,
+			or change it in the database. Then close the report. ${delay}`,
 		waiting,
 		notice,
-		moreFonts: anyNeedMoreFonts(removals.flatMap(({ name, note }) => [name, note])),
-		content: html`<section class="panel" aria-labelledby="removals">
-				<h2 id="removals">Oldest first</h2>
-				${removals.length === 0 && html`<p>No requests are waiting.</p>`}
+		moreFonts: anyNeedMoreFonts(reports.flatMap(({ name, note }) => [name, note])),
+		content: html`<section class="panel" aria-labelledby="reports">
+				<h2 id="reports">Oldest first</h2>
+				${reports.length === 0 && html`<p>No reports are waiting.</p>`}
 				<ul>
-					${removals.map((removal) => {
-						const what = forWhat(removal.name, removal.url_key);
+					${reports.map((report) => {
+						const what = forWhat(report.name, report.url);
 						return html`<li class="review-item">
-							${title(removal.name ?? removal.url_key, removal.language)}
-							<p>${outside(removal.url ?? `https://${removal.url_key}`)}</p>
-							<p class="quiet">Asked on ${date(removal.requested_at)}</p>
-							<p>${removalState(removal)}</p>
+							${title(report.name, report.language)}
+							<p><strong>${problems[report.problem]}</strong></p>
 							${
-								removal.note === null
-									? html`<p>No note on how to check it.</p>`
-									: html`<div>
-											<h4>How to check it</h4>
-											<p dir="auto">${removal.note}</p>
-										</div>`
+								report.note === null
+									? html`<p class="quiet">No note.</p>`
+									: html`<p dir="auto">${report.note}</p>`
 							}
-							<form class="review-actions" method="post" action="/review/removals">
-								<input type="hidden" name="key" value="${removal.url_key}" />
-								<input type="hidden" name="requested" value="${removal.requested_at}" />
-								<button class="button" name="decision" value="approved">Accept${what}</button>
-								<button class="button" name="decision" value="rejected">Reject${what}</button>
+							<p class="quiet">
+								Reported on ${date(report.reported_at)}.
+								${
+									report.status === "listed"
+										? html`<a href="/communities/${report.community_id}">See its page</a>`
+										: `The listing is not on the site: it is ${report.status}.`
+								}
+							</p>
+							${report.url !== null && html`<p>${outside(report.url)}</p>`}
+							${
+								report.url === null &&
+								html`<p>
+									It has no address, so it can't be taken down here. Undo its approval under
+									Decisions and reject the find instead.
+								</p>`
+							}
+							<form class="review-actions" method="post" action="/review/reports">
+								<input type="hidden" name="report" value="${report.id}" />
+								${
+									report.url !== null &&
+									html`<button class="button" name="decision" value="take-down">
+										Take down${what}
+									</button>`
+								}
+								<button class="button" name="decision" value="close">Close report${what}</button>
 							</form>
 						</li>`;
 					})}
 				</ul>
 			</section>
-			${pages("/review/removals", page, page * pageSize < waiting.removals)}`,
+			${pages("/review/reports", page, page * pageSize < waiting.reports)}`,
 	});
 }
 
 function madeText({ decision, is_removal: isRemoval }: Made): string {
 	if (isRemoval === 1) {
-		return {
-			approved: "Removal request accepted",
-			rejected: "Removal request rejected",
-			undone: "Removal request put back",
-			parked: "",
-			adult: "",
-		}[decision];
+		return decision === "undone" ? "Put back on the site" : "Taken down after a report";
 	}
 	return {
 		approved: "Approved",
@@ -706,8 +702,8 @@ export function decisionsPage(
 	return shell({
 		tab: "/review/decisions",
 		title: "Decisions",
-		lead: html`Undo puts a find back in the queue and takes its listing off the site, or makes a
-		removal request wait again with its listing as it was. ${delay}`,
+		lead: html`Undo puts a find back in the queue and takes its listing off the site, or brings back
+		a listing that was taken down. ${delay}`,
 		waiting,
 		notice,
 		moreFonts: anyNeedMoreFonts(shown.map(({ name }) => name)),

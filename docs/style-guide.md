@@ -81,25 +81,27 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 
 **Status.** The word, such as "Status: Steady", after a small square lamp: full and lime for growing, full and amber for steady, half full for quiet, and empty for dormant and archived. An unknown status says "Not yet known" and has no lamp.
 
-**Community row.** An icon for the kind of group, the name, one sentence, then the kind, language and region. The activity bar sits on the right, or below on a phone.
+**Community row.** An icon for its most telling tag, or a coin, then the name, one sentence, the tags, and the language and region. The activity bar sits on the right, or below on a phone.
 
 **Poster.** Second-hand groups appear as paper posters on a brick wall, under the heading "Word on the street". The section always says "Second-hand: we have not seen these groups ourselves." A poster names who mentioned the group and when. It never has a bar, a number or a status.
+
+**Tag.** A flat box in the sunken color with the tag's name, and in the list how many communities it would leave. A picked tag has the selected color and a cross, and pressing it takes the tag off. On a phone each group of tags is one row that scrolls sideways.
 
 **Text page.** One panel with lines of at most 42 rem, for pages that people read from top to bottom, such as the one about the crawler.
 
 **Footer.** Plain links in white, directly on the page background, on every page.
 
-**Icon.** 16 by 16 pixels, shown at 32 or 48. There is one for each kind of group in [`assets/icons`](../assets/icons).
+**Icon.** 16 by 16 pixels, shown at 32 or 48. They are in [`assets/icons`](../assets/icons).
 
 ## The street
 
 The header is a small city that runs on its own. The full behavior is in [#40](https://github.com/andymagill/gangseer/issues/40) and the sound in [#41](https://github.com/andymagill/gangseer/issues/41).
 
-- Each of the eight storefronts stands for one kind of group.
+- Each of the eight storefronts stands for one of the shortcuts on the home page. `src/starts.ts` has the list.
 - The header is about 350 pixels tall on a laptop. Keep the sky short.
 - The clock is part of the city, on the pizza shop's roof. The status label sits at the bottom left, as white text with a dark outline and no box. Pause and sound sit at the bottom right.
 - On narrow screens the menu moves below the street, so that it does not cover the clock and the billboard.
-- Clicking a storefront follows the page's own link to that kind of group, so the street never does anything that the links can't.
+- Clicking a storefront follows the page's own link to the same list, so the street never does anything that the links can't.
 - The city's hour, weather, view, pause button and sound carry over from page to page during a visit. Switching between day and night moves the city to that time.
 - The header shows a still picture of the street until the moving one is ready, or if it can't run.
 - New characters come from an established sprite artist, with a license that allows reuse. Do not draw them for the project.

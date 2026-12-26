@@ -3,8 +3,8 @@ import { findCredits } from "./credits.ts";
 import type { Filters } from "./filters.ts";
 import { conditions, listed, pageSize, shown } from "./query.ts";
 import { matches, matchOrder, matchValues, readSearch } from "./search.ts";
-import type { Topics } from "./topics.ts";
-import { findTopics } from "./topics.ts";
+import type { TagName, Topics } from "./topics.ts";
+import { findTagsOf, findTopics } from "./topics.ts";
 
 /** How many posters fit under a list of measured communities. */
 export const wallSize = 6;
@@ -23,7 +23,7 @@ export interface SecondHandGroup {
 	url: string | null;
 	name: string;
 	summary: string | null;
-	type: string | null;
+	tags: Array<TagName>;
 	language: string | null;
 	region: string | null;
 	/** The latest mention. */
@@ -65,11 +65,14 @@ function recentlyHeard(where = "true"): string {
 		HAVING heard_day >= ? - (SELECT value FROM settings WHERE name = 'second_hand_shown_for_days')`;
 }
 
-/** Everything that a list can show, measured or not. The parameter is today. */
-export const shownAnywhere = `(${shown} OR ${secondHand} AND communities.id IN (
-	SELECT group_id FROM (${recentlyHeard()})))`;
+/** The second-hand groups that a list can show. The parameter is today. */
+export const shownSecondHand = `${secondHand} AND communities.id IN (
+	SELECT group_id FROM (${recentlyHeard()}))`;
 
-interface Row extends Omit<SecondHandGroup, "heard" | "heardFromOthers"> {
+/** Everything that a list can show, measured or not. The parameter is today. */
+export const shownAnywhere = `(${shown} OR ${shownSecondHand})`;
+
+interface Row extends Omit<SecondHandGroup, "heard" | "heardFromOthers" | "tags"> {
 	heard_day: number;
 	heard_from: number;
 	heard_name: string;
@@ -96,7 +99,7 @@ async function find(
 			`WITH ${search === undefined ? "" : `${matches},`}
 			heard AS (${heard.sql}),
 			found AS (
-				SELECT id, url, name, summary, type, language, region, heard_day, heard_from, mentions,
+				SELECT id, url, name, summary, language, region, heard_day, heard_from, mentions,
 					${search === undefined ? "" : "exact, named, relevance,"} count(*) OVER () AS total
 				FROM heard CROSS JOIN communities ON id = group_id
 				${search === undefined ? "" : "JOIN matches ON match_id = id"}
@@ -115,6 +118,10 @@ async function find(
 			offset,
 		)
 		.all<Row>();
+	const tags = await findTagsOf(
+		db,
+		results.map(({ id }) => id),
+	);
 	return {
 		total: results[0]?.total ?? 0,
 		groups: results.map((row) => ({
@@ -122,7 +129,7 @@ async function find(
 			url: row.url,
 			name: row.name,
 			summary: row.summary,
-			type: row.type,
+			tags: tags.get(row.id) ?? [],
 			language: row.language,
 			region: row.region,
 			heard: {
@@ -186,7 +193,7 @@ export async function findSecondHandGroup(
 ): Promise<SecondHandDetails | null> {
 	const group = await db
 		.prepare(
-			`SELECT id, url, name, summary, type, language, region FROM communities
+			`SELECT id, url, name, summary, language, region FROM communities
 			WHERE id = ? AND ${secondHand}
 				AND id IN (SELECT group_id FROM (${recentlyHeard("community_id = ?")}))`,
 		)

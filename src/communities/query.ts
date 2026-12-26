@@ -7,6 +7,8 @@ import { findReadings } from "./history.ts";
 import { recentAverage, totalHeldUntil } from "./readings.ts";
 import { matches, matchOrder, matchValues, readSearch } from "./search.ts";
 import type { Status } from "./signals.ts";
+import type { TagName } from "./topics.ts";
+import { findTagsOf } from "./topics.ts";
 import { calculateSignals, findStatus } from "./signals.ts";
 
 export const pageSize = 25;
@@ -30,7 +32,7 @@ export interface Community {
 	url: string;
 	name: string;
 	summary: string | null;
-	type: string | null;
+	tags: Array<TagName>;
 	language: string | null;
 	region: string | null;
 	members: number | null;
@@ -77,9 +79,6 @@ export function conditions(
 		values.push(...bound);
 	};
 
-	if (filters.type !== undefined) {
-		add("type = ?", filters.type);
-	}
 	// 'pt' also finds 'pt-BR'. The character after '-' is '.', so this range can use an index.
 	for (const column of ["language", "region"] as const) {
 		const code = filters[column];
@@ -94,13 +93,13 @@ export function conditions(
 			filters.game,
 		);
 	}
-	if (filters.tag !== undefined) {
+	for (const tag of filters.tags) {
 		// Links to a tag that was merged into another find the listings of that one.
 		add(
 			`id IN (SELECT community_id FROM community_tags WHERE tag = coalesce(
 				(SELECT merged_into FROM old_tags WHERE tag = ?), ?))`,
-			filters.tag,
-			filters.tag,
+			tag,
+			tag,
 		);
 	}
 	const size = sizes.find((item) => item.size === filters.size);
@@ -126,7 +125,7 @@ export async function findCommunities(
 	const found = db
 		.prepare(
 			`${search === undefined ? "" : `WITH ${matches}`}
-			SELECT id, url, name, summary, type, language, region, members, last_post_day,
+			SELECT id, url, name, summary, language, region, members, last_post_day,
 				posts_total, last_checked_at, ${readingState} AS reading, count(*) OVER () AS total
 			FROM communities ${search === undefined ? "" : "JOIN matches ON match_id = id"}
 			WHERE ${where}
@@ -139,7 +138,7 @@ export async function findCommunities(
 			(filters.page - 1) * pageSize,
 		)
 		.all<
-			Omit<Community, "postsPerDay" | "status"> & {
+			Omit<Community, "postsPerDay" | "status" | "tags"> & {
 				posts_total: number | null;
 				last_checked_at: number | null;
 				total: number;
@@ -148,8 +147,9 @@ export async function findCommunities(
 	const [{ results }, settings] = await Promise.all([found, readStatusSettings(db)]);
 
 	const ids = results.map(({ id }) => id);
-	const [readings, credits] = await Promise.all([
+	const [readings, tags, credits] = await Promise.all([
 		findReadings(db, ids, today),
+		findTagsOf(db, ids),
 		findCredits(db, { listings: ids }),
 	]);
 	return {
@@ -160,6 +160,7 @@ export async function findCommunities(
 			const average = recentAverage(own, totalHeldUntil(row), today);
 			return {
 				...community,
+				tags: tags.get(row.id) ?? [],
 				postsPerDay: average?.postsPerDay ?? null,
 				status: findStatus(calculateSignals(row, own, average), checkedAt, today, settings),
 			};

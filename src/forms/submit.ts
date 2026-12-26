@@ -36,9 +36,7 @@ export function submitPage(
 		description: "Suggest an online gaming community for Gangseer to list.",
 		content: html`<section class="panel intro">
 			<h1>Suggest a community</h1>
-			<p>
-				Know a gaming community that we're missing? Send us its address. You don't have to run it.
-			</p>
+			<p>Know a gaming community that we're missing? Send us its address.</p>
 			<form class="form" method="post" action="/submit#main">
 				${addressField(suggestion.address, problem)}
 				<div class="field">
@@ -64,8 +62,8 @@ export function submitPage(
 				<li>We keep the address and name of the community. We don't ask who you are.</li>
 			</ul>
 			<p>
-				Do you run a community that shouldn't be here?
-				<a href="/remove">Ask us to remove it</a>.
+				Is something wrong with a community that is already here?
+				<a href="/report">Report the listing</a>.
 			</p>
 		</section>`,
 	});
@@ -109,7 +107,7 @@ async function findKnown(db: D1Database, key: string): Promise<Known | null> {
 /** Why an address can't be suggested, if it is one we know. */
 function knownProblem({ id, isShown, decision, removal }: Known): Html | string | undefined {
 	if (removal !== null && removal !== "rejected") {
-		return "We were asked to leave this community out.";
+		return "We decided to leave this community out.";
 	}
 	if (id !== null) {
 		return isShown === 1

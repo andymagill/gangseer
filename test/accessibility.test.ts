@@ -60,7 +60,9 @@ beforeAll(async () => {
 	await applyD1Migrations(db, inject("migrations"));
 	const statements = [
 		`INSERT INTO settings VALUES ('second_hand_shown_for_days', 1000),
-			('submissions_waiting', 50), ('removals_per_day', 50)`,
+			('submissions_waiting', 50), ('reports_waiting', 50), ('highlight_days', 9),
+			('highlight_places', 2), ('highlight_quiet_places', 1), ('highlight_min_listings', 1),
+			('highlight_listings_weight', 3), ('highlight_visits_weight', 4)`,
 		`INSERT INTO sources (id, name, credit_text, can_display) VALUES
 			(1, 'Suggestion form', NULL, 1), (2, 'Open list', 'Links from the Open list', 1)`,
 		`INSERT INTO tags (tag, label, group_name) VALUES
@@ -95,7 +97,7 @@ beforeAll(async () => {
 			'retro', 'de', 'AT', '["retro"]')`,
 		`INSERT INTO looks (candidate_id, looked_at, verdict, reason, pages, latest_day, filtered_at)
 			VALUES (4, unixepoch(), 'drop', 'too-quiet', 2, ${today - 400}, unixepoch())`,
-		"INSERT INTO removals (url_key, note) VALUES ('souk.example', 'Our front page says so.')",
+		"INSERT INTO reports (community_id, problem, note) VALUES (3, 'gone', 'It has closed.')",
 	];
 	await db.batch(statements.map((sql) => db.prepare(sql)));
 	const signedIn = await post("/review/sign-in", { key });
@@ -111,7 +113,7 @@ afterEach(() => {
 });
 
 describe("accessibility", () => {
-	it.each([...openAddresses, "/remove?address=https%3A%2F%2Fharbor.example%2F"])(
+	it.each([...openAddresses, "/report?address=https%3A%2F%2Fharbor.example%2F"])(
 		"of the open page %s",
 		async (path) => {
 			await expectNoProblems(await send(path), path);
@@ -126,7 +128,7 @@ describe("accessibility", () => {
 
 	it.each([
 		["/communities", "a list"],
-		["/communities?type=retro&sort=name", "a filtered list"],
+		["/communities?tag=retro&sort=name", "a filtered list"],
 		["/communities?q=nothing+like+this", "an empty list"],
 		["/communities?evidence=second-hand", "the second-hand groups"],
 		["/communities/1", "a community with readings"],
@@ -138,11 +140,15 @@ describe("accessibility", () => {
 		await expectNoProblems(response, path);
 	});
 
+	it("covers the tags that the list points out", async () => {
+		expect(await (await send("/communities")).text()).toContain("Worth a look");
+	});
+
 	it.each([
 		["/submit", { address: "not an address" }, 422],
 		["/submit", { address: "https://tin.example/" }, 409],
-		["/remove", { address: "not an address", note: "" }, 422],
-		["/remove", { address: "https://harbor.example/", note: "It's ours." }, 200],
+		["/report", { address: "not an address", note: "" }, 422],
+		["/report", { address: "https://harbor.example/", problem: "wrong", note: "Old name." }, 200],
 	])("of the answer to %s with %o", async (path, fields, status) => {
 		const response = await post(path, fields);
 		expect(response.status).toBe(status);
@@ -161,7 +167,7 @@ describe("accessibility", () => {
 		"/review",
 		"/review/finds/1",
 		"/review/finds/2",
-		"/review/removals",
+		"/review/reports",
 		"/review/decisions",
 		"/review/filtered",
 		"/review/tags",

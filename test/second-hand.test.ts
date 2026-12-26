@@ -101,11 +101,9 @@ describe("second-hand groups", () => {
 	});
 
 	it.each([
-		["type=clan", [11]],
 		["language=pt", [11]],
 		["tag=co-op", [11]],
-		["type=genre", [12]],
-		["type=retro", []],
+		["tag=retro", []],
 		["size=unknown", []],
 	])("follow the filters: %s", async (query, expected) => {
 		expect(await ids(query)).toEqual(expected);
@@ -127,9 +125,9 @@ describe("second-hand groups", () => {
 
 describe("second-hand address", () => {
 	it("leaves out the size and sorting, which need numbers", () => {
-		const query = "evidence=second-hand&type=clan&size=small&sort=members&page=2";
+		const query = "evidence=second-hand&tag=co-op&size=small&sort=members&page=2";
 		expect(listAddress(readFilters(new URLSearchParams(query)))).toBe(
-			"/communities?evidence=second-hand&type=clan&page=2",
+			"/communities?evidence=second-hand&tag=co-op&page=2",
 		);
 	});
 

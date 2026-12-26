@@ -2,6 +2,7 @@ import { applyD1Migrations } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, inject, it } from "vite-plus/test";
 import { findFilterOptions } from "../src/communities/filter-options.ts";
+import { findTagChoices } from "../src/communities/tag-choices.ts";
 import { readFilters } from "../src/communities/filters.ts";
 import { findCommunities } from "../src/communities/query.ts";
 import { findSecondHandGroup, findSecondHandGroups } from "../src/communities/second-hand.ts";
@@ -147,7 +148,7 @@ describe("credits", () => {
 				expect(body).toContain(`${license}Moon License</a>`);
 			}
 			expect((await page("/communities/2")).body).not.toContain(credit);
-			expect((await page("/communities?type=genre")).body).not.toContain(credit);
+			expect((await page("/communities?region=JP")).body).not.toContain(credit);
 		},
 	);
 
@@ -255,7 +256,6 @@ describe("credits", () => {
 /** Each detail with its text on pages, and a filter or search that would give it away. */
 const facts = [
 	["summary", "Old zeppelins", "q=zeppelins"],
-	["type", "Retro, German", "type=retro"],
 	["language", "German, Austria", "language=de"],
 	["region", ", Austria", "region=AT"],
 	["games", "Mudlark", "game=Mudlark"],
@@ -263,6 +263,9 @@ const facts = [
 	["tags", "modding", "tag=modding"],
 	["tags", "modding", "q=modding"],
 ] as const;
+
+/** The type is on no page, but the rules hold for it too. */
+const details = ["type", ...facts.map(([detail]) => detail)];
 
 describe("a source that is not for display", () => {
 	it.each(facts)("keeps its %s (%s) off pages and out of %s", async (detail, text, query) => {
@@ -285,7 +288,7 @@ describe("a source that is not for display", () => {
 	});
 
 	it("takes its facts with it when the rule changes later", async () => {
-		for (const [detail] of facts) {
+		for (const detail of details) {
 			await record(1, detail, quiet);
 		}
 		const all = `SELECT type, language, region, summary, (SELECT count(*) FROM community_games),
@@ -299,13 +302,19 @@ describe("a source that is not for display", () => {
 	});
 
 	it("adds nothing to the choices for the filters", async () => {
-		for (const detail of ["language", "region", "games", "tags"]) {
+		await run("INSERT OR IGNORE INTO tags VALUES ('modding', 'Modding', 'Into')");
+		const offered = async (): Promise<Array<string>> => {
+			const choices = await findTagChoices(db, readFilters(new URLSearchParams()), today);
+			return choices.offered.map(({ tag }) => tag);
+		};
+		expect(await offered()).toEqual(["modding"]);
+		for (const detail of ["language", "region", "tags"]) {
 			await record(1, detail, closed);
 		}
-		const { languages, regions, games, tags } = await findFilterOptions(db, today);
+		const { languages, regions } = await findFilterOptions(db, today);
 		expect(languages.toSorted()).toEqual(["en", "fr"]);
 		expect(regions.toSorted()).toEqual(["BE", "NZ"]);
-		expect([...games, ...tags]).toEqual([]);
+		expect(await offered()).toEqual([]);
 	});
 
 	it("doesn't move a listing up in a search", async () => {
@@ -328,7 +337,7 @@ describe("a source that is not for display", () => {
 		expect(await ids("")).toEqual([2]);
 		expect(await ids("q=harbor")).toEqual([]);
 		expect((await page("/communities/2")).body).not.toContain("Moonlit");
-		expect(await findFilterOptions(db, today)).toMatchObject({ languages: ["en"], games: [] });
+		expect(await findFilterOptions(db, today)).toMatchObject({ languages: ["en"] });
 
 		await record(1, detail, open);
 		expect(await ids("q=harbor")).toEqual([1]);
@@ -349,7 +358,7 @@ describe("a source that is not for display", () => {
 	});
 
 	it("can't get a new value without a new source", async () => {
-		for (const [detail] of facts) {
+		for (const detail of details) {
 			await record(1, detail, closed);
 		}
 		for (const change of [

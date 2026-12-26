@@ -18,13 +18,6 @@ const pageDetails = new Set<Detail>(["type", "language", "region", "games", "lin
 /** The site doesn't want this visit, so it is left alone for as long as possible. */
 const refusals = new Set<Problem>(["robots", "login", "bot-check", "refused"]);
 
-/** Something to write a summary from. */
-const facts = new Set<Detail>(["type", "language", "region", "games"]);
-
-function hasFacts({ details }: FoundListing): boolean {
-	return details.some(({ detail, known }) => known && facts.has(detail));
-}
-
 /** Leaves out links to groups that asked to be left out. */
 async function withoutRemoved(db: D1Database, found: Found): Promise<Found> {
 	const { links, ...others } = found;
@@ -105,7 +98,7 @@ export const fillDetails: ErrandKind = {
 		const summaries = work
 			.filter(
 				({ listing, wanted }) =>
-					!visited.has(listing.id) && wanted.includes("summary") && hasFacts(listing),
+					!visited.has(listing.id) && wanted.includes("summary") && listing.hasSubject,
 			)
 			.slice(0, limit);
 		await writeSummaries(

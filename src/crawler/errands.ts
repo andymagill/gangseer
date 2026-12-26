@@ -31,7 +31,7 @@ export interface ErrandKind {
 	 * zero, the kind is switched off. It also needs the crawler itself to be on.
 	 */
 	perDay: string;
-	/** What to do today, at most `limit`. Leave out every community that asked to be removed. */
+	/** What to do today, at most `limit`. Leave out every community that was taken down. */
 	plan(db: D1Database, today: number, limit: number): Promise<Array<Errand>>;
 	/**
 	 * Called before each request for an errand, including those for robots.txt and after a redirect,

@@ -85,8 +85,8 @@ Disallow: /</code></pre>
 			<h2>If your community is listed</h2>
 			<p>
 				Keeping the crawler out stops new readings, but the listing stays with the last numbers we
-				read. To take the listing down as well, <a href="/remove">ask us to remove it</a>. That also
-				stops the visits. <a href="/method">How it works</a> explains what we do with the numbers.
+				read. <a href="/method">How it works</a> explains what we do with the numbers. If something
+				in the listing is wrong, <a href="/report">report it</a>.
 			</p>
 			<h2>Something looks wrong?</h2>
 			<p>

@@ -90,8 +90,8 @@ export function termsPage(): string {
 			</p>
 			<h2>If you run a community</h2>
 			<p>
-				You can <a href="/remove">ask us to remove it</a>. Our crawler then stops visiting your
-				site, and the community isn't added again.
+				If something in your listing is wrong, <a href="/report">report it</a>, and a person will
+				look. To keep our crawler off your site, see <a href="/crawler">how to keep it out</a>.
 			</p>
 			<h2>Changes</h2>
 			<p>

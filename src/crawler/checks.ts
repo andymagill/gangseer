@@ -21,7 +21,7 @@ export interface Reading {
 	newTopics?: number;
 }
 
-// A community that asked to be removed is left alone from that moment, before anyone reviews it.
+// A community that was taken down is left alone.
 const due = `FROM checks JOIN communities ON communities.id = checks.community_id
 	WHERE status IN ('listed', 'hidden') AND evidence = 'measured'
 	AND coalesce(retry_day, last_checked_at / ${secondsPerDay} + every_days, 0) <= ?1

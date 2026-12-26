@@ -99,9 +99,11 @@ describe("the list of tags", () => {
 	it("shows each group with what has the tag", async () => {
 		const body = await read("/review/tags");
 		expect(body).toMatch(/<h2>Genre<\/h2>.*Racing.*Simulation.*<h2>Into<\/h2>.*Retro/);
-		expect(body).toContain(
-			'<a href="/review/tags/simulation">Simulation</a> <span class="quiet">3 listings and 1 waiting find</span>',
+		expect(body).toContain('<a class="cartridge" href="/review/tags/simulation">');
+		expect(body.replaceAll(/<[^>]*>/g, "").replaceAll(/\s+/g, " ")).toContain(
+			"Simulation 3 listings and 1 waiting find",
 		);
+		expect(body.match(/<summary>Rename this group/g)).toHaveLength(2);
 	});
 
 	it("shows recent visits while they are counted", async () => {

@@ -6,6 +6,8 @@ import { aboutPage } from "./about.ts";
 import { genresPage } from "./genres.ts";
 import { languagesPage } from "./languages.ts";
 import { methodPage } from "./method.ts";
+import { privacyPage } from "./privacy.ts";
+import { termsPage } from "./terms.ts";
 import { typePage, typesPage } from "./types.ts";
 
 /**
@@ -21,6 +23,8 @@ const pages = new Map<string, () => string>([
 	["/genres", genresPage],
 	["/languages", languagesPage],
 	["/crawler", crawlerPage],
+	["/terms", termsPage],
+	["/privacy", privacyPage],
 ]);
 
 /** Every open page. The two forms are open as well, but src/index.ts answers those. */

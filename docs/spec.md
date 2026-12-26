@@ -242,7 +242,7 @@ Leaderboards rank activity, not raw size, so small, lively groups can do well. P
 | Removal | A listing is hidden within 24 hours of an owner's request and is not added again by discovery |
 | Leaderboards | Each rank links to an explanation of what the board measures |
 
-Pages are built on the server and meet WCAG 2.2 AA. The list is at `/communities` and each community has a page at `/communities/` and its number, apart from the home page, because the home page is open to crawlers and those are not. Cloudflare caches each community page and each combination of filters for ten minutes, behind the visitor check.
+Pages are built on the server and meet WCAG 2.2 AA. The tests check every kind of page with axe-core and the contrast of both themes, and a person checks with a keyboard and a screen reader before a release. The list is at `/communities` and each community has a page at `/communities/` and its number, apart from the home page, because the home page is open to crawlers and those are not. Cloudflare caches each community page and each combination of filters for ten minutes, behind the visitor check.
 
 ## Architecture
 
@@ -324,7 +324,7 @@ Scraping can be slowed but not fully prevented, so the site limits what is open 
 
 | Open to crawlers | Closed to crawlers |
 | --- | --- |
-| Home, about, method and crawler pages | Community pages |
+| Home, about, method and crawler pages, the data terms and the privacy notice | Community pages |
 | Introductions to each genre, type and language | The list, filters and search results |
 | Submission and removal pages | Leaderboards |
 
@@ -342,10 +342,17 @@ Scraping can be slowed but not fully prevented, so the site limits what is open 
 2. Passing it gives them a pass in a signed cookie, and the page opens. A pass is good for a number of pages and hours. A list uses more of it than a community page, because it shows many communities at once.
 3. When the pass is used up or over, the check appears again.
 4. Each address has a daily allowance, which is handed out in passes. After that its passes are smaller, so checks come more often. Nobody is locked out, because a school or a phone network can share one address.
+5. Someone who can't pass the check, for example without JavaScript, can open the page without it, with no script and no cookie. Each address has a small daily allowance for this, counted in the same way. Bots can use it as well, so it stays small.
 
 A list also stops after a number of pages, and adding a filter shows others. All of these numbers are private.
 
 Addresses are counted under a scrambled name that changes every day, and each count is deleted at the end of the day (UTC).
+
+## Terms and privacy
+
+The community data has its own terms at `/terms`, apart from the code's license. Anyone may look, link, and share or quote a few listings with credit. Copying in bulk, getting around the visitor check, republishing the list and training AI on it need written permission. The terms of each source of data apply as well.
+
+The privacy notice at `/privacy` says what the site keeps about visitors, suggestions and removal requests, and who else handles it. It has to change in the same pull request as any change to what is stored, logged or sent to another service. Both are linked from every page.
 
 ## Open questions
 

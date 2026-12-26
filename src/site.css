@@ -350,6 +350,20 @@ main {
 	max-width: 42rem;
 }
 
+/* Turnstile's flexible size fills its box, so the box sets how wide it is: 300 pixels at least. */
+.check {
+	display: grid;
+	gap: 14px;
+	justify-items: center;
+	justify-self: center;
+	width: 100%;
+	max-width: 400px;
+}
+
+.check .cf-turnstile {
+	width: 100%;
+}
+
 h2 {
 	font-size: 16px;
 }

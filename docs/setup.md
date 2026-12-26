@@ -39,7 +39,7 @@ Open the address that `npm run dev` prints. No Cloudflare account is needed to r
 | `npm run db:sample` | Replaces everything in the local database with 10,000 made-up communities |
 | `npm run typecheck` | Checks types |
 | `npm run lint` | Checks types and code quality |
-| `npm test` | Runs the tests: most inside Cloudflare's local runtime, and those for the data file check in Node |
+| `npm test` | Runs the tests: most inside Cloudflare's local runtime, and those for the data file check in Node. The [accessibility checks](#accessibility) are among them. |
 | `npm run check:data` | Checks that git tracks no data files. See [Before you commit](#before-you-commit) |
 | `npm run format` | Formats the files |
 | `npm run check` | Checks for data files, formatting, types and code quality, then runs the tests |
@@ -50,6 +50,17 @@ Open pull requests as drafts, and keep them in draft until they are ready to mer
 Development uses a local D1 database, never the live one. Database changes are numbered SQL files in `migrations/`, applied locally first. Once a file is merged, add a new one instead of editing it. Fill the local database with made-up communities only.
 
 Keep local keys in `.dev.vars` or `.env`. Git ignores both, along with the local database.
+
+### Accessibility
+
+Pages have to meet WCAG 2.2 AA. `test/accessibility.test.ts` checks every kind of page, with made-up data, using [axe-core](https://github.com/dequelabs/axe-core) in Node. It also checks the contrast of the colors in both themes, which axe-core can't measure without a browser. When you add a kind of page, or a state of one such as an error, add its address to that test.
+
+Tools find only part of the problems. Before a release, and after a big change to a page, check by hand:
+
+- With the keyboard only: the list and its filters, the page of a community, both forms with and without errors, the visitor check and the review queue. Every control can be reached and used in a sensible order, and the focus ring always shows.
+- With a screen reader, such as NVDA on Windows or VoiceOver on a Mac or an iPhone: headings and landmarks make sense, every field reads its label and its problem, and names in other languages are read in their own.
+- At 200% zoom, and at 320 pixels wide: nothing is cut off or overlaps.
+- With motion turned down in the device settings: the street stays still until play is pressed.
 
 ## Deployment
 
@@ -99,6 +110,7 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `visitor_extra_allowance` | What each of those smaller passes is good for |
 | `visitor_pass_hours` | How long a pass lasts, up to 24 |
 | `visitor_pages_per_list` | How many pages of a list can be opened |
+| `visitor_free_allowance` | What one address can use in a day without the check, for people who can't pass it. A community page uses 1 and a page of the list uses `visitor_list_cost`. 0 offers no way around the check. |
 | `second_hand_shown_for_days` | How long a second-hand group is shown after its latest mention. Without this setting, none are shown. The crawler doesn't need it. |
 | `links_per_day` | How many communities' front pages it opens in a day to [look for links](#links-from-communities). Without it, none. |
 | `links_every_days` | Days between two looks at the links of one community. Without it, there are none. |
@@ -199,7 +211,7 @@ The [specification](spec.md#visitor-check) says how it works. To switch it on:
 
 1. In the Cloudflare dashboard, open Turnstile and add a widget in **Managed** mode, with the host name `andymagill.workers.dev`. That covers the site and every preview. `gangseer.andymagill.workers.dev` would leave out the previews.
 2. Open Workers & Pages, `gangseer`, Settings, Variables and Secrets. Add the widget's two keys with the type **Secret**, named `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. Do this for **Production** and again for **Previews Base**. Don't use **Build variables and secrets**, which the site can't read.
-3. Add the `visitor_` settings, with `visitor_checks_enabled` last.
+3. Add the `visitor_` settings, with `visitor_checks_enabled` last. `visitor_free_allowance` is one of them: without it, the community pages stop with an error while the check is on.
 
 Changes to the settings take up to a minute to apply. If the check causes trouble, set `visitor_checks_enabled` to 0. A new secret key ends every pass. After a change of host name, add the new one to the widget.
 

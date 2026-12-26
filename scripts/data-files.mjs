@@ -32,6 +32,8 @@ const madeUpFiles = ["scripts/sample-data.sql"];
 const allowedHosts = new Set([
 	"challenges.cloudflare.com",
 	"cloudflare-dns.com",
+	// Its privacy policies, which the privacy notice links to.
+	"www.cloudflare.com",
 	// Chat invitations, which the code recognizes. Tests only use made-up codes.
 	"discord.gg",
 	"discord.com",

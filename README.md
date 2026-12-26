@@ -31,6 +31,6 @@ The code is licensed under the [Apache License 2.0](LICENSE).
 
 The license does not cover:
 
-- **Community data.** It is not in this repository, and it will have separate terms.
+- **Community data.** It is not in this repository, and it has [its own terms](https://gangseer.andymagill.workers.dev/terms). The [privacy notice](https://gangseer.andymagill.workers.dev/privacy) says what the site keeps about visitors.
 - **The logo and the drawn art**, including the scripts in `art/` that draw it. They are all rights reserved. The [credits](CREDITS.md) list who made each picture, font and sprite, and its terms.
 - **The Gangseer name.** The license gives no right to use it, as section 6 of the license says.

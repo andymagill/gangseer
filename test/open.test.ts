@@ -133,8 +133,15 @@ describe("open pages", () => {
 				expect(text, link).toContain(`id="${id}"`);
 			}
 		}
+		// The privacy notice has to name these. Check by hand that they still work when it changes.
+		const outside = new Set([
+			"https://www.cloudflare.com/privacypolicy/",
+			"https://www.cloudflare.com/turnstile-privacy-policy/",
+		]);
 		for (const link of links) {
-			expect(link).toMatch(/^\/|^https:\/\/github\.com\/andymagill\/gangseer/);
+			if (!outside.has(link)) {
+				expect(link).toMatch(/^\/|^https:\/\/github\.com\/andymagill\/gangseer/);
+			}
 		}
 	});
 

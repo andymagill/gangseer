@@ -30,6 +30,8 @@ const visitorRules = {
 	// Counters are deleted when a pass ends, and docs/spec.md promises that this happens daily.
 	visitor_pass_hours: { min: 1, max: 24 },
 	visitor_pages_per_list: { min: 1 },
+	// For people who can't pass the check. 0 offers no way around it.
+	visitor_free_allowance: { min: 0 },
 } satisfies Record<string, Rule>;
 
 type SettingName = keyof typeof crawlerRules;
@@ -144,6 +146,7 @@ export async function readVisitorSettings(db: D1Database): Promise<VisitorSettin
 		visitor_list_cost: read("visitor_list_cost"),
 		visitor_pass_hours: read("visitor_pass_hours"),
 		visitor_pages_per_list: read("visitor_pages_per_list"),
+		visitor_free_allowance: read("visitor_free_allowance"),
 	};
 	// Otherwise a new pass could be too small to open the list, and the check would never end.
 	for (const name of ["visitor_pass_allowance", "visitor_extra_allowance"] as const) {

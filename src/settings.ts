@@ -251,6 +251,53 @@ export async function readFilterSettings(db: D1Database): Promise<FilterSettings
 	}
 }
 
+/** Which tags the list points out. src/communities/highlights.ts applies it. */
+const highlightRules = {
+	highlight_days: { min: 1 },
+	highlight_places: { min: 2 },
+	// At least 1, because some places always go to tags that get few visits.
+	highlight_quiet_places: { min: 1 },
+	highlight_min_listings: { min: 1 },
+	highlight_listings_weight: { min: 0 },
+	highlight_visits_weight: { min: 0 },
+} satisfies Record<string, Rule>;
+
+export type HighlightSettings = Record<keyof typeof highlightRules, number>;
+
+/** Nothing while it is off, or when a setting is missing or makes no sense. */
+export async function readHighlightSettings(
+	db: D1Database,
+): Promise<HighlightSettings | undefined> {
+	const values = await readAll(db);
+	if ((values.get("highlight_places") ?? 0) === 0) {
+		return undefined;
+	}
+	const read = (name: keyof HighlightSettings): number =>
+		check(name, highlightRules[name], values.get(name));
+	try {
+		const settings = {
+			highlight_days: read("highlight_days"),
+			highlight_places: read("highlight_places"),
+			highlight_quiet_places: read("highlight_quiet_places"),
+			highlight_min_listings: read("highlight_min_listings"),
+			highlight_listings_weight: read("highlight_listings_weight"),
+			highlight_visits_weight: read("highlight_visits_weight"),
+		};
+		if (settings.highlight_quiet_places > settings.highlight_places) {
+			throw new SettingsError(
+				"The setting highlight_quiet_places must not be larger than highlight_places",
+			);
+		}
+		return settings;
+	} catch (error) {
+		if (!(error instanceof SettingsError)) {
+			throw error;
+		}
+		console.error(error.message);
+		return undefined;
+	}
+}
+
 /** Limits that protect the forms from floods. These are private too. */
 type FormLimit = "submissions_waiting" | "reports_waiting";
 

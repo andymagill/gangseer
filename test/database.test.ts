@@ -105,6 +105,7 @@ describe("migrations", () => {
 			"reports",
 			"settings",
 			"sources",
+			"tag_visits",
 			"tags",
 		]);
 	});

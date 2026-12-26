@@ -1,6 +1,7 @@
 import type { Filters } from "./filters.ts";
 import { maxTags } from "./filters.ts";
 import { conditions, shown } from "./query.ts";
+import { findHighlights } from "./highlights.ts";
 import { matches, matchValues, readSearch } from "./search.ts";
 import { shownSecondHand } from "./second-hand.ts";
 import type { TagName } from "./topics.ts";
@@ -16,6 +17,8 @@ export interface TagChoices {
 	chosen: Array<TagName>;
 	/** The tags that listings on any page of this list have, by group. */
 	offered: Array<TagChoice>;
+	/** Those to point out, on the whole list only. */
+	highlights: Array<TagName>;
 }
 
 /** What tags became. Its parameter is a JSON list of the words in the address. */
@@ -75,5 +78,6 @@ export async function findTagChoices(
 			.all<TagName>(),
 		findOffered(db, filters, today),
 	]);
-	return { chosen: chosen.results, offered };
+	const highlights = await findHighlights(db, filters, offered, today);
+	return { chosen: chosen.results, offered, highlights };
 }

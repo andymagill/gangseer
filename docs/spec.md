@@ -66,6 +66,8 @@ Visitors narrow the list by picking tags, one after another:
 - Each picked tag can be taken off by itself. A switch goes to second-hand groups with the same tags.
 - The tags are in the address, always in the same order, so that each combination has one address. There can be five at most, because combinations must not become a way to copy the whole list.
 - Links to the kinds that the list had before tags go to the tag that fits: retro, browser or in-person events. The others go to the whole list.
+- The whole list points out a few tags. Most places go to the tags with the most communities and recent visits. Some always go to tags that get few visits, a different choice each day. A tag with too few communities is never pointed out. How many places there are and how much each part counts is private.
+- For that, opening the first page of a tag's list adds one to a count for that tag and day. Nothing about the visitor is stored. Programs that say what they are, pages that a browser loads ahead, and anyone who doesn't pass the visitor check aren't counted. Merging two tags adds up their counts, and old counts are deleted.
 - The home page has shortcuts to a few tags, which the storefronts on the street lead to as well.
 
 Adult-content communities are left out of the first release.
@@ -269,6 +271,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `games`, `community_games` | Which games a community covers |
 | `tags`, `old_tags` | The tags that a community can have, in groups, and which tag an older one was merged into |
 | `community_tags` | Which community has which tags |
+| `tag_visits` | How often the list of each tag was opened, by day |
 | `community_search` | The full-text index of names, summaries, games and tags |
 | `history` | One small row of whole numbers per reading |
 | `candidates` | Finds waiting for review, where each came from, which lane found it, the suggested scope and why, why it couldn't be opened, and the decision |

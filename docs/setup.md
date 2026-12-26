@@ -128,8 +128,13 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `details_tries` | After how many tries in a row a detail is left alone for longer. After a refusal, that happens at once. |
 | `details_rest_days` | How long it is then left alone |
 | `details_language_words` | How many different common words of a language, from 1 to 14, a page must have before we believe the language that it claims |
+| `highlight_days` | How many days of visits to the lists of tags are kept and count. Without it, nothing is counted. Set it by itself first to collect some. |
+| `highlight_places` | How many tags the list points out, at least 2. Without it, or at 0, none. |
+| `highlight_quiet_places` | How many of those places go to tags with few visits, at least 1 |
+| `highlight_min_listings` | The fewest communities a tag must have to be pointed out |
+| `highlight_listings_weight`, `highlight_visits_weight` | How much the number of communities and the visits count for the other places |
 
-The crawler doesn't need the settings that start with `status_`, `filter_` or `details_`. While `details_per_day` is set and another one of its settings is missing or invalid, no details are filled in, and the log names the setting. While one of the four thresholds among the `filter_` settings is missing or invalid, no find is looked at or filtered.
+The crawler doesn't need the settings that start with `status_`, `filter_`, `highlight_` or `details_`. While `details_per_day` is set and another one of its settings is missing or invalid, no details are filled in, and the log names the setting. While one of the four thresholds among the `filter_` settings is missing or invalid, no find is looked at or filtered.
 
 While a `status_` setting is missing or invalid, every status shows as not yet known, and the log names the setting.
 

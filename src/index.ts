@@ -6,6 +6,7 @@ import { communityListPage, secondHandListPage } from "./communities/page.ts";
 import type { FilterOptions as Options } from "./communities/filter-options.ts";
 import { findFilterOptions } from "./communities/filter-options.ts";
 import { findCommunities, pageSize } from "./communities/query.ts";
+import { countVisit, isAutomatic } from "./communities/highlights.ts";
 import { findSecondHandGroup, findSecondHandGroups, wallSize } from "./communities/second-hand.ts";
 import { findTagChoices } from "./communities/tag-choices.ts";
 import { secondHandPage } from "./communities/second-hand-page.ts";
@@ -176,6 +177,18 @@ async function guardedPage(
 	// A new request, so that nothing about the visitor can end up in a cached page.
 	const cached = await ctx.exports.CommunityPages.fetch(new Request(url, { redirect: "manual" }));
 	const response = new Response(cached.body, cached);
+	const { tags, page: number } = readFilters(url.searchParams);
+	if (
+		url.pathname === "/communities" &&
+		tags.length > 0 &&
+		number === 1 &&
+		request.method === "GET" &&
+		response.status === 200 &&
+		!isAutomatic(request)
+	) {
+		// Here and not where the page is made, because most visitors get a cached one.
+		ctx.waitUntil(countVisit(env.DB, tags, Math.floor(Date.now() / 86_400_000)));
+	}
 	// Other caches on the way, such as an office proxy, must not hand the page to someone else.
 	response.headers.set("Cache-Control", "private, no-cache");
 	return response;

@@ -213,7 +213,11 @@ describe("list page", () => {
 			filters(query),
 			{ total: 1, communities, credits: [] },
 			heard,
-			{ chosen: [], offered: [{ tag: "pc", label: "PC", group: "Played on", count: 3 }] },
+			{
+				chosen: [],
+				offered: [{ tag: "pc", label: "PC", group: "Played on", count: 3 }],
+				highlights: [],
+			},
 			options,
 			today,
 		);

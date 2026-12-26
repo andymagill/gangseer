@@ -1,29 +1,22 @@
 import { restore } from "../discovery/looks.ts";
 import type { FindDecision } from "./decide.ts";
-import { decideRemoval, findObstacles, list, turnDown, undo } from "./decide.ts";
+import { decideRemoval, list, turnDown, undo } from "./decide.ts";
 import { checkDetails, readDetails } from "./details.ts";
 import { compareFilter, filteredFinds } from "./filter.ts";
 import { filteredPage } from "./filter-page.ts";
+import { hasEvidence, obstacle } from "./obstacle.ts";
 import type { Notice } from "./pages.ts";
 import {
 	decisionsPage,
 	findPage,
 	findsPage,
-	hasEvidence,
 	messagePage,
 	notices,
-	obstacle,
 	removalsPage,
 	signInPage,
 } from "./pages.ts";
-import {
-	countWaiting,
-	decisionsMade,
-	knownDetails,
-	oneFind,
-	waitingFinds,
-	waitingRemovals,
-} from "./queue.ts";
+import { findRecommended } from "./prepared.ts";
+import { countWaiting, decisionsMade, oneFind, waitingFinds, waitingRemovals } from "./queue.ts";
 import type { ReviewEnv } from "./session.ts";
 import { endedCookie, isRightKey, isSignedIn, readKey, sessionCookie } from "./session.ts";
 import { countAgreement } from "./suggestion.ts";
@@ -104,34 +97,35 @@ async function decideFind(env: ReviewEnv, id: number, values: URLSearchParams): 
 	if (decision === undefined) {
 		return invalid();
 	}
-	const obstacles = await findObstacles(env.DB, id);
-	if (obstacles === null) {
+	const before = await oneFind(env.DB, id);
+	if (before === undefined) {
 		return notFound();
 	}
 	if (decision === "rejected" || decision === "adult") {
 		return (await turnDown(env.DB, id, decision)) ? goToNotice("/review", decision) : tooLate();
 	}
 
+	const { obstacles } = before;
 	const typed = readDetails(values);
 	const { details, problems } = checkDetails(typed);
 	const mayList =
 		obstacle(obstacles) === undefined &&
 		(decision === "parked" || hasEvidence(obstacles)) &&
 		(!secondHand || obstacles.canBeSecondHand === 1);
-	if (mayList && details !== undefined && (await list(env.DB, id, decision, details, secondHand))) {
+	if (
+		mayList &&
+		details !== undefined &&
+		(await list(env.DB, [{ id, details }], decision, secondHand))
+	) {
 		return goToNotice("/review", decision);
 	}
 	// Reads it again, because something else may have been decided a moment ago.
-	const [find, current, waiting] = await Promise.all([
-		oneFind(env.DB, id),
-		findObstacles(env.DB, id),
-		countWaiting(env.DB),
-	]);
-	return find === undefined || current === null
+	const [find, waiting] = await Promise.all([oneFind(env.DB, id), countWaiting(env.DB)]);
+	return find === undefined
 		? notFound()
 		: answer(
 				mayList && details === undefined ? 422 : 409,
-				findPage(find, current, waiting, typed, problems),
+				findPage(find, waiting, typed, problems),
 			);
 }
 
@@ -143,6 +137,16 @@ async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promis
 		return find === undefined ? notFound() : decideFind(env, find, values);
 	}
 	switch (url.pathname) {
+		case "/review/recommended": {
+			const until = wholeNumber(values.get("until"));
+			if (until === undefined) {
+				return invalid();
+			}
+			const { items } = await findRecommended(env.DB, until);
+			return items.length > 0 && (await list(env.DB, items, "approved"))
+				? goToNotice("/review", "recommended")
+				: tooLate();
+		}
 		case "/review/removals": {
 			const key = values.get("key") ?? "";
 			const requestedAt = wholeNumber(values.get("requested"));
@@ -193,21 +197,19 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 	const id = /^\/review\/finds\/(\d+)$/.exec(url.pathname)?.[1];
 	if (id !== undefined) {
 		const number = wholeNumber(id);
-		const [find, obstacles] =
-			number === undefined
-				? []
-				: await Promise.all([oneFind(env.DB, number), findObstacles(env.DB, number)]);
-		return find === undefined || obstacles === undefined || obstacles === null
-			? notFound()
-			: answer(200, findPage(find, obstacles, waiting, await knownDetails(env.DB, find)));
+		const find = number === undefined ? undefined : await oneFind(env.DB, number);
+		return find === undefined ? notFound() : answer(200, findPage(find, waiting));
 	}
 	/** The last find on a page may just have been decided, so an empty page leads to the first. */
 	const listPage = <Item>(items: Array<Item>, body: () => string): Response =>
 		items.length === 0 && page > 1 ? goTo(url.pathname) : answer(200, body());
 	switch (url.pathname) {
 		case "/review": {
-			const finds = await waitingFinds(env.DB, page);
-			return listPage(finds, () => findsPage(finds, waiting, page, notice));
+			const [finds, recommended] = await Promise.all([
+				waitingFinds(env.DB, page),
+				findRecommended(env.DB),
+			]);
+			return listPage(finds, () => findsPage(finds, recommended, waiting, page, notice));
 		}
 		case "/review/removals": {
 			const removals = await waitingRemovals(env.DB, page);

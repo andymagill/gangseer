@@ -43,6 +43,7 @@ beforeAll(async () => {
 // Tests share one database. Children come before the tables they refer to.
 beforeEach(async () => {
 	const tables = [
+		"prepared_finds",
 		"removals",
 		"candidates",
 		"lane_weeks",
@@ -98,6 +99,7 @@ describe("migrations", () => {
 			"link_looks",
 			"looks",
 			"mentions",
+			"prepared_finds",
 			"removals",
 			"settings",
 			"sources",

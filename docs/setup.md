@@ -321,6 +321,18 @@ To set the key, or change it:
 
 Without the key, or with a shorter one, the queue is closed to everyone. Signing in lasts a week. Signing out only clears that browser. If a key or a device is lost, set a new key, which signs everyone out. Locally, the key is the made-up one in `cloudflare.config.ts`.
 
+To prepare a find, so that its details and a recommendation are there already, add a row for it. The values here are made up:
+
+```sql
+INSERT INTO prepared_finds (candidate_id, advice, reason, name, summary, type, language, region)
+VALUES (123, 'approved', 'Covers several games. Latest post seen: yesterday.', NULL, 'Forum about purple teapots.', 'retro', 'en', NULL)
+ON CONFLICT DO UPDATE SET advice = excluded.advice, reason = excluded.reason, name = excluded.name,
+  summary = excluded.summary, type = excluded.type, language = excluded.language,
+  region = excluded.region, prepared_at = unixepoch();
+```
+
+`advice` is `approved`, `parked`, `rejected` or `adult`. Leave a detail empty when it isn't known. Without a name, the find's own is used, or else its address. **Approve all** lists every find with the advice `approved` that has an address and valid details, unless something stands in the way.
+
 What each decision does:
 
 | Decision | Result |

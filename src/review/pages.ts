@@ -1,14 +1,24 @@
 import { communityAddress } from "../communities/filters.ts";
-import { dayRange, needsMoreFonts, plural, webHost } from "../communities/format.ts";
+import {
+	dayRange,
+	languageNames,
+	nameOf,
+	needsMoreFonts,
+	plural,
+	regionNames,
+	webHost,
+} from "../communities/format.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { kinds } from "../kinds.ts";
 import { layout } from "../layout.ts";
-import type { Obstacles } from "./decide.ts";
+import type { FindDecision } from "./decide.ts";
 import type { Problems, TypedDetails } from "./details.ts";
 import { longestName, longestSummary } from "./details.ts";
 import { mentionPanel } from "./mentioned.ts";
 import { madeByFilter } from "./filter.ts";
+import { findStatuses, hasEvidence, obstacle } from "./obstacle.ts";
+import type { Recommended } from "./prepared.ts";
 import type { Duplicate, Find, Made, Removal, Waiting } from "./queue.ts";
 import { pageSize } from "./queue.ts";
 import type { Agreement } from "./suggestion.ts";
@@ -17,6 +27,7 @@ import { agreementPanel, scopeNames, suggestion } from "./suggestion.ts";
 /** What the page says after a decision. The address only holds the word, never the text. */
 export const notices = {
 	approved: "Approved. The listing is on the site.",
+	recommended: "Approved. The recommended listings are on the site.",
 	parked: "Parked. It is saved as a single-game community and not shown.",
 	rejected: "Rejected.",
 	adult: "Marked as adult content. It is not listed.",
@@ -160,15 +171,6 @@ function named(name: string, language: string | null): Html {
 
 const kindsOfDuplicate = { listing: "Listing", find: "Find", removal: "Removal request" };
 
-const findStatuses: Record<string, string> = {
-	pending: "waiting",
-	filtered: "filtered out",
-	approved: "approved",
-	parked: "parked as single-game",
-	rejected: "rejected",
-	adult: "marked as adult content",
-};
-
 function duplicate(known: Duplicate): Html {
 	const status =
 		known.kind === "find" ? (findStatuses[known.status] ?? known.status) : known.status;
@@ -188,8 +190,7 @@ function duplicate(known: Duplicate): Html {
 
 /** Where a find came from, and what else we know that looks like it. */
 function about(find: Find): Html {
-	return html`${find.url === null ? html`<p>No address, known only by name</p>` : html`<p>${outside(find.url)}</p>`}
-		<p class="quiet">
+	return html`<p class="quiet">
 			From ${find.source},
 			${
 				find.mentions.total === 0 &&
@@ -206,7 +207,7 @@ function about(find: Find): Html {
 			}
 			found ${date(find.found_at)}
 		</p>
-		${find.can_display === 0 && html`<p>This source is not for display. Take the name and the other details from the community's own site. If you approve it, its address and what you type count as yours.</p>`}
+		${find.can_display === 0 && html`<p>This source is not for display, so the name that it gives${find.name !== null && html`, <bdi>${find.name}</bdi>,`} is not used. If you approve the find, its address and details count as yours.</p>`}
 		${mentionPanel(find)} ${suggestion(find)}
 		${find.community_id !== null && html`<p>It had a listing before. Approving it brings that back, with its number and history.</p>`}
 		${
@@ -226,10 +227,107 @@ export function forWhat(name: string | null, address: string | null): Html {
 	return html`<span class="sr-only"> ${name ?? address}</span>`;
 }
 
+const decisions: Array<{ decision: FindDecision; label: string }> = [
+	{ decision: "approved", label: "Approve" },
+	{ decision: "parked", label: "Park as single-game" },
+	{ decision: "rejected", label: "Reject" },
+	{ decision: "adult", label: "Adult content" },
+];
+
+/** Approving and parking make a listing. */
+const makesListing = (decision: FindDecision): boolean =>
+	decision === "approved" || decision === "parked";
+
 function turnDownButtons(find: Find): Html {
 	const what = forWhat(find.name, find.url);
 	return html`<button class="button" name="decision" value="rejected">Reject${what}</button>
 		<button class="button" name="decision" value="adult">Adult content${what}</button>`;
+}
+
+/** Decides with one press. The details that go with it are the ones that the page shows. */
+function decideForm(find: Find): Html {
+	const { details, obstacles, advice } = find;
+	const what = forWhat(details.name || find.name, find.url);
+	const blocked = obstacle(obstacles) !== undefined;
+	const possible = decisions
+		.filter(
+			({ decision }) =>
+				!makesListing(decision) || (!blocked && (decision === "parked" || hasEvidence(obstacles))),
+		)
+		.toSorted(
+			(a, b) => Number(b.decision === advice?.decision) - Number(a.decision === advice?.decision),
+		);
+	return html`<form class="review-actions" method="post" action="/review/finds/${find.id}">
+		${Object.entries(details).map(([name, value]) => html`<input type="hidden" name="${name}" value="${value}" />`)}
+		${possible.map(
+			({ decision, label }) =>
+				html`<button
+					class="button${decision === advice?.decision && " main-button"}"
+					name="decision"
+					value="${decision}"
+				>
+					${label}${what}
+				</button>`,
+		)}
+		${obstacles.canBeSecondHand === 1 && !blocked && html`<button class="button" name="decision" value="second-hand">Approve as second-hand${what}</button>`}
+		<a class="button" href="/review/finds/${find.id}">Edit first${what}</a>
+	</form>`;
+}
+
+const adviceTexts: Record<FindDecision, string> = {
+	approved: "approve",
+	parked: "park as single-game",
+	rejected: "reject",
+	adult: "mark as adult content",
+};
+
+function adviceLine({ advice }: Find): Html | false {
+	return (
+		advice !== null &&
+		html`<p>
+			<strong>Recommended: ${adviceTexts[advice.decision]}.</strong>
+			<span dir="auto">${advice.reason}</span>
+		</p>`
+	);
+}
+
+/** What the listing would say. A detail that we don't know is left out. */
+function detailLines({ type, language, region, summary }: TypedDetails): Html {
+	const facts = [
+		["Kind", kinds.find((kind) => kind.type === type)?.label],
+		["Language", language === "" ? undefined : nameOf(languageNames, language)],
+		["Region", region === "" ? undefined : nameOf(regionNames, region)],
+	].flatMap(([label, value]) =>
+		value === undefined ? [] : [html`<li><span class="quiet">${label}:</span> ${value}</li>`],
+	);
+	return html`${
+		facts.length > 0 &&
+		html`<ul class="review-facts">
+			${facts}
+		</ul>`
+	}
+	${summary !== "" && html`<p dir="auto">${summary}</p>`}`;
+}
+
+/** One find in the queue. What was prepared comes first, and the rest is folded away. */
+function findItem(find: Find): Html {
+	const { advice, details, url } = find;
+	const blocked = obstacle(find.obstacles);
+	return html`<li class="review-item">
+		${title(details.name || find.name, details.language || null)}
+		${url === null ? html`<p>No address, known only by name</p>` : html`<p>${outside(url)}</p>`}
+		${detailLines(details)} ${adviceLine(find)}
+		${blocked !== undefined && html`<p class="problem">${blocked}</p>`}
+		${
+			advice === null
+				? about(find)
+				: html`<details>
+						<summary>Where it came from</summary>
+						<div class="review-more">${about(find)}</div>
+					</details>`
+		}
+		${decideForm(find)}
+	</li>`;
 }
 
 export function anyNeedMoreFonts(texts: Array<string | null>): boolean {
@@ -239,6 +337,9 @@ export function anyNeedMoreFonts(texts: Array<string | null>): boolean {
 function findTexts(find: Find): Array<string | null> {
 	return [
 		find.name,
+		find.details.name,
+		find.details.summary,
+		find.advice?.reason ?? null,
 		find.scope_reason,
 		find.from_name,
 		...find.mentions.shown.map(({ name }) => name),
@@ -246,61 +347,72 @@ function findTexts(find: Find): Array<string | null> {
 	];
 }
 
+/** How many finds are recommended, with a button that approves them all. */
+function recommendedPanel({ items, until }: Recommended): Html | false {
+	return (
+		items.length > 0 &&
+		html`<section class="panel intro" aria-labelledby="recommended">
+			<h2 id="recommended">
+				${plural(items.length, "find is", "finds are")} recommended for approval
+			</h2>
+			<p>
+				This lists ${items.length === 1 ? "it" : "all of them"} with the details shown here. You can
+				undo each one under Decisions.
+			</p>
+			<form class="review-actions" method="post" action="/review/recommended">
+				<input type="hidden" name="until" value="${until}" />
+				<button class="button main-button">
+					${items.length === 1 ? "Approve it" : `Approve all ${items.length}`}
+				</button>
+			</form>
+		</section>`
+	);
+}
+
 export function findsPage(
 	finds: Array<Find>,
+	recommended: Recommended,
 	waiting: Waiting,
 	page: number,
 	notice?: string,
 ): string {
+	const prepared = finds.filter(({ advice }) => advice !== null);
+	const others = finds.filter(({ advice }) => advice === null);
 	return shell({
 		tab: "/review",
 		title: "Review queue",
 		waiting,
 		notice,
 		moreFonts: anyNeedMoreFonts(finds.flatMap((find) => findTexts(find))),
-		content: html`<section class="panel" aria-labelledby="finds">
-				<h2 id="finds">Finds, oldest first</h2>
-				<p>Those that several listed communities link to come before the others.</p>
-				${finds.length === 0 && html`<p>No finds are waiting.</p>`}
+		content: html`${recommendedPanel(recommended)}
+		${
+			(prepared.length > 0 || finds.length === 0) &&
+			html`<section class="panel" aria-labelledby="finds">
+				<h2 id="finds">Ready to decide</h2>
+				${
+					finds.length === 0
+						? html`<p>No finds are waiting.</p>`
+						: html`<ul>
+								${prepared.map((find) => findItem(find))}
+							</ul>`
+				}
+			</section>`
+		}
+		${
+			others.length > 0 &&
+			html`<section class="panel" aria-labelledby="unprepared">
+				<h2 id="unprepared">Not prepared yet</h2>
+				<p>
+					These have no recommendation yet, so you can leave them. They move up once their details
+					are filled in.
+				</p>
 				<ul>
-					${finds.map(
-						(find) =>
-							html`<li class="review-item">
-								${title(find.name)} ${about(find)}
-								<form class="review-actions" method="post" action="/review/finds/${find.id}">
-									<a class="button" href="/review/finds/${find.id}"
-										>Approve or park${forWhat(find.name, find.url)}</a
-									>
-									${turnDownButtons(find)}
-								</form>
-							</li>`,
-					)}
+					${others.map((find) => findItem(find))}
 				</ul>
-			</section>
-			${pages("/review", page, page * pageSize < waiting.finds)}`,
+			</section>`
+		}
+		${pages("/review", page, page * pageSize < waiting.finds)}`,
 	});
-}
-
-/** Why a find can't be approved, or nothing when it can. */
-export function obstacle(obstacles: Obstacles): Html | string | undefined {
-	const { decision, url, listing } = obstacles;
-	if (decision !== "pending") {
-		return `Someone decided this already: it is ${findStatuses[decision] ?? decision}. You can undo that under Decisions.`;
-	}
-	if (url !== null && webHost(url) === null) {
-		return "Its address is not a web address, so it can't be listed.";
-	}
-	if (obstacles.isRemoved === 1) {
-		return "Someone asked us to leave this community out, so it can't be listed. If that request was a prank, reject the request first.";
-	}
-	return listing === null
-		? undefined
-		: "Another listing already has this address, so it can't be listed again. You can reject this find.";
-}
-
-/** Without an address, a mention is all the evidence there can be. */
-export function hasEvidence({ url, foundFrom }: Obstacles): boolean {
-	return url !== null || foundFrom !== null;
 }
 
 function detailField(
@@ -339,11 +451,11 @@ function problemText(name: string, problem: string | undefined): Html | false {
 /** The details of a find, with the form that lists it. */
 export function findPage(
 	find: Find,
-	obstacles: Obstacles,
 	waiting: Waiting,
-	typed: TypedDetails,
+	typed: TypedDetails = find.details,
 	problems: Problems = {},
 ): string {
+	const { obstacles } = find;
 	const blocked = obstacle(obstacles);
 	const canApprove = hasEvidence(obstacles);
 	const hasProblems = Object.keys(problems).length > 0;
@@ -401,12 +513,14 @@ ${typed.summary}</textarea>
 		</p>
 	</form>`;
 	return shell({
-		title: `${hasProblems ? "Not sent: " : ""}Approve or park`,
+		title: `${hasProblems ? "Not sent: " : ""}Edit and decide`,
 		waiting,
 		moreFonts: anyNeedMoreFonts([...findTexts(find), typed.name, typed.summary]),
 		content: html`<section class="panel intro" id="find" aria-labelledby="find-heading">
-			<h2 id="find-heading">Approve or park</h2>
-			${title(find.name)} ${about(find)}
+			<h2 id="find-heading">Edit and decide</h2>
+			${title(find.details.name || find.name)}
+			${find.url === null ? html`<p>No address, known only by name</p>` : html`<p>${outside(find.url)}</p>`}
+			${adviceLine(find)} ${about(find)}
 			${blocked === undefined ? form : html`<p class="problem">${blocked}</p>`}
 			${
 				find.decision === "pending" &&

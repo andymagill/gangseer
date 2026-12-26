@@ -12,6 +12,8 @@ import vehiclesUrl from "../../assets/street/vehicles.png";
 import type { City, Person, Vehicle } from "./city.ts";
 import { blockWidth, busStopX } from "./city.ts";
 import { clockCharacterWidth, clockDots, clockText } from "./clock.ts";
+import type { Scenery } from "./scenery.ts";
+import { cloudPlaces, makeScenery } from "./scenery.ts";
 
 const streetHeight = 156;
 /** Where the wheels of each lane touch the road. */
@@ -37,24 +39,6 @@ interface Pictures {
 	clouds: Picture;
 	cloudsAtNight: Picture;
 	cloudsInRain: Picture;
-}
-
-interface Cloud {
-	picture: number;
-	/** Across and down the sky, from 0 to 1. */
-	x: number;
-	y: number;
-	speed: number;
-	/** Clouds with a low rank arrive first. */
-	rank: number;
-}
-
-interface Drop {
-	x: number;
-	y: number;
-	speed: number;
-	/** How far down the road it lands, from 0 to 1. */
-	landing: number;
 }
 
 function newContext(width: number, height: number): CanvasRenderingContext2D {
@@ -125,20 +109,8 @@ export class Painter {
 		day: newContext(blockWidth, streetHeight),
 		night: newContext(blockWidth, streetHeight),
 	};
-	readonly #windows = map.windows.map((box) => ({ box, seed: Math.random() }));
-	readonly #clouds: Array<Cloud> = Array.from({ length: 14 }, (_, index) => ({
-		picture: index % map.clouds.length,
-		x: Math.random(),
-		y: Math.random(),
-		speed: 1.5 + Math.random() * 2.5,
-		rank: (index * 0.37 + 0.1) % 1,
-	}));
-	readonly #drops: Array<Drop> = Array.from({ length: 400 }, () => ({
-		x: Math.random(),
-		y: Math.random(),
-		speed: 130 + Math.random() * 40,
-		landing: Math.random(),
-	}));
+	#seed: number | undefined;
+	#scenery: Scenery = { windows: [], clouds: [], drops: [] };
 	#painted = "";
 	#pageColor = "";
 	#pageEdge: CanvasPattern | null = null;
@@ -185,6 +157,10 @@ export class Painter {
 		const context = this.#context;
 		const { width, height } = context.canvas;
 		const top = height - streetHeight;
+		if (city.seed !== this.#seed) {
+			this.#seed = city.seed;
+			this.#scenery = makeScenery(city.seed);
+		}
 		this.#paintBlocks(city);
 		context.setTransform(1, 0, 0, 1, 0, 0);
 		context.imageSmoothingEnabled = false;
@@ -242,9 +218,8 @@ export class Painter {
 			shop,
 			lit: shop.shutter === 1 && Math.floor(shop.flicker * 6) % 3 !== 1,
 		}));
-		const windowsOn = this.#windows.map(
-			({ seed }) =>
-				(seed + Math.floor(city.hour * 2 + seed * 9) * 0.381) % 1 < litWindows(city.hour),
+		const windowsOn = this.#scenery.windows.map(
+			(seed) => (seed + Math.floor(city.hour * 2 + seed * 9) * 0.381) % 1 < litWindows(city.hour),
 		);
 		const state = [windowsOn, shopLights.map(({ shop, lit }) => [shop.shutter, lit])].join();
 		if (state === this.#painted) {
@@ -259,7 +234,7 @@ export class Painter {
 			};
 			context.clearRect(0, 0, blockWidth, streetHeight);
 			context.drawImage(shut, 0, 0);
-			for (const [index, { box }] of this.#windows.entries()) {
+			for (const [index, box] of map.windows.entries()) {
 				const [x = 0, y = 0, width = 0, height = 0] = box;
 				if (windowsOn[index] === true) {
 					copyOpen(x, y, width, height);
@@ -305,15 +280,13 @@ export class Painter {
 		context.fillStyle = darkness > 0.5 ? "#2a2440" : "#7a8fa6";
 		context.fillRect(0, 0, width, height);
 
-		const track = city.width + 260;
-		for (const cloud of this.#clouds) {
+		for (const cloud of this.#scenery.clouds) {
 			const shown = Math.min(1, (city.cover - cloud.rank) * 5);
 			const [sourceX = 0, cloudWidth = 0, cloudHeight = 0] = map.clouds[cloud.picture] ?? [];
 			if (shown <= 0) {
 				continue;
 			}
-			const drift = (cloud.x + (city.time * cloud.speed) / track) % 1;
-			const x = Math.round(drift * track - 130 + city.left - left);
+			const places = cloudPlaces(cloud, cloudWidth, city.time, { left, width });
 			const y = Math.round(cloud.y * (top + 28) - 6);
 			for (const [picture, alpha] of [
 				[this.#pictures.clouds, 1 - darkness],
@@ -321,17 +294,19 @@ export class Painter {
 				[this.#pictures.cloudsAtNight, darkness],
 			] as const) {
 				context.globalAlpha = shown * alpha;
-				context.drawImage(
-					picture,
-					sourceX,
-					0,
-					cloudWidth,
-					cloudHeight,
-					x,
-					y,
-					cloudWidth,
-					cloudHeight,
-				);
+				for (const place of places) {
+					context.drawImage(
+						picture,
+						sourceX,
+						0,
+						cloudWidth,
+						cloudHeight,
+						Math.round(place) - left,
+						y,
+						cloudWidth,
+						cloudHeight,
+					);
+				}
 			}
 		}
 		context.globalAlpha = 1;
@@ -491,7 +466,7 @@ export class Painter {
 		const context = this.#context;
 		const height = streetHeight + top;
 		context.fillStyle = "rgb(205 228 255 / 55%)";
-		for (const drop of this.#drops.slice(0, Math.round(width * 0.34 * city.rain))) {
+		for (const drop of this.#scenery.drops.slice(0, Math.round(width * 0.34 * city.rain))) {
 			const fallen = drop.y * height + city.time * drop.speed;
 			const y = fallen % height;
 			// Each time a drop starts again, it falls somewhere else.

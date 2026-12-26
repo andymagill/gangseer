@@ -1,4 +1,6 @@
 import vehicleBoxes from "../../assets/street/vehicles.json";
+import type { Check } from "./checks.ts";
+import { listOf, numberFrom, oneOf, optional, shape, wholeNumberFrom } from "./checks.ts";
 import type { ShopDetails } from "./shops.ts";
 import { isOpen, shops } from "./shops.ts";
 
@@ -12,6 +14,11 @@ const secondsPerDay = 180;
 const doorY = 113;
 const peopleLooks = 17;
 const umbrellaColors = 4;
+/** The Y positions that people walk along. */
+const highestLane = 121;
+const lowestLane = 125;
+/** Seconds between buses, at the least. */
+const busEvery = 28;
 
 type Points = ReadonlyArray<readonly [hour: number, value: number]>;
 
@@ -119,6 +126,100 @@ export interface Vehicle {
 	boarded: boolean;
 }
 
+/** Everything that the next page needs to go on with the same city. */
+export interface SavedCity {
+	version: typeof savedVersion;
+	seed: number;
+	hour: number;
+	weather: Weather;
+	cover: number;
+	rain: number;
+	time: number;
+	width: number;
+	weatherLeft: number;
+	nextPerson: number;
+	nextVehicle: { far: number; near: number };
+	nextBus: number;
+	nextHorn: number;
+	nextTune: number;
+	/** In the order of the street. */
+	shops: Array<Pick<Shop, "shutter" | "customers" | "wait" | "flicker">>;
+	people: Array<
+		Omit<Person, "goal"> & {
+			/** The shop is its place in the list above. */
+			goal?: { shop: number; x: number } | undefined;
+		}
+	>;
+	vehicles: Array<Omit<Vehicle, "width">>;
+}
+
+/** Raise this when a saved city from before a change would no longer make sense after it. */
+const savedVersion = 1;
+const longestTime = 1e8;
+const widestStreet = 10_000;
+
+/** Seconds until something happens. Some wait below 0 for a chance, such as an open arcade. */
+const countdown = numberFrom(-longestTime, 120);
+const place = numberFrom(-widestStreet, widestStreet);
+
+const isSavedCity: Check<SavedCity> = shape<SavedCity>({
+	version: oneOf(savedVersion),
+	seed: wholeNumberFrom(0, 2 ** 32 - 1),
+	hour: numberFrom(0, 24),
+	weather: oneOf("clear", "cloudy", "rain"),
+	cover: numberFrom(0, 1),
+	rain: numberFrom(0, 1),
+	time: numberFrom(0, longestTime),
+	width: wholeNumberFrom(blockWidth, widestStreet),
+	weatherLeft: countdown,
+	nextPerson: countdown,
+	nextVehicle: shape({ far: countdown, near: countdown }),
+	nextBus: numberFrom(0, longestTime),
+	nextHorn: countdown,
+	nextTune: countdown,
+	shops: listOf(
+		shape({
+			shutter: numberFrom(0, 1),
+			customers: wholeNumberFrom(0, 1000),
+			wait: countdown,
+			flicker: numberFrom(0, 1),
+		}),
+		shops.length,
+		shops.length,
+	),
+	people: listOf(
+		shape({
+			x: place,
+			y: numberFrom(doorY, lowestLane),
+			look: wholeNumberFrom(0, peopleLooks - 1),
+			umbrella: optional(wholeNumberFrom(0, umbrellaColors - 1)),
+			direction: oneOf(-1, 1),
+			facing: oneOf("viewer", "shops"),
+			doing: oneOf("walk", "stand", "wait-for-bus", "enter", "leave"),
+			stride: numberFrom(0, longestTime),
+			lane: wholeNumberFrom(highestLane, lowestLane),
+			speed: numberFrom(1, 50),
+			wait: countdown,
+			goal: optional(shape({ shop: wholeNumberFrom(0, shops.length - 1), x: place })),
+		}),
+		0,
+		1000,
+	),
+	vehicles: listOf(
+		shape({
+			kind: oneOf("bus", ...vehicleShares.map(([kind]) => kind)),
+			lane: oneOf("far", "near"),
+			x: place,
+			speed: numberFrom(0, 100),
+			topSpeed: numberFrom(10, 100),
+			stopped: numberFrom(0, 60),
+			boarded: oneOf(true, false),
+		}),
+		0,
+		1000,
+	),
+});
+
 /** What happens in the city that can be heard. A customer rings the bell on the shop's door. */
 export type CityEvent = "customer" | "shutter" | "bus-doors" | "horn" | "arcade";
 
@@ -149,6 +250,8 @@ function valueAt(points: Points, hour: number): number {
 }
 
 export class City {
+	/** Decides the clouds, raindrops and lit windows. */
+	seed: number;
 	hour: number;
 	weather: Weather;
 	/** How much of the sky is covered, from 0 to 1. */
@@ -178,9 +281,11 @@ export class City {
 		this.rain = weathers[weather].rain;
 		this.#random = random;
 		this.#onEvent = onEvent;
+		this.seed = Math.floor(random() * 2 ** 32);
 		this.#weatherLeft = this.#between(...weathers[weather].lasts);
 		this.shops = shops.map((shop) => ({ ...shop, shutter: 0, customers: 0, wait: 2, flicker: 0 }));
-		this.#settle();
+		this.settleShops();
+		this.#fill(this.left, this.right);
 	}
 
 	/** The left edge of the city. Wide screens show more than one block, centered on the first. */
@@ -211,14 +316,101 @@ export class City {
 		return this.shops.find((shop) => inBlock >= shop.x - 2 && inBlock < shop.x + shop.width + 2);
 	}
 
+	/** Everyone stays on the street, and the shops open and shut as the city goes on. */
 	setHour(hour: number): void {
 		this.hour = hour;
-		this.#settle();
 	}
 
+	/** Opens and shuts the shops at once, for a city that stands still. */
+	settleShops(): void {
+		for (const shop of this.shops) {
+			const goal = isOpen(shop, this.hour) ? 1 : 0;
+			if (shop.shutter !== goal) {
+				shop.shutter = goal;
+				shop.customers = this.#wholeNumber(1, 3);
+			}
+			if (goal === 0) {
+				shop.customers = 0;
+			}
+			shop.flicker = 0;
+		}
+	}
+
+	/** Keeps everyone who still fits, and fills only the space that is new. */
 	setWidth(width: number): void {
+		const { left, right } = this;
 		this.width = Math.max(blockWidth, width);
-		this.#settle();
+		this.#clearOutside();
+		this.#fill(this.left, left);
+		this.#fill(right, this.right);
+	}
+
+	/** The city as it is now, as plain values. */
+	save(): SavedCity {
+		return {
+			version: savedVersion,
+			seed: this.seed,
+			hour: this.hour,
+			weather: this.weather,
+			cover: this.cover,
+			rain: this.rain,
+			time: this.time,
+			width: this.width,
+			weatherLeft: this.#weatherLeft,
+			nextPerson: this.#nextPerson,
+			nextVehicle: { ...this.#nextVehicle },
+			nextBus: this.#nextBus,
+			nextHorn: this.#nextHorn,
+			nextTune: this.#nextTune,
+			shops: this.shops.map(({ shutter, customers, wait, flicker }) => ({
+				shutter,
+				customers,
+				wait,
+				flicker,
+			})),
+			people: this.people.map(({ goal, ...person }) => ({
+				...person,
+				goal: goal && { shop: this.shops.indexOf(goal.shop), x: goal.x },
+			})),
+			vehicles: this.vehicles.map(({ width: _, ...vehicle }) => vehicle),
+		};
+	}
+
+	/** Goes on with a saved city. Returns false, and changes nothing, if it makes no sense. */
+	restore(saved: unknown): boolean {
+		if (
+			!isSavedCity(saved) ||
+			saved.nextBus > saved.time + busEvery ||
+			saved.people.some(({ doing, goal }) => doing === "enter" && goal === undefined)
+		) {
+			return false;
+		}
+		this.seed = saved.seed;
+		this.hour = saved.hour;
+		this.weather = saved.weather;
+		this.cover = saved.cover;
+		this.rain = saved.rain;
+		this.time = saved.time;
+		this.width = saved.width;
+		this.#weatherLeft = saved.weatherLeft;
+		this.#nextPerson = saved.nextPerson;
+		this.#nextVehicle = { ...saved.nextVehicle };
+		this.#nextBus = saved.nextBus;
+		this.#nextHorn = saved.nextHorn;
+		this.#nextTune = saved.nextTune;
+		for (const [index, shop] of this.shops.entries()) {
+			Object.assign(shop, saved.shops[index]);
+		}
+		this.people = saved.people.map(({ goal, umbrella, ...person }) => {
+			const shop = goal && this.shops[goal.shop];
+			return { ...person, umbrella, goal: goal && shop && { shop, x: goal.x } };
+		});
+		this.vehicles = saved.vehicles.map((vehicle) => {
+			const [, width = 0] = vehicleBoxes[vehicle.kind];
+			return { ...vehicle, width };
+		});
+		this.#clearOutside();
+		return true;
 	}
 
 	step(seconds: number): void {
@@ -246,25 +438,46 @@ export class City {
 		return items[Math.floor(this.#random() * items.length)];
 	}
 
-	/** Fills the street as if the city had been running for a while. */
-	#settle(): void {
-		for (const shop of this.shops) {
-			const open = isOpen(shop, this.hour);
-			shop.shutter = open ? 1 : 0;
-			shop.customers = open ? this.#wholeNumber(1, 3) : 0;
-			shop.flicker = 0;
+	/** Fills a part of the street as if the city had been running for a while. */
+	#fill(from: number, to: number): void {
+		if (to <= from) {
+			return;
 		}
-		this.people = Array.from({ length: this.#peopleWanted() }, () =>
-			this.#newPerson(this.#between(this.left, this.right)),
-		);
-		this.vehicles = [];
+		// The rest of the division is left to chance, or a window that grows bit by bit stays empty.
+		const share = (this.#peopleWanted() * (to - from)) / this.width;
+		const arrivals = Math.floor(share + this.#random());
+		for (let index = 0; index < arrivals; index += 1) {
+			this.people.push(this.#newPerson(this.#between(from, to)));
+		}
 		for (const lane of ["far", "near"] as const) {
 			let x = this.left + this.#between(60, 160);
 			while (x < this.right - 60) {
-				this.#addVehicle(lane, this.#randomVehicle(), x);
+				const kind = this.#randomVehicle();
+				if (x >= from && x < to && this.#hasRoom(lane, kind, x)) {
+					this.#addVehicle(lane, kind, x);
+				}
 				x += this.#between(110, 300) / (0.4 + this.traffic);
 			}
 		}
+	}
+
+	#hasRoom(lane: Vehicle["lane"], kind: VehicleKind, x: number): boolean {
+		const [, width = 0] = vehicleBoxes[kind];
+		return this.vehicles.every(
+			(other) => other.lane !== lane || other.x > x + width + 20 || other.x + other.width < x - 20,
+		);
+	}
+
+	/** Takes away everyone past the edges, where they can't be seen. */
+	#clearOutside(): void {
+		this.people = this.people.filter((person) => this.#isOnStreet(person));
+		this.vehicles = this.vehicles.filter(
+			({ x, width }) => x + width > this.left - 60 && x < this.right + 60,
+		);
+	}
+
+	#isOnStreet({ x }: Person): boolean {
+		return x > this.left - 20 && x < this.right + 4;
 	}
 
 	#stepWeather(seconds: number): void {
@@ -316,7 +529,7 @@ export class City {
 
 	#newPerson(x?: number): Person {
 		const direction = this.#random() < 0.5 ? -1 : 1;
-		const lane = this.#wholeNumber(121, 125);
+		const lane = this.#wholeNumber(highestLane, lowestLane);
 		return {
 			x: x ?? (direction === 1 ? this.left - 16 : this.right),
 			y: lane,
@@ -431,7 +644,7 @@ export class City {
 		} else if (this.#random() < seconds * 0.025) {
 			this.#pause(person, this.#random() < 0.5 ? "shops" : "viewer", this.#between(1, 4));
 		}
-		return person.x > this.left - 20 && person.x < this.right + 4;
+		return this.#isOnStreet(person);
 	}
 
 	#pause(person: Person, facing: Person["facing"], seconds: number): void {
@@ -541,7 +754,7 @@ export class City {
 			return;
 		}
 		if (lane === "far" && this.time > this.#nextBus) {
-			this.#nextBus = this.time + 28;
+			this.#nextBus = this.time + busEvery;
 			this.#addVehicle(lane, "bus");
 		} else {
 			this.#addVehicle(lane, this.#randomVehicle());

@@ -89,8 +89,10 @@ export function privacyPage(): string {
 			<ul class="bullets">
 				<li>Your choice of day or night colors is kept in your browser's local storage.</li>
 				<li>
-					The street's hour, weather, pause and sound are kept for one tab in its session storage,
-					which your browser clears when you close the tab.
+					The street as you last saw it is kept for one tab in its session storage, so that the next
+					page goes on from there: its time, weather, shops, people and vehicles, the part in view,
+					whether it is paused or has sound, and when you left the page. Your browser clears it when
+					you close the tab.
 				</li>
 			</ul>
 			<p>Neither is ever sent to us.</p>

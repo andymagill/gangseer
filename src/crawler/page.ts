@@ -15,8 +15,9 @@ export function crawlerPage(): string {
 				reads the public totals that many forums show, such as the number of posts and members.
 			</p>
 			<p>
-				It is in a trial for now. It only visits sites that a person has approved for it, and
-				suggesting a community to us never makes it visit.
+				It is in a trial for now. It visits communities that a person has approved for it. It also
+				takes one short look at a community that we found ourselves, before a person decides whether
+				to list it. Suggesting a community to us never makes it visit.
 			</p>
 			<h2>What it does</h2>
 			<ul class="bullets">
@@ -48,9 +49,9 @@ export function crawlerPage(): string {
 					own rules, and notes the new address for a person to look at. It takes no numbers there.
 				</li>
 				<li>
-					Later, it will also take one look at communities that we have just found, to see whether
-					they are active. That is the page we found, and at most two more, such as the front page
-					or the latest topics. It never does that for a suggestion.
+					It looks once at a community that we found ourselves and are thinking of listing, to see
+					whether it is active and what it is about. That is the page we found, and at most two
+					more, such as the front page or the latest topics. It never does that for a suggestion.
 				</li>
 				<li>
 					It stops at a login, a bot check or a refusal, and then stays away for much longer than
@@ -62,8 +63,9 @@ export function crawlerPage(): string {
 					nothing about people.
 				</li>
 				<li>
-					It keeps counts and dates, the details above, which forum software you use, and what went
-					wrong if a visit failed. It never keeps names of people, messages or copies of pages.
+					It keeps counts and dates, the details above, which forum software you use, whether a
+					community that it looked at seemed active, and what went wrong if a visit failed. It never
+					keeps names of people, messages or copies of pages.
 				</li>
 			</ul>
 			<h2>How to keep it out</h2>

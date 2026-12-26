@@ -46,10 +46,11 @@ export function methodPage(): string {
 				between two readings shows how much was posted in between.
 			</p>
 			<p>
-				The crawler visits only sites that a person has approved for it, follows
-				<code>robots.txt</code>, and stops at a login or a refusal. It is in a trial for now, so
-				expect many numbers to be missing. <a href="/crawler">The crawler's own page</a> has its
-				rules, and says how to keep it out.
+				The crawler reads the numbers only of communities that a person has approved for it. Before
+				that, it may take one short look at one that we found ourselves, never at a suggestion. It
+				follows <code>robots.txt</code>, and stops at a login or a refusal. It is in a trial for
+				now, so expect many numbers to be missing. <a href="/crawler">The crawler's own page</a> has
+				its rules, and says how to keep it out.
 			</p>
 
 			<h2 id="numbers">What the numbers mean</h2>

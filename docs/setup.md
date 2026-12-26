@@ -402,7 +402,7 @@ What each decision does:
 
 The filter looks at new finds and can leave out those that are clearly inactive or no community. [The specification](spec.md#the-second-look) has the rules. It is off, and has two switches so that you can check it first:
 
-1. Wait until the crawler's trial is over, and change the page at `/crawler`, which says that it only visits approved sites.
+1. Check that the page at `/crawler` still says what these looks do. It promises that a find gets one look of three pages at most, and that a suggestion gets none.
 2. Set the four thresholds and `looks_per_day`, and leave `filter_enabled` out. This starts a trial run. The crawler also has to be on.
 3. Decide about finds in the queue as usual. It doesn't show which ones were looked at. **Decisions** shows the verdict afterwards.
 4. Open **Filtered** in the review queue. It shows how many finds that you approved the filter would have lost, and why. Keep these results out of this repository.

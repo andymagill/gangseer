@@ -1221,6 +1221,15 @@ h3:has(+ .topics) {
 		margin: -4px;
 		padding: 4px;
 	}
+
+	/* Browsers don't scroll to a focused link that is already partly in view. This does. */
+	.tags:not(.chosen):has(:focus-visible) {
+		scroll-snap-type: x mandatory;
+	}
+
+	.tags:not(.chosen) li:has(:focus-visible) {
+		scroll-snap-align: center;
+	}
 }
 
 @media (max-width: 640px) {

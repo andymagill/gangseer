@@ -353,6 +353,7 @@ describe("a summary", () => {
 			["competitive", "co-op", "pc"],
 			"A community for games on PC. Also about co-op play and competitive play.",
 		],
+		[["emulation", "retro"], "A community for emulation and retro games."],
 		[["made-up", "arcade"], "A community for games on arcade machines."],
 	])("says what the tags %j mean", (tags, text) => {
 		expect(composeSummary({ ...none, tags })).toBe(text);

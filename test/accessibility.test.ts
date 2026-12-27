@@ -65,11 +65,11 @@ beforeAll(async () => {
 		`INSERT INTO settings VALUES ('second_hand_shown_for_days', 1000),
 			('submissions_waiting', 50), ('reports_waiting', 50), ('highlight_days', 9),
 			('highlight_places', 2), ('highlight_quiet_places', 1), ('highlight_min_listings', 1),
-			('highlight_listings_weight', 3), ('highlight_visits_weight', 4)`,
+			('highlight_listings_weight', 3), ('highlight_visits_weight', 4), ('tag_min_listings', 2)`,
 		`INSERT INTO sources (id, name, credit_text, can_display) VALUES
 			(1, 'Suggestion form', NULL, 1), (2, 'Open list', 'Links from the Open list', 1)`,
 		`INSERT INTO tags (tag, label, group_name) VALUES
-			('co-op', 'Co-op', 'Play style'), ('retro', 'Retro', 'Into')`,
+			('co-op', 'Co-op', 'Play style'), ('retro', 'Retro', 'Focus'), ('indie', 'Indie', 'Focus')`,
 		`INSERT INTO communities (id, url, url_key, name, summary, type, language, region, evidence,
 			status, members, posts_total, last_post_day, last_checked_at) VALUES
 			(1, 'https://harbor.example/', 'harbor.example', 'Pixel Harbor', 'Old boats, old games.',
@@ -87,7 +87,7 @@ beforeAll(async () => {
 			(1, 'https://wiki.harbor.example', 'wiki', 2)`,
 		"INSERT INTO games (id, name) VALUES (1, 'Mudlark')",
 		"INSERT INTO community_games VALUES (1, 1)",
-		"INSERT INTO community_tags VALUES (1, 'co-op'), (1, 'retro'), (2, 'co-op')",
+		"INSERT INTO community_tags VALUES (1, 'co-op'), (1, 'retro'), (2, 'co-op'), (2, 'indie')",
 		`INSERT INTO history (community_id, day, posts_total) VALUES
 			(1, ${today - 50}, 4000), (1, ${today - 20}, 5000), (1, ${today}, 5600)`,
 		`INSERT INTO candidates (id, url, url_key, name, source_id, found_from, found_at) VALUES

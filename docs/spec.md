@@ -78,13 +78,16 @@ Language and region are separate details, not tags. A person approves the tags o
 Visitors narrow the list by picking tags, one after another:
 
 - A list with several tags has only the communities with all of them.
-- Tags are shown by group, each with how many communities it would leave. A tag that would leave none isn't offered, so nobody ends up at an empty list by picking tags. The language, region, size and search count too.
+- Tags are shown by group, each with how many communities it would leave. A tag that would leave none isn't offered, so nobody ends up at an empty list by picking tags. The language, region, platform and search count too.
+- Tags that few listings have are behind a button at the end of their group, such as "4 more". The listings on the whole site count for this, so that filtering hides nothing else. A single one stays visible, because a button would save no room. The minimum is a private setting.
 - Each picked tag can be taken off by itself. A switch goes to second-hand groups with the same tags.
 - The tags are in the address, always in the same order, so that each combination has one address. There can be five at most, because combinations must not become a way to copy the whole list.
 - Links to the kinds that the list had before tags go to the tag that fits: retro, browser or in-person events. The others go to the whole list.
 - The whole list points out a few tags. Most places go to the tags with the most communities and recent visits. Some always go to tags that get few visits, a different choice each day. A tag with too few communities is never pointed out. How many places there are and how much each part counts is private.
 - For that, opening the first page of a tag's list adds one to a count for that tag and day. Nothing about the visitor is stored. Programs that say what they are, pages that a browser loads ahead, and anyone who doesn't pass the visitor check aren't counted. Merging two tags adds up their counts, and old counts are deleted.
 - The home page has shortcuts to a few tags, which the storefronts on the street lead to as well.
+
+Visitors can also narrow the list by language, region and platform, in menus beside the search. A listing can also be marked as international or as multilingual. International means that the community isn't about specific countries, whatever language it uses. The menus offer that as "All regions" and "All languages", which find only those listings. That isn't the same as an unknown region or language, which no choice finds. There is no filter for size, because few communities say how many members they have. The list can be sorted by members instead. The platform is worked out from the address and isn't stored: a domain such as Steam's or Reddit's, `/c/name` on any server for Lemmy, and "Its own site" for every other address. A group without an address is on no platform. Like the languages and regions, only platforms with a listing are offered.
 
 Adult-content communities are left out of the first release.
 
@@ -306,7 +309,7 @@ Boards must not become a way to copy the list. Their ranks are behind the [visit
 | Badge | It shows one word and no numbers, links to the community's page, and does not follow the visitors of the site it is on |
 | Leaderboards | Each rank links to an explanation of what the board measures, and an unusual change is held until a person decides |
 
-Pages are built on the server and meet WCAG 2.2 AA. The tests check every kind of page with axe-core and the contrast of both themes, and after a big change to a page, the tasks on it are tried in a browser with the keyboard only and at the size of a phone. The list is shown as rows or as cards, and each visitor's choice stays on their device. The filters beside it stay on the screen and can be closed. The list is at `/communities` and each community has a page at `/communities/` and its number, apart from the home page, because the home page is open to crawlers and those are not. Cloudflare caches each community page and each combination of filters for ten minutes, behind the visitor check.
+Pages are built on the server and meet WCAG 2.2 AA. The tests check every kind of page with axe-core and the contrast of both themes, and after a big change to a page, the tasks on it are tried in a browser with the keyboard only and at the size of a phone. The list is shown as rows or as cards, and each visitor's choice stays on their device. The tags beside it stay on the screen and can be closed. The list is at `/communities` and each community has a page at `/communities/` and its number, apart from the home page, because the home page is open to crawlers and those are not. Cloudflare caches each community page and each combination of filters for ten minutes, behind the visitor check.
 
 ## Architecture
 

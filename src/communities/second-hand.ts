@@ -156,10 +156,6 @@ export async function findSecondHandGroups(
 	limit: number,
 	offset = 0,
 ): Promise<SecondHandList> {
-	if (filters.size !== undefined) {
-		// We don't know how big any of them are.
-		return { total: 0, groups: [], credits: [] };
-	}
 	const { total, groups } = await find(
 		db,
 		{ sql: recentlyHeard(), values: [today] },

@@ -1,4 +1,4 @@
-import { languageNames, nameOf, regionNames } from "../communities/format.ts";
+import { languageNames, multilingual, nameOf, regionNames } from "../communities/format.ts";
 
 /** What a summary can be made of. All of it is already in the database and may be displayed. */
 export interface Facts {
@@ -148,7 +148,10 @@ export function composeSummary(facts: Facts): string | undefined {
 		return undefined;
 	}
 	const { opening, more } = subject ?? { opening: "A gaming community", more: [] };
-	const first = language === null ? opening : `${opening}, in ${nameOf(languageNames, language)}`;
+	const first =
+		language === null
+			? opening
+			: `${opening}, in ${language === multilingual ? "several languages" : nameOf(languageNames, language)}`;
 	const others = [
 		...more,
 		region !== null && `Region: ${nameOf(regionNames, region)}.`,

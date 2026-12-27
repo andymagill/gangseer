@@ -748,8 +748,8 @@ ${typed.summary}</textarea>
 				)}
 			</select>
 		</div>
-		${detailField("language", "Language (optional)", "A code, such as en, ja or pt-BR", 35, typed, problems)}
-		${detailField("region", "Country or region (optional)", "Two letters, such as BR. Leave it empty for a worldwide community.", 2, typed, problems)}
+		${detailField("language", "Language (optional)", "A code, such as en, ja or pt-BR, or mul for several languages. Leave it empty when it is unknown.", 35, typed, problems)}
+		${detailField("region", "Country or region (optional)", "Two letters, such as BR, or 001 for an international community. Leave it empty when it is unknown.", 3, typed, problems)}
 		${tagBoxes(tags, typed, problems.tags)}
 		${longField("notice", "Notice (optional)", "A credit or legal line for this community alone. It is public, and shown wherever the listing is. Write a link as [text](https://...). The credit for the source is added by itself.", longestNotice, legal.notice, legalProblems.notice)}
 		${longField("terms", "Special terms (optional)", "Conditions that apply to this community alone. Only you see them.", longestTerms, legal.terms, legalProblems.terms)}

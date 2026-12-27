@@ -555,8 +555,20 @@ h2 {
 	font-size: 13px;
 }
 
+.more-tags summary {
+	width: fit-content;
+	min-height: 36px;
+	padding: 6px 0;
+	cursor: pointer;
+}
+
+.more-tags .tags {
+	margin-top: 6px;
+}
+
 .switch {
 	display: grid;
+	margin-top: 8px;
 	grid-template-columns: auto auto;
 	border: 3px solid;
 	border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);
@@ -865,21 +877,8 @@ h2 {
 	overflow-wrap: anywhere;
 }
 
-.filters {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: 10px;
-}
-
-.filters label {
-	display: grid;
-	gap: 3px;
-	font-size: 15px;
-	font-weight: 500;
-}
-
 .search input,
-.filters select,
+.search select,
 .field input,
 .field select,
 .field textarea {
@@ -899,21 +898,59 @@ h2 {
 	opacity: 1;
 }
 
-/* The box and its button share a row, below the label. */
 .search {
+	container-type: inline-size;
+}
+
+/* One row where there is room. Otherwise the menus go below the box and its button. */
+.search-row {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
-	gap: 3px 14px;
+	align-items: center;
+	gap: 12px 10px;
 }
 
-.search label {
+.menus {
+	display: grid;
+	grid-row: 2;
 	grid-column: 1 / -1;
-	font-size: 15px;
-	font-weight: 500;
+	/* On the narrowest phones, the last one goes on a line of its own. */
+	grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+	gap: 8px;
 }
 
-.filters > .button {
-	margin: 6px 3px 3px;
+.search-row input {
+	padding: 0 4px;
+	font-size: 16px;
+}
+
+.search-row .menus select {
+	padding: 0;
+	font-size: 16px;
+}
+
+.search-row .button {
+	margin: 0 3px;
+}
+
+@container (min-width: 700px) {
+	.search-row {
+		grid-template-columns: minmax(0, 1fr) auto auto;
+	}
+
+	.menus {
+		grid-area: auto;
+		grid-template-columns: repeat(3, 132px);
+		gap: 10px;
+	}
+
+	.search-row input {
+		padding: 0 10px;
+	}
+
+	.search-row .menus select {
+		padding: 0 4px;
+	}
 }
 
 .form {

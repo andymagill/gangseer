@@ -248,11 +248,10 @@ describe("search and filters", () => {
 		await add(1, "Lantern One");
 		await add(2, "Lantern Two");
 		await add(3, "Dice Three");
-		await run("UPDATE communities SET language = 'pt-BR', members = 5 WHERE id > 1");
+		await run("UPDATE communities SET language = 'pt-BR' WHERE id > 1");
 		await run("INSERT INTO community_tags VALUES (2, 'co-op'), (3, 'co-op')");
 		for (const [name, value] of [
 			["language", "pt"],
-			["size", "small"],
 			["tag", "co-op"],
 		] as const) {
 			expect(await search("lantern", { [name]: value })).toEqual([2]);
@@ -391,7 +390,9 @@ describe("search on the page", () => {
 	it("has a labeled box that keeps the words, and says how results are sorted", async () => {
 		await add(1, "Lantern One");
 		const body = await open("/communities?q=lantern");
-		expect(body).toContain('<label for="q">Search names, descriptions, games and tags</label>');
+		expect(body).toContain(
+			'<label class="sr-only" for="q">Search names, descriptions, games and tags</label>',
+		);
 		expect(body).toContain('value="lantern"');
 		expect(body).toContain("An exact name comes first, then the best match.");
 		expect(await open("/communities?q=lantern&sort=members")).toContain(

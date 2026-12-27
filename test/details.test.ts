@@ -369,6 +369,12 @@ describe("a summary", () => {
 		);
 	});
 
+	it("names several languages and the whole world in words", () => {
+		expect(composeSummary({ ...none, language: "mul", region: "001", tags: ["racing"] })).toBe(
+			"A community for racing games, in several languages. Region: International.",
+		);
+	});
+
 	it("isn't written when the facts say next to nothing", () => {
 		const facts = { ...none, language: "de", region: "AT", software: "phpBB", founded: 2004 };
 		expect(composeSummary(facts)).toBeUndefined();

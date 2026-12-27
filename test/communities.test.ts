@@ -46,12 +46,13 @@ beforeAll(async () => {
 describe("list address", () => {
 	it("keeps every filter, the sorting and the page", () => {
 		const address =
-			"/communities?game=Mudlark&language=pt&region=BR&size=small&tag=co-op&tag=pc&sort=name&page=2";
+			"/communities?game=Mudlark&language=pt&region=BR&platform=own&tag=co-op&tag=pc&sort=name&page=2";
 		expect(listAddress(filters(address.split("?")[1] ?? ""))).toBe(address);
 	});
 
 	it("leaves out empty, unknown and default choices", () => {
-		const query = "type=nope&game=+&language=x&region=&size=&tag=&sort=latest&page=0&utm_source=a";
+		const query =
+			"type=nope&game=+&language=x&region=&size=small&tag=&sort=latest&page=0&utm_source=a";
 		expect(listAddress(filters(query))).toBe("/communities");
 	});
 
@@ -73,14 +74,11 @@ describe("filters", () => {
 		],
 		["language=en", "language IN ('en', 'en-GB')"],
 		["region=BR", "region = 'BR'"],
-		["size=small", "members < 100"],
-		["size=large", "members BETWEEN 1000 AND 9999"],
-		["size=unknown", "members IS NULL"],
 		["game=lantern+keep", "id IN (SELECT community_id FROM community_games WHERE game_id = 1)"],
 		["tag=co-op", "id IN (SELECT community_id FROM community_tags WHERE tag = 'co-op')"],
 		[
-			"language=en&region=US&size=medium&game=Mudlark&tag=modding",
-			`language LIKE 'en%' AND region = 'US' AND members BETWEEN 100 AND 999
+			"language=en&region=US&game=Mudlark&tag=modding",
+			`language LIKE 'en%' AND region = 'US'
 			AND id IN (SELECT community_id FROM community_games WHERE game_id = 7)
 			AND id IN (SELECT community_id FROM community_tags WHERE tag = 'modding')`,
 		],
@@ -205,7 +203,7 @@ describe("list page", () => {
 		status: null,
 		reading: "taken",
 	};
-	const options = { languages: [], regions: [] };
+	const options = { languages: [], regions: [], platforms: [], minorTags: [] };
 
 	function page(changes: Partial<Community>, query = ""): string {
 		const communities = [{ ...community, ...changes }];
@@ -281,19 +279,21 @@ describe("list page", () => {
 		expect(page({}, "q=lantern")).toContain("Sort: Best match");
 	});
 
-	it("sends the menus in the panel together with the search", () => {
+	it("sends the menus together with the search", () => {
 		const body = page({}, "language=de&tag=pc&sort=name");
 		expect(body).toContain('id="search" action="/communities"');
-		expect(body.match(/<select name="[a-z]+" form="search">/g)).toHaveLength(3);
-		expect(body).toMatch(/type="submit"\s+form="search"/);
+		const form = /<form class="panel search"[^]*?<\/form>/.exec(body)?.[0] ?? "";
+		expect(form.match(/<select name="[a-z]+"/g)).toHaveLength(3);
+		expect(form.match(/type="submit"/g)).toHaveLength(1);
+		expect(form).toMatch(/<option value="de"\s+selected/);
 		expect(body).toContain('<input type="hidden" name="tag" value="pc" />');
 		expect(body).toContain('<input type="hidden" name="sort" value="name" />');
 		// The usual order isn't sent, so that a new search starts with the best match.
 		expect(page({})).not.toContain('name="sort"');
 	});
 
-	it("says how many filters are in use, also while the panel is closed", () => {
-		expect(page({}, "language=de&tag=pc&tag=retro")).toMatch(/Filters\s*<span>\(3</);
+	it("says how many tags are in use, also while the panel is closed", () => {
+		expect(page({}, "language=de&tag=pc&tag=retro")).toMatch(/Tags\s*<span>\(2</);
 		expect(page({})).not.toContain("in use");
 	});
 
@@ -322,7 +322,7 @@ describe("list response", () => {
 		"/communities",
 		"/communities?sort=name&page=300",
 		"/communities?sort=members",
-		"/communities?language=en&size=medium&tag=co-op&tag=retro",
+		"/communities?language=en&platform=own&tag=co-op&tag=retro",
 		"/communities?game=Mudlark",
 		"/communities?q=made-up+community",
 		"/communities?q=a+b+c+d+e",

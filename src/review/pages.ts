@@ -19,7 +19,6 @@ import { longestName, longestSummary } from "./details.ts";
 import { mentionPanel } from "./mentioned.ts";
 import { madeByFilter } from "./filter.ts";
 import { canVisit, findStatuses, hasEvidence, obstacle } from "./obstacle.ts";
-import type { Recommended } from "./prepared.ts";
 import type { Duplicate, Find, Made, Waiting, WaitingReport } from "./queue.ts";
 import { pageSize } from "./queue.ts";
 import type { Agreement } from "./suggestion.ts";
@@ -30,7 +29,9 @@ import { byGroup, labelOf } from "./tags.ts";
 /** What the page says after a decision. The address only holds the word, never the text. */
 export const notices = {
 	approved: "Approved. The listing is on the site.",
-	recommended: "Approved. The recommended listings are on the site.",
+	recommended: "Approved. The listings are on the site.",
+	"recommended-in-part":
+		"Approved, except for some that changed or were decided after you opened the page.",
 	parked: "Parked. It is saved as a single-game community and not shown.",
 	rejected: "Rejected.",
 	adult: "Marked as adult content. It is not listed.",
@@ -183,15 +184,14 @@ export function outside(address: string): Html {
 		: html`<a class="address" href="${address}" rel="noreferrer noopener">${address}</a>`;
 }
 
-export function title(name: string | null, language: string | null = null): Html {
-	return name === null
-		? html`<h3>No name given</h3>`
-		: html`<h3
-				${needsMoreFonts(name) && html` class="other-script"`}
-				${language !== null && html` lang="${language}"`}
-			>
-				<bdi>${name}</bdi>
-			</h3>`;
+export function title(name: string | null, language: string | null = null, address?: string): Html {
+	const text = name === null ? "No name given" : html`<bdi>${name}</bdi>`;
+	return html`<h3
+		${name !== null && needsMoreFonts(name) && html` class="other-script"`}
+		${name !== null && language !== null && html` lang="${language}"`}
+	>
+		${address === undefined ? text : html`<a href="${address}">${text}</a>`}
+	</h3>`;
 }
 
 function named(name: string, language: string | null): Html {
@@ -212,7 +212,7 @@ function duplicate(known: Duplicate): Html {
 			known.kind === "listing" &&
 			known.status === "listed" &&
 			known.id !== null &&
-			html`(<a href="${communityAddress(known.id)}">its page here</a>)`
+			html`(<a href="${communityAddress(known.slug ?? known.id)}">its page here</a>)`
 		}
 	</li>`;
 }
@@ -228,7 +228,7 @@ function about(find: Find): Html {
 				html`mentioned by
 				${
 					find.from_status === "listed"
-						? html`<a href="${communityAddress(find.from_id)}"
+						? html`<a href="${communityAddress(find.from_slug ?? find.from_id)}"
 								>${named(find.from_name, find.from_language)}</a
 							>`
 						: html`${named(find.from_name, find.from_language)} (${find.from_status})`
@@ -290,7 +290,7 @@ function decideForm(find: Find): Html {
 		.toSorted(
 			(a, b) => Number(b.decision === advice?.decision) - Number(a.decision === advice?.decision),
 		);
-	return html`<form class="review-actions" method="post" action="/review/finds/${find.id}">
+	return html`<form class="review-actions" method="post" action="${findAddress(find)}">
 		${Object.entries(details).map(([name, value]) => html`<input type="hidden" name="${name}" value="${value}" />`)}
 		${possible.map(
 			({ decision, label }) =>
@@ -303,7 +303,7 @@ function decideForm(find: Find): Html {
 				</button>`,
 		)}
 		${obstacles.canBeSecondHand === 1 && !blocked && html`<button class="button" name="decision" value="second-hand">Approve as second-hand${what}</button>`}
-		<a class="button" href="/review/finds/${find.id}">Edit first${what}</a>
+		<a class="button" href="${findAddress(find)}">Edit first${what}</a>
 	</form>`;
 }
 
@@ -325,10 +325,7 @@ function adviceLine({ advice }: Find): Html | false {
 }
 
 /** What the listing would say. A detail that we don't know is left out. */
-function detailLines(
-	{ type, language, region, summary, tags }: TypedDetails,
-	known: Array<Tag>,
-): Html {
+function detailList({ type, language, region, tags }: TypedDetails, known: Array<Tag>): Html {
 	const facts = [
 		["Kind", kinds.find((kind) => kind.type === type)?.label],
 		["Language", language === "" ? undefined : nameOf(languageNames, language)],
@@ -350,27 +347,21 @@ function detailLines(
 		html`<ul class="review-facts">
 			${facts}
 		</ul>`
-	}
-	${summary !== "" && html`<p dir="auto">${summary}</p>`}`;
+	}`;
 }
 
-/** One find in the queue. What was prepared comes first, and the rest is folded away. */
+/** One find in the queue, with what we know beside the buttons. */
 function findItem(find: Find, tags: Array<Tag>): Html {
-	const { advice, details, url } = find;
+	const { details, url } = find;
 	const blocked = obstacle(find.obstacles);
-	return html`<li class="review-item">
-		${title(details.name || find.name, details.language || null)}
-		${url === null ? html`<p>No address, known only by name</p>` : html`<p>${outside(url)}</p>`}
-		${detailLines(details, tags)} ${adviceLine(find)}
-		${blocked !== undefined && html`<p class="problem">${blocked}</p>`}
-		${
-			advice === null
-				? about(find)
-				: html`<details>
-						<summary>Where it came from</summary>
-						<div class="review-more">${about(find)}</div>
-					</details>`
-		}
+	return html`<li class="review-item with-buttons">
+		<div class="review-text">
+			${title(details.name || find.name, details.language || null)}
+			${url === null ? html`<p>No address, known only by name</p>` : html`<p>${outside(url)}</p>`}
+			${detailList(details, tags)}
+			${details.summary !== "" && html`<p dir="auto">${details.summary}</p>`} ${adviceLine(find)}
+			${blocked !== undefined && html`<p class="problem">${blocked}</p>`} ${about(find)}
+		</div>
 		${decideForm(find)}
 	</li>`;
 }
@@ -392,40 +383,64 @@ export function findTexts(find: Find): Array<string | null> {
 	];
 }
 
-function crawlerVisits(visits: number, all: number): string {
-	if (visits === 0) {
-		return `The crawler won't visit ${all === 1 ? "it" : "them"}.`;
-	}
-	const which = all === 1 ? "it" : visits === all ? "them" : `${visits} of them`;
-	return `It also lets the crawler visit ${which}, to read the numbers.`;
+/** A find to approve together with others: what it is, what its listing would say, and why. */
+function recommendedItem(find: Find, tags: Array<Tag>): Html {
+	const { id, url, name, details, duplicates, mentions, advice } = find;
+	const called = details.name || name;
+	const known = duplicates.shown.length;
+	return html`<li>
+		<label class="tick">
+			<input type="checkbox" name="find" value="${id}" checked />
+			<span class="sr-only">Approve ${called ?? url}</span>
+		</label>
+		<div>
+			${title(called, details.language || null, findAddress(find))}
+			${url !== null && html`<p>${outside(url)}</p>`}
+			${details.summary !== "" && html`<p dir="auto">${details.summary}</p>`}
+		</div>
+		<div>${detailList(details, tags)}</div>
+		<div>
+			<p dir="auto">${advice?.reason}</p>
+			${known > 0 && html`<p><strong>Possible duplicate:</strong> ${duplicates.shown.map((duplicate, index) => html`${index > 0 && ", "}<bdi>${duplicate.name ?? duplicate.url_key}</bdi> (${kindsOfDuplicate[duplicate.kind].toLowerCase()}, ${duplicate.why.join(" and ")})`)}${duplicates.more && " and more"}</p>`}
+			${mentions.total > 0 && html`<p class="quiet">${plural(mentions.total, "community links", "communities link")} to it</p>`}
+			${!canVisit(find.obstacles) && html`<p class="quiet">The crawler won't visit it.</p>`}
+		</div>
+	</li>`;
 }
 
-/** How many finds are recommended, with a button that approves them all. */
-function recommendedPanel({ items, until }: Recommended): Html | false {
-	const visits = items.filter(({ visit }) => visit).length;
+/** The recommended finds, each with a box that is ticked, and one button for all of them. */
+function recommendedPanel({ finds, until }: RecommendedFinds, tags: Array<Tag>): Html | false {
 	return (
-		items.length > 0 &&
-		html`<section class="panel intro" aria-labelledby="recommended">
+		finds.length > 0 &&
+		html`<section class="panel" aria-labelledby="recommended">
 			<h2 id="recommended">
-				${plural(items.length, "find is", "finds are")} recommended for approval
+				${plural(finds.length, "find is", "finds are")} recommended for approval
 			</h2>
-			<p>
-				This lists ${items.length === 1 ? "it" : "all of them"} with the details shown here.
-				${crawlerVisits(visits, items.length)} You can undo each one under Decisions.
-			</p>
-			<form class="review-actions" method="post" action="/review/recommended">
+			<form method="post" action="/review/recommended">
 				<input type="hidden" name="until" value="${until}" />
-				<button class="button main-button">
-					${items.length === 1 ? "Approve it" : `Approve all ${items.length}`}
-				</button>
+				<p>
+					Take the tick off any that you doubt, or open one to change its details or turn it down.
+					Approving lists them as shown here, and lets the crawler visit them to read the numbers.
+					You can undo each one under Decisions.
+				</p>
+				<ul class="recommended">
+					${finds.map((find) => recommendedItem(find, tags))}
+				</ul>
+				<button class="button main-button count-ticks">Approve selected</button>
 			</form>
 		</section>`
 	);
 }
 
+interface RecommendedFinds {
+	finds: Array<Find>;
+	/** When the latest of them was prepared, in Unix seconds. */
+	until: number;
+}
+
 export function findsPage(
+	recommended: RecommendedFinds,
 	finds: Array<Find>,
-	recommended: Recommended,
 	tags: Array<Tag>,
 	waiting: Waiting,
 	page: number,
@@ -439,10 +454,12 @@ export function findsPage(
 		lead: html`${howMany(waiting.finds, "find", "finds")} ${delay}`,
 		waiting,
 		notice,
-		moreFonts: anyNeedMoreFonts(finds.flatMap((find) => findTexts(find))),
-		content: html`${recommendedPanel(recommended)}
+		moreFonts: anyNeedMoreFonts(
+			[...recommended.finds, ...finds].flatMap((find) => findTexts(find)),
+		),
+		content: html`${page === 1 && recommendedPanel(recommended, tags)}
 		${
-			(prepared.length > 0 || finds.length === 0) &&
+			(prepared.length > 0 || waiting.finds === 0) &&
 			html`<section class="panel" aria-labelledby="finds">
 				<h2 id="finds">Ready to decide</h2>
 				${
@@ -467,7 +484,7 @@ export function findsPage(
 				</ul>
 			</section>`
 		}
-		${pages("/review", page, page * pageSize < waiting.finds)}`,
+		${pages("/review", page, page * pageSize < waiting.finds - recommended.finds.length)}`,
 	});
 }
 
@@ -551,13 +568,20 @@ export function tagAddress(tag: string, finds = 1, page = 1): string {
 	return `/review/tags/${tag}${places.length > 0 ? `?${places.join("&")}` : ""}`;
 }
 
-/** The page of a find. It leads back to where the find was opened from. */
-export function findAddress(id: number, origin?: Origin): string {
+/**
+ * The page of a find, which has the address of the find in its own. Only a group that is known by
+ * name alone has a number there. It leads back to where the find was opened from.
+ */
+export function findAddress(
+	{ id, url_key: key }: Pick<Find, "id" | "url_key">,
+	origin?: Origin,
+): string {
 	const from =
 		origin === undefined
 			? ""
 			: `?tag=${origin.tag}${origin.page > 1 ? `&finds=${origin.page}` : ""}`;
-	return `/review/finds/${id}${from}`;
+	const handle = (key ?? String(id)).split("/").map(encodeURIComponent).join("/");
+	return `/review/finds/${handle}${from}`;
 }
 
 /** The details of a find, with the form that lists it. */
@@ -569,7 +593,7 @@ export function findPage(
 	typed: TypedDetails = find.details,
 	problems: Problems = {},
 ): string {
-	const address = findAddress(find.id, origin);
+	const address = findAddress(find, origin);
 	const { obstacles } = find;
 	const blocked = obstacle(obstacles);
 	const canApprove = hasEvidence(obstacles);
@@ -689,7 +713,9 @@ export function reportsPage(
 								Reported on ${date(report.reported_at)}.
 								${
 									report.status === "listed"
-										? html`<a href="/communities/${report.community_id}">See its page</a>`
+										? html`<a href="${communityAddress(report.slug ?? report.community_id)}"
+												>See its page</a
+											>`
 										: `The listing is not on the site: it is ${report.status}.`
 								}
 							</p>

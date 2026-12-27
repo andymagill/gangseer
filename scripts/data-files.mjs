@@ -47,6 +47,7 @@ const allowedHosts = new Set([
 	"t.me",
 	"www.reddit.com",
 	"www.facebook.com",
+	"steamcommunity.com",
 	// A public address, to test that the crawler refuses bare numbers.
 	"8.8.8.8",
 ]);

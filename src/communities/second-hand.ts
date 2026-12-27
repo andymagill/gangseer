@@ -11,6 +11,7 @@ export const wallSize = 6;
 
 export interface Mention {
 	id: number;
+	slug: string | null;
 	name: string;
 	language: string | null;
 	how: "link" | "name";
@@ -20,6 +21,7 @@ export interface Mention {
 /** A group that we only know about because listed communities mention it. */
 export interface SecondHandGroup {
 	id: number;
+	slug: string | null;
 	url: string | null;
 	name: string;
 	summary: string | null;
@@ -75,6 +77,7 @@ export const shownAnywhere = `(${shown} OR ${shownSecondHand})`;
 interface Row extends Omit<SecondHandGroup, "heard" | "heardFromOthers" | "tags"> {
 	heard_day: number;
 	heard_from: number;
+	heard_slug: string | null;
 	heard_name: string;
 	heard_language: string | null;
 	mentions: number;
@@ -99,14 +102,14 @@ async function find(
 			`WITH ${search === undefined ? "" : `${matches},`}
 			heard AS (${heard.sql}),
 			found AS (
-				SELECT id, url, name, summary, language, region, heard_day, heard_from, mentions,
+				SELECT id, slug, url, name, summary, language, region, heard_day, heard_from, mentions,
 					${search === undefined ? "" : "exact, named, relevance,"} count(*) OVER () AS total
 				FROM heard CROSS JOIN communities ON id = group_id
 				${search === undefined ? "" : "JOIN matches ON match_id = id"}
 				WHERE ${filters.where}
 				ORDER BY ${order}, id DESC LIMIT ? OFFSET ?
 			)
-			SELECT found.*, source.name AS heard_name, source.language AS heard_language
+			SELECT found.*, source.slug AS heard_slug, source.name AS heard_name, source.language AS heard_language
 			FROM found JOIN communities AS source ON source.id = heard_from
 			ORDER BY ${order}, found.id DESC`,
 		)
@@ -126,6 +129,7 @@ async function find(
 		total: results[0]?.total ?? 0,
 		groups: results.map((row) => ({
 			id: row.id,
+			slug: row.slug,
 			url: row.url,
 			name: row.name,
 			summary: row.summary,
@@ -134,6 +138,7 @@ async function find(
 			region: row.region,
 			heard: {
 				id: row.heard_from,
+				slug: row.heard_slug,
 				name: row.heard_name,
 				language: row.heard_language,
 				day: row.heard_day,
@@ -193,7 +198,7 @@ export async function findSecondHandGroup(
 ): Promise<SecondHandDetails | null> {
 	const group = await db
 		.prepare(
-			`SELECT id, url, name, summary, language, region FROM communities
+			`SELECT id, slug, url, name, summary, language, region FROM communities
 			WHERE id = ? AND ${secondHand}
 				AND id IN (SELECT group_id FROM (${recentlyHeard("community_id = ?")}))`,
 		)
@@ -205,7 +210,7 @@ export async function findSecondHandGroup(
 	const [mentions, topics] = await Promise.all([
 		db
 			.prepare(
-				`SELECT id, name, language, how, last_seen_day AS day
+				`SELECT id, slug, name, language, how, last_seen_day AS day
 				FROM mentions JOIN communities ON communities.id = mentioned_by
 				WHERE community_id = ? AND ${shown} AND ${canShowMention}
 				ORDER BY last_seen_day DESC, name COLLATE NOCASE`,

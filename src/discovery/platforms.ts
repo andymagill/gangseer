@@ -83,6 +83,18 @@ export function platformGroup(url: URL): PlatformGroup | undefined {
 }
 
 /**
+ * What the addresses of all groups on a shared site start with, when `key` is one of them: the part
+ * before the name of the group. There, being on the same site says nothing about two groups. The
+ * platforms are such sites, and so are servers of Lemmy (/c/name) and Mbin (/m/name).
+ */
+export function sharedFolder(key: string): string | undefined {
+	const url = URL.parse(`https://${key}`);
+	const isGroup =
+		(url !== null && platformGroup(url) !== undefined) || /^[^/?]+\/[cm]\/[^/?]+$/.test(key);
+	return isGroup ? key.slice(0, key.lastIndexOf("/") + 1) : undefined;
+}
+
+/**
  * Sites that many front pages link to and that are no gaming community, such as social networks,
  * shops, and the makers of forum software. Everything below these names counts too.
  */

@@ -16,13 +16,22 @@ import type { BadgeWord } from "./badge/image.ts";
 import { badgeImage } from "./badge/image.ts";
 import { findCommunity } from "./communities/community.ts";
 import { communityPage } from "./communities/community-page.ts";
-import { canonicalAddress, listAddress, readFilters } from "./communities/filters.ts";
+import type { Handle } from "./communities/filters.ts";
+import {
+	canonicalAddress,
+	communityAddress,
+	communityHandle,
+	listAddress,
+	readFilters,
+	readHandle,
+} from "./communities/filters.ts";
 import { communityListPage, secondHandListPage } from "./communities/page.ts";
 import type { FilterOptions as Options } from "./communities/filter-options.ts";
 import { findFilterOptions } from "./communities/filter-options.ts";
 import { findCommunities, pageSize } from "./communities/query.ts";
 import { countVisit, isAutomatic } from "./communities/highlights.ts";
 import { findSecondHandGroup, findSecondHandGroups, wallSize } from "./communities/second-hand.ts";
+import { findId, giveSlugs } from "./communities/slugs.ts";
 import { findTagChoices } from "./communities/tag-choices.ts";
 import { secondHandPage } from "./communities/second-hand-page.ts";
 import { readReport, report, reportPage } from "./forms/report.ts";
@@ -124,16 +133,29 @@ async function leaderboard(view: BoardView, env: Env): Promise<Response> {
 	return page(boardPage(view, board, today), { "X-Robots-Tag": "noindex" });
 }
 
-async function community(id: number, origin: string, env: Env): Promise<Response> {
+async function community(handle: Handle, origin: string, env: Env): Promise<Response> {
+	const id = await findId(env.DB, handle);
+	if (id === undefined) {
+		return notFound();
+	}
 	const now = Math.floor(Date.now() / 1000);
 	const today = Math.floor(now / 86_400);
 	const measured = await findCommunity(env.DB, id, today);
+	const secondHand = measured === null ? await findSecondHandGroup(env.DB, id, today) : null;
+	const shown = measured ?? secondHand;
+	if (shown === null) {
+		return notFound();
+	}
+	const name = shown.slug ?? id;
+	if (name !== handle) {
+		// Links from before it had a name. This is behind the visitor check, because it tells the name.
+		return redirect(communityAddress(name));
+	}
 	if (measured !== null) {
 		const key = readBadgeKey(env);
-		const badge = key === undefined ? undefined : await badgeFor(id, origin, key);
+		const badge = key === undefined ? undefined : await badgeFor(name, origin, key);
 		return page(communityPage(measured, now, badge), { "X-Robots-Tag": "noindex" });
 	}
-	const secondHand = await findSecondHandGroup(env.DB, id, today);
 	return secondHand === null
 		? notFound()
 		: page(secondHandPage(secondHand, today), { "X-Robots-Tag": "noindex" });
@@ -184,18 +206,18 @@ export class FilterOptions extends WorkerEntrypoint<Env> {
 }
 
 /**
- * The words on badges, for the ID in the address. Cloudflare caches them here, so that a badge on
+ * The words on badges, for the listing in the address. Cloudflare caches them here, so that a badge on
  * a busy page rarely needs the database. Only this Worker can call it.
  */
 export class BadgeWords extends WorkerEntrypoint<Env> {
 	override async fetch(request: Request): Promise<Response> {
-		const id = Number(new URL(request.url).pathname.slice(1));
-		return Response.json(
-			await findBadgeWord(this.env.DB, id, Math.floor(Date.now() / 86_400_000)),
-			{
-				headers: { "Cache-Control": badgeCache },
-			},
-		);
+		const handle = readHandle(new URL(request.url).pathname.slice(1));
+		const id = handle === undefined ? undefined : await findId(this.env.DB, handle);
+		const word =
+			id === undefined
+				? null
+				: await findBadgeWord(this.env.DB, id, Math.floor(Date.now() / 86_400_000));
+		return Response.json(word, { headers: { "Cache-Control": badgeCache } });
 	}
 }
 
@@ -213,17 +235,12 @@ async function badge(
 	const key = readBadgeKey(env);
 	const word =
 		key !== undefined && (await isBadgeAddress(address, key))
-			? // Only the ID, so that nothing added to the address gets around the cache.
-				await ctx.exports.BadgeWords.fetch(new URL(`/${address.id}`, url)).then((response) =>
-					response.json<BadgeWord | null>(),
-				)
+			? // Only the listing, so that nothing added to the address gets around the cache.
+				await ctx.exports.BadgeWords.fetch(
+					new URL(`/${encodeURIComponent(address.listing)}`, url),
+				).then((response) => response.json<BadgeWord | null>())
 			: null;
 	return new Response(badgeImage(word), { headers: badgeHeaders });
-}
-
-function communityId(url: URL): number | undefined {
-	const id = /^\/communities\/([1-9]\d{0,14})$/.exec(url.pathname)?.[1];
-	return id === undefined ? undefined : Number(id);
 }
 
 /**
@@ -237,10 +254,10 @@ export class CommunityPages extends WorkerEntrypoint<Env> {
 		if (board !== undefined) {
 			return leaderboard(board, this.env);
 		}
-		const id = communityId(url);
-		return id === undefined
+		const handle = communityHandle(url);
+		return handle === undefined
 			? communityList(url, this.env, this.ctx)
-			: community(id, url.origin, this.env);
+			: community(handle, url.origin, this.env);
 	}
 }
 
@@ -253,7 +270,7 @@ async function guardedPage(
 ): Promise<Response> {
 	const board = readBoardView(url);
 	const address =
-		board === undefined ? canonicalAddress(url, communityId(url)) : boardAddress(board);
+		board === undefined ? canonicalAddress(url, communityHandle(url)) : boardAddress(board);
 	if (address !== url.pathname + url.search) {
 		return redirect(address);
 	}
@@ -297,7 +314,7 @@ export default {
 		// Only the word on a badge is outside it.
 		const guarded =
 			url.pathname === "/communities" ||
-			communityId(url) !== undefined ||
+			communityHandle(url) !== undefined ||
 			readBoardView(url) !== undefined;
 		const open = openPage(url);
 		const isForm = forms.has(url.pathname);
@@ -333,7 +350,8 @@ export default {
 		return request.method === "HEAD" ? new Response(null, response) : response;
 	},
 
-	async scheduled(_controller, _env, ctx): Promise<void> {
+	async scheduled(_controller, env, ctx): Promise<void> {
+		await giveSlugs(env.DB);
 		await ctx.exports.Crawler.getByName("crawler").wake();
 	},
 } satisfies ExportedHandler<Env>;

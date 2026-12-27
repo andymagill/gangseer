@@ -213,6 +213,20 @@ describe("badge on the page of a community", () => {
 		expect(wordIn(await (await request(path)).text())).toBe("Gangseer: Active");
 	});
 
+	it("has the name of the community once it has one, and the old address still works", async () => {
+		await db.prepare("UPDATE communities SET slug = 'teapot-league' WHERE id = 2").run();
+		const { path, snippet } = await badgeFor("teapot-league", site, secret);
+		expect(path).toMatch(/^\/badge\/teapot-league-[0-9a-f]{32}\.svg$/);
+		expect(snippet).toContain(`<a href="${site}/communities/teapot-league">`);
+		expect(await (await request("/communities/teapot-league")).text()).toContain(path);
+		for (const address of [path, await pathOf(2)]) {
+			expect(wordIn(await (await request(address)).text())).toBe("Gangseer: Active");
+		}
+		const guessed = `/badge/teapot-league-${"0".repeat(32)}.svg`;
+		expect(await answerTo(guessed)).toEqual(await answerTo(`/badge/999-${"0".repeat(32)}.svg`));
+		await db.prepare("UPDATE communities SET slug = NULL WHERE id = 2").run();
+	});
+
 	it("isn't there for a second-hand group", async () => {
 		await saveSettings({ second_hand_shown_for_days: 1000 });
 		await db

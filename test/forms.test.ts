@@ -231,6 +231,13 @@ describe("a report", () => {
 		},
 	);
 
+	it("can name the page of the listing", async () => {
+		await run("UPDATE communities SET slug = 'old-harbor' WHERE id = 1");
+		expect((await about({ address: `${site}/communities/old-harbor` })).status).toBe(200);
+		expect((await about({ address: "/communities/new-harbor" })).status).toBe(422);
+		expect(await rows("reports")).toMatchObject([{ community_id: 1 }]);
+	});
+
 	it.each([
 		["attic.example", "a listing that isn't shown"],
 		["tin.example", "a site that we don't have"],
@@ -290,6 +297,7 @@ describe("the link on a community page", () => {
 		(url) => {
 			const group = {
 				id: 9,
+				slug: null,
 				name: "Rumor",
 				summary: null,
 				type: null,

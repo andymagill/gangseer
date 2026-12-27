@@ -161,6 +161,7 @@ describe("weekly posts", () => {
 describe("community page", () => {
 	const community: CommunityDetails = {
 		id: 1,
+		slug: null,
 		url: "https://harbor.example",
 		name: "Pixel Harbor",
 		summary: null,

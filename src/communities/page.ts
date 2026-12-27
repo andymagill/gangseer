@@ -70,7 +70,7 @@ function activity(community: Community, today: number): Html {
 
 /** One community in a list: something in front, what it is about, and its numbers beside that. */
 export function listing(
-	community: Pick<Community, "id" | "name" | "summary" | "tags" | "language">,
+	community: Pick<Community, "id" | "slug" | "name" | "summary" | "tags" | "language">,
 	details: Array<string>,
 	front: Html,
 	numbers: Html,
@@ -79,7 +79,7 @@ export function listing(
 	return html`<li class="community">
 ${front}
 <div class="about">
-<h3${needsMoreFonts(community.name) && html` class="other-script"`}${community.language !== null && html` lang="${community.language}"`}><a href="${communityAddress(community.id)}">${name}</a></h3>
+<h3${needsMoreFonts(community.name) && html` class="other-script"`}${community.language !== null && html` lang="${community.language}"`}><a href="${communityAddress(community.slug ?? community.id)}">${name}</a></h3>
 ${community.summary !== null && html`<p dir="auto">${community.summary}</p>`}
 ${tagLine(community)}
 <p class="quiet">${details.join(", ")}</p>

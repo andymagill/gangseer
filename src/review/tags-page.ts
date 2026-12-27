@@ -160,7 +160,7 @@ function findsPanel(tag: Tag, finds: Array<Find>, page: number, listingsPage: nu
 			finds.length === 0
 				? html`<p>No find with this tag is waiting.</p>`
 				: html`<ul class="cartridges">
-						${finds.map((find) => html`<li>${findCard(find, findAddress(find.id, { ...tag, page }))}</li>`)}
+						${finds.map((find) => html`<li>${findCard(find, findAddress(find, { ...tag, page }))}</li>`)}
 					</ul>`
 		}
 		${

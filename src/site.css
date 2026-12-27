@@ -1433,6 +1433,106 @@ h3:has(+ .topics) {
 	margin-top: 6px;
 }
 
+.review-text {
+	display: grid;
+	gap: 8px;
+}
+
+/* The buttons of every find are at the same place, beside what we know about it. */
+@media (min-width: 861px) {
+	.with-buttons {
+		grid-template-columns: minmax(0, 1fr) 370px;
+		gap: 28px;
+		align-items: start;
+	}
+
+	/* Small enough that two fit side by side, so that the text decides how tall a find is. */
+	.with-buttons .button {
+		min-height: 40px;
+		padding: 0 12px;
+		font-size: 11px;
+	}
+}
+
+.recommended {
+	margin: 14px 0;
+}
+
+[aria-labelledby="recommended"] h2 {
+	margin-bottom: 8px;
+}
+
+@media (min-width: 861px) {
+	.recommended .review-facts {
+		display: grid;
+	}
+}
+
+.recommended > li {
+	display: grid;
+	grid-template-columns: 32px minmax(0, 1fr);
+	gap: 6px 10px;
+	padding: 14px 0;
+	border-top: 3px solid var(--slot);
+	overflow-wrap: anywhere;
+}
+
+.recommended > li > :not(.tick) {
+	display: grid;
+	grid-column: 2;
+	gap: 4px;
+	align-content: start;
+}
+
+.recommended h3 {
+	font-size: 16px;
+}
+
+.recommended h3.other-script {
+	font: 23px/1.2 var(--other-script-font);
+}
+
+.tick {
+	display: grid;
+	width: 32px;
+	height: 32px;
+	place-items: center start;
+	cursor: pointer;
+}
+
+.tick input {
+	width: 20px;
+	height: 20px;
+	margin: 0;
+	accent-color: var(--text);
+}
+
+/* Says how many boxes are ticked, without a script. */
+form:has(.count-ticks) {
+	counter-reset: ticked;
+}
+
+.tick input:checked {
+	counter-increment: ticked;
+}
+
+.count-ticks::after {
+	margin-left: 0.6em;
+	/* Browsers give screen readers no number here, so those skip it and count by the boxes. */
+	content: "(" counter(ticked) ")" / "";
+}
+
+@media (min-width: 861px) {
+	.recommended > li {
+		grid-template-columns: 32px minmax(0, 5fr) minmax(0, 3fr) minmax(0, 4fr);
+		gap: 6px 18px;
+	}
+
+	.recommended > li > :not(.tick) {
+		grid-column: auto;
+	}
+}
+
 /* The buttons for a list inside a panel, where the background is light. */
 .panel .pages {
 	margin-top: 14px;
@@ -1451,12 +1551,6 @@ h3:has(+ .topics) {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 4px 18px;
-}
-
-.review-more {
-	display: grid;
-	gap: 8px;
-	margin-top: 8px;
 }
 
 .review-item h3.other-script,

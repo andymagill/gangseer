@@ -2,6 +2,7 @@ import type { LeadMentions } from "../discovery/mentions.ts";
 import { findLeadMentions, isLeftOut, mentionedBySeveral } from "../discovery/mentions.ts";
 import type { Problem } from "../forms/report.ts";
 import type { Unopened } from "../discovery/unopened.ts";
+import { sharedFolder } from "../discovery/platforms.ts";
 import { isFiltered, isFilteredFind } from "../discovery/looks.ts";
 import type { Reason } from "../discovery/verdict.ts";
 import type { Scope } from "../sorting/scope.ts";
@@ -45,6 +46,7 @@ export interface Find {
 	can_display: number;
 	/** The community that mentioned it. */
 	from_id: number | null;
+	from_slug: string | null;
 	from_name: string | null;
 	from_language: string | null;
 	from_status: string | null;
@@ -69,6 +71,7 @@ export interface Duplicate {
 	kind: "listing" | "find" | "removal";
 	/** Empty for a listing that was taken down. */
 	id: number | null;
+	slug: string | null;
 	name: string | null;
 	language: string | null;
 	url: string | null;
@@ -89,6 +92,7 @@ export interface WaitingReport {
 	note: string | null;
 	reported_at: number;
 	community_id: number;
+	slug: string | null;
 	name: string;
 	language: string | null;
 	url: string | null;
@@ -129,7 +133,7 @@ export async function countWaiting(db: D1Database): Promise<Waiting> {
 
 const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.scope, find.scope_reason,
 		find.found_at, find.decision, find.community_id, find.unopened, sources.name AS source, sources.can_display,
-		origin.id AS from_id,
+		origin.id AS from_id, origin.slug AS from_slug,
 		origin.name AS from_name, origin.language AS from_language, origin.status AS from_status
 	FROM candidates AS find JOIN sources ON sources.id = find.source_id
 	LEFT JOIN communities AS origin ON origin.id = find.found_from
@@ -155,28 +159,36 @@ function spellings(name: string): Array<string> {
 const known = {
 	listing: {
 		table: "communities",
-		columns: "known.id, known.name, known.language, known.url, known.url_key, known.status",
+		columns:
+			"known.id, known.slug, known.name, known.language, known.url, known.url_key, known.status",
 		// The listing it had before is not a duplicate.
 		other: "known.id IS NOT wanted.own",
 	},
 	find: {
 		table: "candidates",
 		columns:
-			"known.id, known.name, NULL AS language, known.url, known.url_key, iif(known.decision = 'pending' AND " +
+			"known.id, NULL AS slug, known.name, NULL AS language, known.url, known.url_key, iif(known.decision = 'pending' AND " +
 			`${isFilteredFind("known.id")}, 'filtered', known.decision) AS status`,
 		other: "known.id <> wanted.find",
 	},
 	removal: {
 		table: "removals",
-		columns: "NULL AS id, NULL AS name, NULL AS language, NULL AS url, known.url_key, known.status",
+		columns:
+			"NULL AS id, NULL AS slug, NULL AS name, NULL AS language, NULL AS url, known.url_key, known.status",
 		other: "true",
 	},
 };
 
-/** Everything at the same host. The three ranges let the search use the index on addresses. */
+/**
+ * Everything at the same host, except other groups on a site that is shared by many. The three
+ * ranges let the search use the index on addresses.
+ */
 const sameSite = `(known.url_key = wanted.text
 	OR known.url_key >= wanted.text || '/' AND known.url_key < wanted.text || '0'
-	OR known.url_key >= wanted.text || '?' AND known.url_key < wanted.text || '@')`;
+	OR known.url_key >= wanted.text || '?' AND known.url_key < wanted.text || '@')
+	AND (wanted.folder IS NULL
+		OR substr(known.url_key, 1, length(wanted.folder)) <> wanted.folder
+		OR lower(substr(known.url_key || '/', 1, length(wanted.key) + 1)) = lower(wanted.key || '/'))`;
 
 type Match = Omit<Duplicate, "kind" | "why"> & { find: number; exact: number };
 
@@ -185,7 +197,9 @@ async function findDuplicates(
 	finds: Array<PlainFind>,
 ): Promise<Map<number, Duplicates>> {
 	const sites = finds.flatMap(({ id, url_key: key, community_id: own }) =>
-		key === null ? [] : [{ find: id, own, key, text: /^[^/?]*/.exec(key)?.[0] }],
+		key === null
+			? []
+			: [{ find: id, own, key, text: /^[^/?]*/.exec(key)?.[0], folder: sharedFolder(key) }],
 	);
 	const names = finds.flatMap(({ id, name, url_key: key, community_id: own }) =>
 		name === null ? [] : spellings(name).map((text) => ({ find: id, own, key, text })),
@@ -196,7 +210,7 @@ async function findDuplicates(
 			.prepare(
 				`WITH wanted AS MATERIALIZED (
 					SELECT value ->> 'find' AS find, value ->> 'own' AS own, value ->> 'key' AS key,
-						value ->> 'text' AS text
+						value ->> 'text' AS text, value ->> 'folder' AS folder
 					FROM json_each(?1)
 				), matches AS (
 					SELECT DISTINCT wanted.find, ${columns}, known.url_key IS wanted.key AS exact
@@ -229,6 +243,7 @@ async function findDuplicates(
 			const duplicate = duplicates.get(key) ?? {
 				kind,
 				id: match.id,
+				slug: match.slug,
 				name: match.name,
 				language: match.language,
 				url: match.url,
@@ -286,32 +301,52 @@ async function withDetails(db: D1Database, finds: Array<PlainFind>): Promise<Arr
 /**
  * The finds that wait for a decision. Those to approve come first, then others that are prepared,
  * and then the rest. Among each, those that several communities mention lead, then the oldest.
- * With a tag, only the finds that have it.
+ * With a tag, only the finds that have it, and never those in `without`.
  */
 export async function waitingFinds(
 	db: D1Database,
 	page: number,
-	tag: string | null = null,
+	{ tag = null, without = [] }: { tag?: string | null; without?: Array<number> } = {},
 ): Promise<Array<Find>> {
 	const { results } = await db
 		.prepare(
 			`${findColumns} WHERE find.decision = 'pending' AND NOT ${isFilteredFind("find.id")}
+			AND find.id NOT IN (SELECT value FROM json_each(?4))
 			AND (?3 IS NULL OR find.id IN (SELECT find FROM (${tagsOfFinds}) WHERE tag = ?3))
 			ORDER BY (
 				SELECT iif(advice = 'approved', 2, 1) FROM prepared_finds WHERE candidate_id = find.id
 			) DESC, ${mentionedBySeveral} DESC, find.found_at, find.id LIMIT ?1 OFFSET ?2`,
 		)
-		.bind(pageSize, (page - 1) * pageSize, tag)
+		.bind(pageSize, (page - 1) * pageSize, tag, JSON.stringify(without))
 		.all<PlainFind>();
 	return withDetails(db, results);
 }
 
-export async function oneFind(db: D1Database, id: number): Promise<Find | undefined> {
+/** These finds, in the same order. */
+export async function theseFinds(db: D1Database, ids: Array<number>): Promise<Array<Find>> {
 	const { results } = await db
-		.prepare(`${findColumns} WHERE find.id = ?`)
-		.bind(id)
+		.prepare(
+			`${findColumns} JOIN json_each(?) AS wanted ON wanted.value = find.id ORDER BY wanted.key`,
+		)
+		.bind(JSON.stringify(ids))
 		.all<PlainFind>();
-	const [find] = await withDetails(db, results);
+	return withDetails(db, results);
+}
+
+/** The number of the find that an address of the review area stands for. */
+export async function findFind(db: D1Database, handle: string): Promise<number | undefined> {
+	if (/^[1-9]\d{0,14}$/.test(handle)) {
+		return Number(handle);
+	}
+	const row = await db
+		.prepare("SELECT id FROM candidates WHERE url_key = ?")
+		.bind(handle)
+		.first<{ id: number }>();
+	return row?.id;
+}
+
+export async function oneFind(db: D1Database, id: number): Promise<Find | undefined> {
+	const [find] = await theseFinds(db, [id]);
 	return find;
 }
 
@@ -319,7 +354,7 @@ export async function oneFind(db: D1Database, id: number): Promise<Find | undefi
 export async function waitingReports(db: D1Database, page: number): Promise<Array<WaitingReport>> {
 	const { results } = await db
 		.prepare(
-			`SELECT reports.id, problem, note, reported_at, community_id, name, language, url, status
+			`SELECT reports.id, problem, note, reported_at, community_id, slug, name, language, url, status
 			FROM reports JOIN communities ON communities.id = community_id
 			ORDER BY reports.id LIMIT ? OFFSET ?`,
 		)

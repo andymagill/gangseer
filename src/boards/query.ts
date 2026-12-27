@@ -10,6 +10,7 @@ import { columns, onBoard } from "./boards.ts";
 /** A community on a board. The numbers are the ones it was ranked with. */
 export interface Ranked {
 	id: number;
+	slug: string | null;
 	/** Communities with the same score share a rank. */
 	rank: number;
 	name: string;
@@ -56,7 +57,7 @@ export async function findBoard(
 		db
 			.prepare(
 				`SELECT communities.id, rank() OVER (ORDER BY ${score} ${order}) AS rank,
-					name, summary, language, region, last_post_day, posts_per_day, intensity, steady_weeks,
+					slug, name, summary, language, region, last_post_day, posts_per_day, intensity, steady_weeks,
 					posts_recent, posts_before, board_numbers.founded_year, day,
 					count(*) OVER () AS total
 				FROM board_numbers JOIN communities ON communities.id = community_id

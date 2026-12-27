@@ -22,8 +22,10 @@ import { findRecommended } from "./prepared.ts";
 import {
 	countWaiting,
 	decisionsMade,
+	findFind,
 	oneFind,
 	pageSize,
+	theseFinds,
 	waitingFinds,
 	waitingReports,
 } from "./queue.ts";
@@ -164,6 +166,16 @@ async function decideFind(
 			);
 }
 
+/** Which find a page is about, or nothing when it is another page. */
+function readFindPath({ pathname }: URL): string | undefined {
+	const path = /^\/review\/finds\/(.+)$/.exec(pathname)?.[1];
+	try {
+		return path && decodeURIComponent(path);
+	} catch {
+		return undefined;
+	}
+}
+
 const tagPath = /^\/review\/tags\/([a-z0-9-]+)$/;
 
 /** Does what a form on the page of a tag asks for. */
@@ -207,9 +219,9 @@ async function changeTag(env: ReviewEnv, tag: string, values: URLSearchParams): 
 
 /** Takes in a form from someone who is signed in. */
 async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promise<Response> {
-	const id = /^\/review\/finds\/(\d+)$/.exec(url.pathname)?.[1];
-	if (id !== undefined) {
-		const find = wholeNumber(id);
+	const handle = readFindPath(url);
+	if (handle !== undefined) {
+		const find = await findFind(env.DB, handle);
 		return find === undefined ? notFound() : decideFind(url, env, find, values);
 	}
 	const tag = tagPath.exec(url.pathname)?.[1];
@@ -233,13 +245,21 @@ async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promis
 		}
 		case "/review/recommended": {
 			const until = wholeNumber(values.get("until"));
+			const finds = [...new Set(values.getAll("find").flatMap((id) => wholeNumber(id) ?? []))];
 			if (until === undefined) {
 				return invalid();
 			}
-			const { items } = await findRecommended(env.DB, until);
-			return items.length > 0 && (await list(env.DB, items, "approved"))
-				? goToNotice("/review", "recommended")
-				: tooLate();
+			if (finds.length === 0) {
+				return answer(422, messagePage("Nothing was changed", "Tick at least one find."));
+			}
+			const { items } = await findRecommended(env.DB, { finds, until });
+			if (items.length === 0 || !(await list(env.DB, items, "approved"))) {
+				return tooLate();
+			}
+			return goToNotice(
+				"/review",
+				items.length < finds.length ? "recommended-in-part" : "recommended",
+			);
 		}
 		case "/review/reports": {
 			const report = wholeNumber(values.get("report"));
@@ -302,9 +322,9 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 	const done = url.searchParams.get("done");
 	const notice = Object.entries(notices).find(([word]) => word === done)?.[1];
 
-	const id = /^\/review\/finds\/(\d+)$/.exec(url.pathname)?.[1];
-	if (id !== undefined) {
-		const number = wholeNumber(id);
+	const handle = readFindPath(url);
+	if (handle !== undefined) {
+		const number = await findFind(env.DB, handle);
 		const [find, tags] = await Promise.all([
 			number === undefined ? undefined : oneFind(env.DB, number),
 			findTags(env.DB),
@@ -319,7 +339,7 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 		const [tags, tagged, finds] = await Promise.all([
 			findTags(env.DB),
 			findTagged(env.DB, word, page),
-			waitingFinds(env.DB, findsPage, word),
+			waitingFinds(env.DB, findsPage, { tag: word }),
 		]);
 		const tag = tags.find((known) => known.tag === word);
 		if (tag === undefined) {
@@ -346,12 +366,16 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 		items.length === 0 && page > 1 ? goTo(url.pathname) : answer(200, body());
 	switch (url.pathname) {
 		case "/review": {
-			const [finds, recommended, tags] = await Promise.all([
-				waitingFinds(env.DB, page),
-				findRecommended(env.DB),
+			const { items, until } = await findRecommended(env.DB);
+			const together = items.map(({ id }) => id);
+			const [recommended, finds, tags] = await Promise.all([
+				theseFinds(env.DB, together),
+				waitingFinds(env.DB, page, { without: together }),
 				findTags(env.DB),
 			]);
-			return listPage(finds, () => findsPage(finds, recommended, tags, waiting, page, notice));
+			return listPage(finds, () =>
+				findsPage({ finds: recommended, until }, finds, tags, waiting, page, notice),
+			);
 		}
 		case "/review/reports": {
 			const reports = await waitingReports(env.DB, page);

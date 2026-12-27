@@ -139,11 +139,36 @@ export function withoutTag(filters: Filters, tag: string): string {
 	return listAddress({ ...filters, tags: filters.tags.filter((own) => own !== tag), page: 1 });
 }
 
-export function communityAddress(id: number): string {
-	return `/communities/${id}`;
+/** What stands for a listing in an address: its slug, or its number for as long as it has none. */
+export type Handle = string | number;
+
+/** Reads a part of an address that stands for a listing, however it is written. */
+export function readHandle(text: string): Handle | undefined {
+	if (/^[1-9]\d{0,14}$/.test(text)) {
+		return Number(text);
+	}
+	let slug: string;
+	try {
+		slug = decodeURIComponent(text).toLowerCase().normalize("NFC");
+	} catch {
+		return undefined;
+	}
+	return /^[\p{L}\p{M}\p{N}-]{1,150}$/u.test(slug) && /\D/.test(slug) ? slug : undefined;
+}
+
+/** The page of a listing. Give it `slug ?? id`, so that new listings have an address right away. */
+export function communityAddress(handle: Handle): string {
+	return `/communities/${encodeURIComponent(handle)}`;
+}
+
+/** The listing that a page of this site is about, or nothing when it is another page. */
+export function communityHandle({ pathname }: URL): Handle | undefined {
+	return readHandle(/^\/communities\/([^/]+)$/.exec(pathname)?.[1] ?? "");
 }
 
 /** The address of a community or a list, without anything that the page ignores. */
-export function canonicalAddress(url: URL, id: number | undefined): string {
-	return id === undefined ? listAddress(readFilters(url.searchParams)) : communityAddress(id);
+export function canonicalAddress(url: URL, handle: Handle | undefined): string {
+	return handle === undefined
+		? listAddress(readFilters(url.searchParams))
+		: communityAddress(handle);
 }

@@ -1,5 +1,6 @@
 import { webHost } from "../communities/format.ts";
 import { isFilteredFind } from "../discovery/looks.ts";
+import { mentionedBySeveral } from "../discovery/mentions.ts";
 import type { FindDecision, Item } from "./decide.ts";
 import { findObstacles } from "./decide.ts";
 import type { TypedDetails } from "./details.ts";
@@ -85,26 +86,37 @@ export async function findPrepared(
 	);
 }
 
+/** How many finds can be approved together. Any others wait in the list below them. */
+const recommendedShown = 50;
+
 export interface Recommended {
 	items: Array<Item>;
 	/** When the latest of them was prepared, in Unix seconds. */
 	until: number;
 }
 
+/** What someone ticked, on a page with nothing that was prepared after `until`. */
+interface Ticked {
+	finds: Array<number>;
+	until: number;
+}
+
 /**
  * The finds that can be approved together, because approving them is recommended and nothing stands
- * in the way. With `until`, only those that were prepared by then, so that nothing is approved that
- * wasn't there yet when the page was opened.
+ * in the way, in the order of the queue. With `ticked`, only those, and only as they were on the
+ * page: one that was prepared again since then is left out.
  */
-export async function findRecommended(db: D1Database, until?: number): Promise<Recommended> {
+export async function findRecommended(db: D1Database, ticked?: Ticked): Promise<Recommended> {
 	const { results } = await db
 		.prepare(
-			`SELECT id, prepared_at FROM prepared_finds JOIN candidates ON candidates.id = candidate_id
+			`SELECT find.id, prepared_at
+			FROM prepared_finds JOIN candidates AS find ON find.id = candidate_id
 			WHERE advice = 'approved' AND decision = 'pending' AND url IS NOT NULL
-				AND NOT ${isFilteredFind("candidates.id")} AND prepared_at <= coalesce(?, prepared_at)
-			ORDER BY id`,
+				AND NOT ${isFilteredFind("find.id")}
+				AND (?1 IS NULL OR find.id IN (SELECT value FROM json_each(?1)) AND prepared_at <= ?2)
+			ORDER BY ${mentionedBySeveral} DESC, find.found_at, find.id`,
 		)
-		.bind(until ?? null)
+		.bind(ticked ? JSON.stringify(ticked.finds) : null, ticked?.until ?? null)
 		.all<{ id: number; prepared_at: number }>();
 	const ids = results.map(({ id }) => id);
 	const [prepared, obstacles, tags] = await Promise.all([
@@ -112,13 +124,17 @@ export async function findRecommended(db: D1Database, until?: number): Promise<R
 		findObstacles(db, ids),
 		findTags(db),
 	]);
-	const items = ids.flatMap((id) => {
-		const inTheWay = obstacles.get(id);
-		const known = prepared.get(id);
-		const details = known === undefined ? undefined : checkDetails(known.details, tags).details;
-		return inTheWay === undefined || obstacle(inTheWay) !== undefined || details === undefined
-			? []
-			: { id, details, visit: canVisit(inTheWay) };
-	});
-	return { items, until: Math.max(0, ...results.map((row) => row.prepared_at)) };
+	const items = ids
+		.flatMap((id) => {
+			const inTheWay = obstacles.get(id);
+			const known = prepared.get(id);
+			const details = known === undefined ? undefined : checkDetails(known.details, tags).details;
+			return inTheWay === undefined || obstacle(inTheWay) !== undefined || details === undefined
+				? []
+				: { id, details, visit: canVisit(inTheWay) };
+		})
+		.slice(0, recommendedShown);
+	const shown = new Set(items.map(({ id }) => id));
+	const times = results.filter(({ id }) => shown.has(id)).map((row) => row.prepared_at);
+	return { items, until: Math.max(0, ...times) };
 }

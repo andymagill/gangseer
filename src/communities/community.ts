@@ -67,7 +67,7 @@ export async function findCommunity(
 ): Promise<CommunityDetails | null> {
 	const community = await db
 		.prepare(
-			`SELECT id, url, name, summary, language, region, members, posts_total, online,
+			`SELECT id, slug, url, name, summary, language, region, members, posts_total, online,
 				last_post_day, last_checked_at, ${readingState} AS reading,
 				${foundedYear} AS founded_year
 			FROM communities WHERE id = ? AND ${shown}`,

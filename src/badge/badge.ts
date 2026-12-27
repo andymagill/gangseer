@@ -1,3 +1,5 @@
+import type { Handle } from "../communities/filters.ts";
+import { communityAddress, readHandle } from "../communities/filters.ts";
 import { findReadings } from "../communities/history.ts";
 import { shown } from "../communities/query.ts";
 import type { Counted } from "../communities/signals.ts";
@@ -31,33 +33,34 @@ export const badgeHeaders = {
 };
 
 export interface BadgeAddress {
-	id: number;
+	listing: Handle;
 	code: string;
 }
 
-/** Reads the ID and the code from an address, or nothing when it isn't one of a badge. */
+/** Reads the listing and the code from an address, or nothing when it isn't one of a badge. */
 export function readBadgeAddress({ pathname }: URL): BadgeAddress | undefined {
-	const [, id, code] = /^\/badge\/([1-9]\d{0,14})-([0-9a-f]{32})\.svg$/.exec(pathname) ?? [];
-	return id === undefined || code === undefined ? undefined : { id: Number(id), code };
+	const [, text = "", code] = /^\/badge\/([^/]+)-([0-9a-f]{32})\.svg$/.exec(pathname) ?? [];
+	const listing = readHandle(text);
+	return listing === undefined || code === undefined ? undefined : { listing, code };
 }
 
 /**
- * The part of a badge's address that can't be guessed. IDs simply count up, so without it anyone
- * could go through all badges and learn which IDs are listed and how active each one is.
+ * The part of a badge's address that can't be guessed. Names can be tried and numbers count up, so
+ * without it anyone could go through all badges and learn what is listed and how active it is.
  */
-async function codeFor(id: number, secretKey: string): Promise<string> {
-	return (await sign(`badge:${id}`, secretKey)).slice(0, 32);
+async function codeFor(listing: Handle, secretKey: string): Promise<string> {
+	return (await sign(`badge:${listing}`, secretKey)).slice(0, 32);
 }
 
 export async function isBadgeAddress(
-	{ id, code }: BadgeAddress,
+	{ listing, code }: BadgeAddress,
 	secretKey: string,
 ): Promise<boolean> {
 	const encoder = new TextEncoder();
 	// Always the same length, and compared in the same time however much of it is right.
 	return crypto.subtle.timingSafeEqual(
 		encoder.encode(code),
-		encoder.encode(await codeFor(id, secretKey)),
+		encoder.encode(await codeFor(listing, secretKey)),
 	);
 }
 
@@ -93,13 +96,14 @@ export interface Badge {
 	snippet: string;
 }
 
-export async function badgeFor(id: number, origin: string, secretKey: string): Promise<Badge> {
-	const path = `/badge/${id}-${await codeFor(id, secretKey)}.svg`;
+export async function badgeFor(listing: Handle, origin: string, secretKey: string): Promise<Badge> {
+	const code = await codeFor(listing, secretKey);
+	const path = `/badge/${encodeURIComponent(listing)}-${code}.svg`;
 	const { width, height } = badgeSize;
 	// The text for screen readers leaves the word out, because that can change after copying.
 	return {
 		path,
-		snippet: `<a href="${origin}/communities/${id}"><img src="${origin}${path}" width="${width}" height="${height}" alt="See this community on Gangseer" loading="lazy" referrerpolicy="no-referrer"></a>`,
+		snippet: `<a href="${origin}${communityAddress(listing)}"><img src="${origin}${path}" width="${width}" height="${height}" alt="See this community on Gangseer" loading="lazy" referrerpolicy="no-referrer"></a>`,
 	};
 }
 

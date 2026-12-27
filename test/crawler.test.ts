@@ -19,6 +19,8 @@ import {
 	phpbbStatistics,
 	saveSettings,
 	smfPage,
+	xenforoPage,
+	xenforoPortal,
 } from "./made-up.ts";
 
 const db = env.DB;
@@ -503,11 +505,62 @@ describe("redirects", () => {
 		});
 	});
 
+	it("to a subdomain of the same site are followed when the path stays", async () => {
+		await run("UPDATE communities SET url = 'https://tin.example/boards/' WHERE id = 1");
+		answers["https://tin.example/boards/"] = redirectTo("https://www.forum.tin.example/boards/");
+		answers["https://www.forum.tin.example/boards/"] = htmlPage(phpbbPage(phpbbStatistics));
+		await crawl();
+		expect(sent.map(({ url }) => url)).toContain("https://www.forum.tin.example/robots.txt");
+		expect(await community(1)).toMatchObject({
+			posts_total: 54_321,
+			problem: null,
+			moved_to: null,
+		});
+	});
+
+	it("to another page on a subdomain count as moved", async () => {
+		await run("UPDATE communities SET url = 'https://tin.example/boards/' WHERE id = 1");
+		answers["https://tin.example/boards/"] = redirectTo("https://help.tin.example/");
+		answers["https://help.tin.example/"] = htmlPage(phpbbPage(phpbbStatistics));
+		await crawl();
+		expect(await community(1)).toMatchObject({
+			problem: "moved",
+			moved_to: "https://help.tin.example/",
+			posts_total: null,
+		});
+	});
+
 	it("are given up when they go round in circles", async () => {
 		answers["http://tin.example/"] = redirectTo("http://tin.example/");
 		await crawl();
 		expect(await community(1)).toMatchObject({ problem: "too-many-redirects" });
 		expect(sent.length).toBeLessThan(10);
+	});
+});
+
+describe("a XenForo site with articles on its front page", () => {
+	const totals = `<dl class="count--messages"><dt>Beiträge</dt><dd>56.789</dd></dl>
+		<dl class="count--users"><dt>Mitglieder</dt><dd>321</dd></dl>`;
+
+	beforeEach(async () => {
+		await addCommunity(1, "https://tin.example/");
+		answers["https://tin.example/"] = htmlPage(xenforoPortal);
+	});
+
+	it("is read from its forum list", async () => {
+		answers["https://tin.example/forums/"] = htmlPage(xenforoPage(totals));
+		await crawl();
+		expect(await community(1)).toMatchObject({
+			posts_total: 56_789,
+			members: 321,
+			last_post_day: Date.UTC(2027, 4, 3) / 86_400_000,
+		});
+	});
+
+	it("never counts the date of an article as a post", async () => {
+		await crawl();
+		expect(sent.map(({ url }) => url)).toContain("https://tin.example/forums/");
+		expect(await community(1)).toMatchObject({ problem: "no-numbers", last_post_day: null });
 	});
 });
 

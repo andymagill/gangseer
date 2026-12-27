@@ -2,7 +2,7 @@
 
 This page is the reference for `src/crawler/forums.ts`. It says how to recognize each common forum package, where it shows public totals, and what to read when it shows none.
 
-Discourse, phpBB and SMF were checked against their source code in December 2026: Discourse `main`, phpBB `3.3.x` and SMF `release-2.1`. XenForo and Invision Community are closed source, and their sites refuse automated visits, so those sections are marked **Unconfirmed**. Check them against a test install before relying on them.
+Discourse, phpBB and SMF were checked against their source code in December 2026: Discourse `main`, phpBB `3.3.x` and SMF `release-2.1`. XenForo and Invision Community are closed source, so most of what those sections say is marked **Unconfirmed**. The parts marked **Confirmed** were compared with public pages in December 2026, and so was the section on IP.Board.
 
 Every rule in the [crawler rules](spec.md#measuring-activity) still applies. A page that needs a login, shows a bot check or is refused by `robots.txt` is not read.
 
@@ -15,6 +15,7 @@ Every rule in the [crawler rules](spec.md#measuring-activity) still applies. A p
 | SMF 2.1 | `smf_scripturl` and `smf_theme_url` script variables, footer link to Simple Machines | Info center on the index page, or `index.php?action=stats` | `index.php?action=.xml;type=rss2;sa=news` | Grouped in the board language's style |
 | XenForo 2 | Unconfirmed: `<html id="XF" data-xf="2.x">` | Unconfirmed: "Forum statistics" widget | Unconfirmed: `/forums/-/index.rss` | Unconfirmed: grouped in the board language's style |
 | Invision Community | Unconfirmed: `ipsApp` classes, "Powered by Invision Community" | Unconfirmed: "Forum Statistics" and "Member Statistics" widgets | Unconfirmed: RSS only if an admin made one | Rounded, such as "12.3k" |
+| IP.Board 3 | `ipb.vars[…]` script variables | "Forum Stats" on the index page | Dates on the index page | Grouped with commas |
 
 ## Discourse
 
@@ -86,22 +87,31 @@ The info center also shows "Most Online Today" and "Most Online Ever" with a dat
 
 ## XenForo 2
 
-**Unconfirmed.** Nothing here has been checked against XenForo's code or pages.
+**Confirmed** for version 2.3: how to recognize it, the two totals on the forum list, their classes, and the address of the RSS feed. The rest is **Unconfirmed**.
 
 - **What the code reads:** totals from `dl` elements with the classes `count--messages` and `count--users`, which don't depend on the language. The latest date comes from `<time datetime="…">`.
 - **Recognize it:** the `<html>` tag carries `id="XF"` and a `data-xf` attribute with the version, such as `data-xf="2.3"`. The footer often says "Community platform by XenForo®".
 - **Totals:** a "Forum statistics" widget on the forum list, with label and value pairs for threads, messages and members, likely in `<dl class="pairs">` markup. "Messages" includes the first post of each thread. A second widget gives members and guests online.
+- **Portals:** the front page can show articles or something else in place of the forums. It then links to the list at `forums/`, below the front page. The code reads that list, and nothing from the portal, because its dates can be those of articles.
 - **Numbers:** written in the board language's style. Thread lists abbreviate counts, such as "1.2K", so read totals only from the widget.
 - **Recent topics:** an RSS feed of new threads at `/forums/-/index.rss`, when the board allows it.
 
 ## Invision Community
 
-**Unconfirmed.** Nothing here has been checked against Invision's code or pages, apart from the point about rounding.
+**Confirmed** for version 4: the `ipsApp` class, the footer, `<time datetime="…">` on the forum list, and rounding. The rest is **Unconfirmed**.
 
 - **Recognize it:** `ipsApp` classes and `data-ips…` attributes, and a footer that says "Powered by Invision Community". Version 5 changed much of the markup.
 - **Totals:** "Forum Statistics" (total topics and total posts) and "Member Statistics" (total members, most online and newest member) widgets, if the board shows them.
 - **Numbers:** an Invision staff member said that since version 4, public figures are rounded, such as "12.3k" ([forum answer](https://invisioncommunity.com/forums/topic/481794-friendly-number-format)). Exact figures are only in the admin area.
 - **Recent topics:** RSS feeds exist only if an admin made them. Otherwise use the dates on the forum list or the recent activity page.
+
+## IP.Board 3
+
+This is what Invision Community was called before version 4. Its last version is from 2014, but forums still use it.
+
+- **Recognize it:** scripts on every page set variables such as `ipb.vars['board_url']`.
+- **Totals:** `#board_statistics` on the index page has a list of labels and values: posts, members, the newest member and the record of users online. They are exact. The code reads the first two by their place, and only if the third isn't a number, because that is where the name belongs. Never store the name.
+- **Dates:** recent topics are listed next to the forums, with `<abbr class="published" title="2027-05-03T08:00:00+00:00">`.
 
 ## Numbers in other languages
 

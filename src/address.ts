@@ -48,6 +48,19 @@ export function siteOf(url: URL): string {
 }
 
 /**
+ * Whether a redirect leads to a subdomain of the same site, such as from "tin.example/forum" to
+ * "forum.tin.example/forum". Only the owner of a site can set up its subdomains. The path must
+ * stay, unless it was the front page: a host of many communities may send visitors of one that is
+ * gone to its own help forum.
+ */
+export function isOwnSubdomain(from: URL, to: URL): boolean {
+	return (
+		siteOf(to).endsWith(`.${siteOf(from)}`) &&
+		(from.pathname === "/" || from.pathname + from.search === to.pathname + to.search)
+	);
+}
+
+/**
  * Whether the crawler may open an address at all. Cloudflare also refuses names that lead to a
  * private network, which can't be seen from the address.
  */

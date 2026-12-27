@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { siteOf } from "../address.ts";
+import { isOwnSubdomain, siteOf } from "../address.ts";
 import { rankCommunities } from "../boards/rank.ts";
 import type { Settings } from "../settings.ts";
 import { readCrawlerSettings, readDailyLimit, SettingsError } from "../settings.ts";
@@ -25,7 +25,7 @@ interface Job {
 	id: number;
 	/** The page to open next. */
 	url: string;
-	step: "front" | "totals" | "recent";
+	step: "front" | "index" | "totals" | "recent";
 	redirects: number;
 	checkedAt: number | null;
 	software?: Software;
@@ -509,7 +509,10 @@ export class Crawler extends DurableObject<Env> {
 		const now = nowSeconds();
 		switch (job.step) {
 			case "front": {
-				const { software, totalsUrl, recentUrl, ...counts } = await readFrontPage(result.page, now);
+				const { software, totalsUrl, indexUrl, recentUrl, ...counts } = await readFrontPage(
+					result.page,
+					now,
+				);
 				if (software === undefined) {
 					await this.#fail(site, job, "unknown-software", settings);
 					return;
@@ -521,6 +524,24 @@ export class Crawler extends DurableObject<Env> {
 					job.step = "totals";
 					job.url = totalsUrl.href;
 					return;
+				}
+				if (indexUrl !== undefined && counts.posts === undefined) {
+					// The dates on such a front page can be those of articles.
+					job.counts = {};
+					job.step = "index";
+					job.url = indexUrl.href;
+					return;
+				}
+				break;
+			}
+			case "index": {
+				const { software, posts, members, online, lastPostAt, recentUrl } = await readFrontPage(
+					result.page,
+					now,
+				);
+				if (software === job.software) {
+					job.counts = known({ posts, members, online, lastPostAt });
+					job.recentUrl = recentUrl?.href ?? job.recentUrl;
 				}
 				break;
 			}
@@ -569,6 +590,7 @@ export class Crawler extends DurableObject<Env> {
 			await this.#fail(site, job, "too-many-redirects", settings);
 			return;
 		}
+		const from = new URL(job.url);
 		job.url = to.href;
 		const host = siteOf(to);
 		if (host === site.host) {
@@ -580,7 +602,7 @@ export class Crawler extends DurableObject<Env> {
 			return;
 		}
 		// The other site has its own rules and its own waiting time.
-		job.moved = true;
+		job.moved ||= !isOwnSubdomain(from, to);
 		site.jobs.shift();
 		const other = this.#site(host);
 		other.jobs.push(job);

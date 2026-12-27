@@ -2,7 +2,15 @@ import { describe, expect, it } from "vite-plus/test";
 import type { Page } from "../src/crawler/fetch.ts";
 import { readDiscourseTotals, readFrontPage, readRecentTopics } from "../src/crawler/forums.ts";
 import { readCount } from "../src/crawler/numbers.ts";
-import { discoursePage, phpbbPage, phpbbStatistics, smfPage, xenforoPage } from "./made-up.ts";
+import {
+	discoursePage,
+	ipBoardPage,
+	phpbbPage,
+	phpbbStatistics,
+	smfPage,
+	xenforoPage,
+	xenforoPortal,
+} from "./made-up.ts";
 
 const now = Date.UTC(2027, 4, 4) / 1000;
 
@@ -133,6 +141,51 @@ describe("XenForo", () => {
 			lastPostAt: Date.UTC(2027, 4, 3, 8) / 1000,
 		});
 		expect(JSON.stringify(found)).not.toContain("SaltedRaven");
+	});
+});
+
+describe("the front page of a XenForo site that isn't its forum list", () => {
+	it("leads to that list", async () => {
+		const front = await readFrontPage(page(xenforoPortal), now);
+		expect(front.posts).toBeUndefined();
+		expect(front.indexUrl?.href).toBe("https://kettle.example/forums/");
+	});
+
+	it("leads nowhere when it doesn't link to one, or is the list itself", async () => {
+		expect((await readFrontPage(page(xenforoPage("")), now)).indexUrl).toBeUndefined();
+		const list = page(xenforoPortal, "https://kettle.example/forums/");
+		expect((await readFrontPage(list, now)).indexUrl).toBeUndefined();
+	});
+});
+
+describe("IP.Board", () => {
+	const newest = "<dt>Newest Member</dt><dd class='memberlink'><a>RustyHeron</a></dd>";
+
+	it("reads totals by their place", async () => {
+		const found = await readFrontPage(
+			page(
+				ipBoardPage(`<dt>Total Posts</dt><dd>45,678</dd><dt>Total Members</dt><dd>1,234</dd>
+				${newest}<dt>Record Online Users</dt><dd>99</dd>`),
+			),
+			now,
+		);
+		expect(found).toMatchObject({
+			software: "IP.Board",
+			posts: 45_678,
+			members: 1234,
+			lastPostAt: Date.UTC(2027, 4, 3, 8) / 1000,
+		});
+		expect(JSON.stringify(found)).not.toContain("RustyHeron");
+	});
+
+	it("has missing totals when their order was changed", async () => {
+		const found = await readFrontPage(
+			page(ipBoardPage(`<dt>Members</dt><dd>1,234</dd>${newest}<dt>Posts</dt><dd>45,678</dd>`)),
+			now,
+		);
+		expect(found.software).toBe("IP.Board");
+		expect(found.posts).toBeUndefined();
+		expect(found.members).toBeUndefined();
 	});
 });
 

@@ -47,6 +47,16 @@ const words = {
 		mehrspieler*, gilde, gilden, multijugador, cooperativo*, clanes, multijoueur, кооператив*,
 		киберспорт*, спидран*, клан*, мультиплеер*, 協力プレイ, 対戦, スピードラン, クラン, 이스포츠, 스피드런,
 		협동, 클랜, 길드, لعب جماعي, اللعب الجماعي, رياضات الكترونيه, كلان*`,
+	/** For the tags about how a community plays. Words for sharing in general are left out. */
+	"co-op": `co op, coop, cooperative, koop, koop modus, kooperativ*, cooperativo*, cooperativa*,
+		cooperatif*, cooperatives, cooperatief*, kooperac*, кооп, кооператив*, 協力プレイ, 協力ゲーム, 협동 플레이,
+		협동플레이, 협동 게임, 협동게임, 코옵, 合作游戏, لعب تعاوني, اللعب التعاوني`,
+	/** "League" by itself is more often part of the name of a game. */
+	competitive: `competitive, esport*, e sport*, tournament*, leagues, league play, championship*, scrim,
+		scrims, turnier*, ligen, wettkampf*, meisterschaft*, torneo*, tornei, competitivo*, competitiva*,
+		campeonato*, campionat*, ligas, torneio*, tournoi*, competitif*, championnat*, toernooi*,
+		competitief*, turniej*, turnuva*, турнир*, киберспорт*, соревнован*, чемпионат*, eスポーツ, 大会,
+		トーナメント, 対戦, 이스포츠, 대회, 토너먼트, 电竞, 锦标赛, بطول*, رياضات الكترونيه, مسابقات`,
 	/** Shows that a page is about games at all. "Strategy" alone could be about business. */
 	gaming: `game, games, gamer, gamers, gaming, videogame*, spiel, spiele*, spieler*, gamen, juego*,
 		videojuego*, jugador*, jeu, jeux, joueur*, jogo*, jogador*, игра, игры, игр, игров*, игрок*, геймер*,

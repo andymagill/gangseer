@@ -5,7 +5,9 @@ import { readTopicDates } from "../crawler/forums.ts";
 import { sourceName as suggestions } from "../forms/submit.ts";
 import type { FilterSettings } from "../settings.ts";
 import { readFilterSettings } from "../settings.ts";
+import { playOnPage } from "../sorting/play.ts";
 import { loadSorting, sortFetchedLead } from "../sorting/sort.ts";
+import { saveSigns } from "./find-tags.ts";
 import type { Lead } from "./looks.ts";
 import { platformGroup } from "./platforms.ts";
 import { markUnopened } from "./unopened.ts";
@@ -16,10 +18,12 @@ import { addDates, addSigns, conclude, mostPages, stepsLeft } from "./verdict.ts
 
 const refusals = new Set<Problem>(["robots", "login", "bot-check", "refused"]);
 
-/** Suggests a scope from the same page, while the settings for that are there. */
+/** Suggests tags and a scope from the same page. The scope needs settings of its own. */
 async function sort(db: D1Database, lead: Lead, page: Page): Promise<void> {
 	try {
 		const sorting = await loadSorting(db);
+		const signs = await playOnPage(page, sorting.limits?.sorting_min_purpose_sections);
+		await saveSigns(db, lead.id, signs);
 		if (sorting.limits !== undefined) {
 			await sortFetchedLead(db, sorting, lead.id, page);
 		}

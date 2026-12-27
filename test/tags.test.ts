@@ -136,6 +136,12 @@ beforeEach(async () => {
 		(1, 'https://d.example', 'd.example', 'Drum', 1)`);
 	await run(`INSERT INTO prepared_finds (candidate_id, advice, reason, tags) VALUES
 		(1, 'approved', 'Busy.', '["racing","simulation"]')`);
+	await run(
+		`INSERT INTO find_tags (candidate_id, tag, basis) VALUES (1, 'racing', '{"name":true}')`,
+	);
+	await run(
+		`INSERT INTO find_tags (candidate_id, tag, basis) VALUES (1, 'simulation', '{"name":true}')`,
+	);
 });
 
 describe("the list of tags", () => {
@@ -211,6 +217,7 @@ describe("a tag", () => {
 		);
 		expect(await tagsOf(2)).toEqual(["simulation"]);
 		expect(await rows("SELECT tags FROM prepared_finds")).toEqual(['["simulation"]']);
+		expect(await rows("SELECT tag FROM find_tags")).toEqual(["simulation"]);
 		expect(await listed("racing")).toEqual(["Anvil", "Beacon"]);
 
 		// A link still works after the second merge.
@@ -276,6 +283,7 @@ describe("a tag", () => {
 		);
 		expect(await rows("SELECT DISTINCT tag FROM community_tags")).toEqual(["retro"]);
 		expect(await rows("SELECT tags FROM prepared_finds")).toEqual(["[]"]);
+		expect(await rows("SELECT tag FROM find_tags")).toEqual([]);
 		expect(await rows("SELECT count(*) FROM old_tags")).toEqual([0]);
 		expect(await send("/review/tags/simulation", ["action", "delete"])).toContain("409");
 	});

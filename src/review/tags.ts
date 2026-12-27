@@ -33,11 +33,13 @@ export interface Tagged {
 
 /**
  * The tags of the finds without a decision, as `find` and `tag`: those of the listing it had
- * before, or else the ones that were worked out.
+ * before, or else the ones that were worked out or that they got by themselves.
  */
 export const tagsOfFinds = `SELECT candidates.id AS find, item.value AS tag
 	FROM candidates JOIN prepared_finds ON candidate_id = candidates.id
 	JOIN json_each(prepared_finds.tags) AS item
+	WHERE decision = 'pending' AND candidates.community_id IS NULL
+	UNION SELECT candidates.id, tag FROM candidates JOIN find_tags ON candidate_id = candidates.id
 	WHERE decision = 'pending' AND candidates.community_id IS NULL
 	UNION SELECT candidates.id, tag
 	FROM candidates JOIN community_tags ON community_tags.community_id = candidates.community_id
@@ -247,6 +249,14 @@ function replaceTag(db: D1Database, tag: string, other: string | null): Array<D1
 		db
 			.prepare(`UPDATE prepared_finds SET tags = ${changed("tags")} WHERE ${has("tags")}`)
 			.bind(tag, other),
+		db
+			.prepare(
+				`INSERT INTO find_tags (candidate_id, tag, basis, added_at)
+				SELECT candidate_id, ?2, basis, added_at FROM find_tags WHERE tag = ?1 AND ?2 IS NOT NULL
+				ON CONFLICT DO NOTHING`,
+			)
+			.bind(tag, other),
+		db.prepare("DELETE FROM find_tags WHERE tag = ?").bind(tag),
 		db
 			.prepare(
 				`INSERT INTO tag_visits (day, tag, visits)

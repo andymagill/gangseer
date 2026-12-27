@@ -1293,6 +1293,14 @@ describe("approving all that is recommended", () => {
 		expect(await count("communities")).toBe(4);
 	});
 
+	it("leaves out what got a tag after the page was opened", async () => {
+		await run(`INSERT INTO find_tags (candidate_id, tag, basis, added_at)
+			VALUES (11, 'cozy', '{"name":true}', 1001)`);
+		await approveTicked([1, 11]);
+		expect(await listingOf(1)).not.toBeNull();
+		expect(await listingOf(11)).toBeNull();
+	});
+
 	it("leaves out what was prepared after the page was opened", async () => {
 		await run("UPDATE prepared_finds SET prepared_at = 1001 WHERE candidate_id = 11");
 		expect((await approveTicked([1, 11])).headers.get("Location")).toBe(
@@ -1485,5 +1493,55 @@ describe("the public pages", () => {
 		await post("/review/finds/3", { decision: "adult" });
 		const ids = [1, 2, 3, 4, (await row("candidates", "id = 2"))?.["community_id"]];
 		expect(await publicPages(...ids)).not.toContain("Secret");
+	});
+});
+
+async function giveTag(tag: string, basis: string): Promise<void> {
+	await run("INSERT INTO find_tags (candidate_id, tag, basis) VALUES (1, ?, ?)", tag, basis);
+}
+
+const firstFind = async (): Promise<string> => (await get("/review/finds/1")).text();
+
+describe("the tags that a find got by itself", () => {
+	beforeEach(async () => {
+		await run(`INSERT INTO tags (tag, label, group_name) VALUES
+			('co-op', 'Co-op', 'Play style'), ('competitive', 'Competitive', 'Play style')`);
+	});
+
+	it("are ticked beside the prepared ones, with what they go by", async () => {
+		await prepare(1, { tags: '["retro"]' });
+		await giveTag("co-op", '{"name":true}');
+		await giveTag("competitive", '{"description":true,"sections":3}');
+		const page = await (await get("/review/finds/1")).text();
+		expect(
+			[...page.matchAll(/value="([a-z-]+)"\s+checked/g)].map(([, tag]) => tag).toSorted(),
+		).toEqual(["co-op", "competitive", "retro"]);
+		const queue = await (await get("/review?tag=co-op")).text();
+		for (const body of [page, queue]) {
+			expect(body.replaceAll(/\s+/g, " ")).toContain(
+				"Tagged by itself:</strong> Co-op, going by its name; Competitive, going by its title or description and 3 sections.",
+			);
+		}
+	});
+
+	it("can be taken off, and stay off", async () => {
+		await giveTag("co-op", '{"name":true}');
+		await approve(1, { tags: "retro" });
+		expect(await tagsOf(1)).toEqual(["retro"]);
+		const last = await db.prepare("SELECT max(id) AS id FROM decisions").first<{ id: number }>();
+		await post("/review/undo", { decision: String(last?.id) });
+		const page = await (await get("/review/finds/1")).text();
+		expect(page).not.toMatch(/value="co-op"\s+checked/);
+		expect(page).not.toContain("Tagged by itself");
+	});
+
+	it("say why there are none, only while the tags exist", async () => {
+		expect(await firstFind()).toContain("couldn&#39;t be read for a play style");
+		await run("UPDATE candidates SET read_for_tags = 1");
+		expect(await firstFind()).toContain("No sign of a play style");
+		await prepare(1, { tags: '["co-op"]' });
+		expect(await firstFind()).not.toContain("No sign of a play style");
+		await run("DELETE FROM tags WHERE group_name = 'Play style'");
+		expect(await firstFind()).not.toContain("play style");
 	});
 });

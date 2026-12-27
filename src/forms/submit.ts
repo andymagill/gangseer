@@ -1,6 +1,7 @@
 import { addressKey, isPublicAddress, parseAddress } from "../address.ts";
 import { communityAddress } from "../communities/filters.ts";
 import { shown } from "../communities/query.ts";
+import { tagByName } from "../discovery/find-tags.ts";
 import { sendToPerson } from "../discovery/looks.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
@@ -191,7 +192,7 @@ export async function submit(db: D1Database, values: URLSearchParams): Promise<A
 	if (await isMissingDomain(url.hostname)) {
 		return refuse(422, "There is no website at that address. Please check the spelling.");
 	}
-	await db.batch([
+	const saved = await db.batch<{ id: number }>([
 		db
 			.prepare("INSERT INTO sources (name, can_display) VALUES (?, 1) ON CONFLICT DO NOTHING")
 			.bind(sourceName),
@@ -200,9 +201,13 @@ export async function submit(db: D1Database, values: URLSearchParams): Promise<A
 			.prepare(
 				`INSERT INTO candidates (url, url_key, name, source_id)
 				SELECT ?1, ?2, ?3, id FROM sources WHERE name = ?4
-				ON CONFLICT DO NOTHING`,
+				ON CONFLICT DO NOTHING RETURNING id`,
 			)
 			.bind(url.href, key, suggestion.name || null, sourceName),
 	]);
+	await tagByName(
+		db,
+		(saved[1]?.results ?? []).map(({ id }) => id),
+	);
 	return { status: 200, body: sentPage() };
 }

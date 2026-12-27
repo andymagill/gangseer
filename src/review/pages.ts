@@ -1,3 +1,5 @@
+import type { Basis } from "../sorting/play.ts";
+import { playStyles } from "../sorting/play.ts";
 import type { Legal, LegalProblems } from "../legal.ts";
 import { longestNotice, longestTerms } from "../legal.ts";
 import { communityAddress } from "../communities/filters.ts";
@@ -250,8 +252,48 @@ function legalPanel(find: Find, all: boolean): Html | false {
 	);
 }
 
+/** When a tag fits that is easy to give too often, by its word in addresses. */
+const tagHints: Record<string, string> = {
+	"co-op": "It is about playing together on the same side.",
+	competitive: "It is about playing against others, with things such as tournaments or leagues.",
+};
+
+function basisText({ name, description, sections }: Basis): string {
+	const signs = [
+		name === true && "its name",
+		description === true && "its title or description",
+		sections !== undefined && plural(sections, "section", "sections"),
+	].filter((sign) => sign !== false);
+	return new Intl.ListFormat("en-GB", { type: "conjunction" }).format(signs);
+}
+
+/** What the tags for a play style go by, or why there are none. Only the reviewer sees this. */
+function playStyle({ ownTags, details }: Find, known: Array<Tag>): Html | false {
+	if (ownTags === null || !playStyles.some((style) => known.some(({ tag }) => tag === style))) {
+		return false;
+	}
+	const { given, wasRead } = ownTags;
+	if (given.length > 0) {
+		return html`<p>
+			<strong>Tagged by itself:</strong>
+			${given.map(({ tag, basis }, index) => `${index > 0 ? "; " : ""}${labelOf(known, tag)}, going by ${basisText(basis)}`)}.
+		</p>`;
+	}
+	// Someone who prepared it gave it one.
+	if (playStyles.some((style) => details.tags.split(" ").includes(style))) {
+		return false;
+	}
+	return html`<p class="quiet">
+		${
+			wasRead
+				? "No sign of a play style on its page, so it has no tag for one."
+				: "Its page couldn't be read for a play style, and its name doesn't tell, so it has no tag for one."
+		}
+	</p>`;
+}
+
 /** Where a find came from, and what else we know that looks like it. */
-function about(find: Find, all = false): Html {
+function about(find: Find, known: Array<Tag>, all = false): Html {
 	return html`<p class="quiet">
 			From ${find.source},
 			${
@@ -270,14 +312,14 @@ function about(find: Find, all = false): Html {
 			found ${date(find.found_at)}
 		</p>
 		${find.can_display === 0 && html`<p>This source is not for display, so the name that it gives${find.name !== null && html`, <bdi>${find.name}</bdi>,`} is not used. If you approve the find, its address and details count as yours.</p>`}
-		${legalPanel(find, all)} ${mentionPanel(find)} ${suggestion(find)}
+		${legalPanel(find, all)} ${mentionPanel(find)} ${suggestion(find)} ${playStyle(find, known)}
 		${find.community_id !== null && html`<p>It had a listing before. Approving it brings that back, with its number and history.</p>`}
 		${
 			find.duplicates.shown.length > 0 &&
 			html`<div>
 				<h4>Possible duplicates</h4>
 				<ul class="bullets">
-					${find.duplicates.shown.map((known) => duplicate(known))}
+					${find.duplicates.shown.map((other) => duplicate(other))}
 					${find.duplicates.more && html`<li>And more</li>`}
 				</ul>
 			</div>`
@@ -393,7 +435,7 @@ function findItem(find: Find, tags: Array<Tag>): Html {
 			${url === null ? html`<p>No address, known only by name</p>` : html`<p>${outside(url)}</p>`}
 			${detailList(details, tags)}
 			${details.summary !== "" && html`<p dir="auto">${details.summary}</p>`} ${adviceLine(find)}
-			${blocked !== undefined && html`<p class="problem">${blocked}</p>`} ${about(find)}
+			${blocked !== undefined && html`<p class="problem">${blocked}</p>`} ${about(find, tags)}
 		</div>
 		${decideForm(find)}
 	</li>`;
@@ -438,6 +480,7 @@ function recommendedItem(find: Find, tags: Array<Tag>): Html {
 		<div>${detailList(details, tags)}</div>
 		<div>
 			<p dir="auto">${advice?.reason}</p>
+			${playStyle(find, tags)}
 			${known > 0 && html`<p><strong>Possible duplicate:</strong> ${duplicates.shown.map((duplicate, index) => html`${index > 0 && ", "}<bdi>${duplicate.name ?? duplicate.url_key}</bdi> (${kindsOfDuplicate[duplicate.kind].toLowerCase()}, ${duplicate.why.join(" and ")})`)}${duplicates.more && " and more"}</p>`}
 			${mentions.total > 0 && html`<p class="quiet">${plural(mentions.total, "community links", "communities link")} to it</p>`}
 			${!canVisit(find.obstacles) && html`<p class="quiet">The crawler won't visit it.</p>`}
@@ -600,6 +643,13 @@ function tagBoxes(known: Array<Tag>, typed: TypedDetails, problem: string | unde
 			({ group, tags }) =>
 				html`<fieldset class="ticks">
 					<legend>${group}</legend>
+					${
+						tags.some(({ tag }) => tag in tagHints) &&
+						html`<ul class="bullets quiet">
+							${tags.map(({ tag, label }) => tag in tagHints && html`<li>${label}: ${tagHints[tag]}</li>`)}
+							<li>Leave them off when neither is clear. That is the usual case.</li>
+						</ul>`
+					}
 					${tags.map(
 						({ tag, label }) =>
 							html`<label
@@ -732,7 +782,7 @@ ${typed.summary}</textarea>
 			<h2 id="find-heading">About this find</h2>
 			${title(find.details.name || find.name)}
 			${find.url === null ? html`<p>No address, known only by name</p>` : html`<p>${outside(find.url)}</p>`}
-			${adviceLine(find)} ${about(find, true)}
+			${adviceLine(find)} ${about(find, tags, true)}
 			${blocked === undefined ? form : html`<p class="problem">${blocked}</p>`}
 			${
 				find.decision === "pending" &&

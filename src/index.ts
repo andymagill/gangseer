@@ -19,7 +19,6 @@ import { communityPage } from "./communities/community-page.ts";
 import type { Handle } from "./communities/filters.ts";
 import {
 	canonicalAddress,
-	communityAddress,
 	communityHandle,
 	listAddress,
 	readFilters,
@@ -34,10 +33,12 @@ import { findSecondHandGroup, findSecondHandGroups, wallSize } from "./communiti
 import { findId, giveSlugs } from "./communities/slugs.ts";
 import { findTagChoices } from "./communities/tag-choices.ts";
 import { secondHandPage } from "./communities/second-hand-page.ts";
+import type { Front, Named } from "./fronts.ts";
+import { findFront, findFrontAddresses, findNamed } from "./fronts.ts";
 import { readReport, report, reportPage } from "./forms/report.ts";
 import { submit, submitPage } from "./forms/submit.ts";
 import { notFoundPage } from "./open/not-found.ts";
-import { canonical, openPage } from "./open/pages.ts";
+import { canonical, openPage, siteMap } from "./open/pages.ts";
 import { isReview, review } from "./review/review.ts";
 import { readBoardSettings } from "./settings.ts";
 import { answerCheck, guard } from "./visitors/guard.ts";
@@ -146,19 +147,28 @@ async function community(handle: Handle, origin: string, env: Env): Promise<Resp
 	if (shown === null) {
 		return notFound();
 	}
-	const name = shown.slug ?? id;
-	if (name !== handle) {
-		// Links from before it had a name. This is behind the visitor check, because it tells the name.
-		return redirect(communityAddress(name));
-	}
 	if (measured !== null) {
 		const key = readBadgeKey(env);
-		const badge = key === undefined ? undefined : await badgeFor(name, origin, key);
+		const badge = key === undefined ? undefined : await badgeFor(measured.slug ?? id, origin, key);
 		return page(communityPage(measured, now, badge), { "X-Robots-Tag": "noindex" });
 	}
 	return secondHand === null
 		? notFound()
 		: page(secondHandPage(secondHand, today), { "X-Robots-Tag": "noindex" });
+}
+
+/**
+ * Every page that search engines may know. While the visitor check is off, the pages of communities
+ * show their data to everyone, so they aren't listed then.
+ */
+async function siteMapOf(url: URL, env: Env): Promise<ReturnType<typeof openPage>> {
+	const isChecked = (await currentVisitorSettings(env.DB)) !== undefined;
+	const today = Math.floor(Date.now() / 86_400_000);
+	const addresses = isChecked ? await findFrontAddresses(env.DB, today) : [];
+	return {
+		body: siteMap(url.origin, addresses),
+		headers: { "Content-Type": "application/xml; charset=utf-8" },
+	};
 }
 
 /** Shows a form, or takes in what was sent. */
@@ -244,6 +254,27 @@ async function badge(
 }
 
 /**
+ * The names of listings, for the front of their pages. Cloudflare caches them here, so that a
+ * crawler that opens many pages rarely needs the database. Only this Worker can call it.
+ */
+export class CommunityNames extends WorkerEntrypoint<Env> {
+	override async fetch(request: Request): Promise<Response> {
+		const handle = readHandle(new URL(request.url).pathname.slice(1));
+		const today = Math.floor(Date.now() / 86_400_000);
+		const named = handle === undefined ? null : await findNamed(this.env.DB, handle, today);
+		return Response.json(named, { headers: { "Cache-Control": pageCache } });
+	}
+}
+
+/** The front of a page with community data, or nothing when there is no such page. */
+function frontOf(url: URL, env: Env, ctx: ExecutionContext): Promise<Front | undefined> {
+	return findFront(url, env.DB, async (handle) => {
+		const address = new URL(`/${encodeURIComponent(handle)}`, url);
+		return (await ctx.exports.CommunityNames.fetch(address)).json<Named | null>();
+	});
+}
+
+/**
  * The pages with community data. Cloudflare caches them here, behind the visitor check, because a
  * cache in front of the check would answer without it. Only this Worker can call it.
  */
@@ -274,7 +305,14 @@ async function guardedPage(
 	if (address !== url.pathname + url.search) {
 		return redirect(address);
 	}
-	const refusal = withoutCheck ? undefined : await guard(request, url, env, ctx);
+	const front = await frontOf(url, env, ctx);
+	if (front === undefined) {
+		return notFound();
+	}
+	if (communityHandle(url) !== undefined && front.address !== url.pathname) {
+		return redirect(front.address); // A link from before it had a name.
+	}
+	const refusal = withoutCheck ? undefined : await guard(request, url, front, env, ctx);
 	if (refusal !== undefined) {
 		return refusal;
 	}
@@ -311,19 +349,24 @@ export default {
 		}
 
 		// All pages with community data are at or below /communities, which is what the check guards.
+		// What they are about is open to everyone, and so is the site map, which lists them.
 		// Only the word on a badge is outside it.
 		const guarded =
 			url.pathname === "/communities" ||
 			communityHandle(url) !== undefined ||
 			readBoardView(url) !== undefined;
-		const open = openPage(url);
+		const open = url.pathname === "/sitemap.xml" ? await siteMapOf(url, env) : openPage(url);
 		const isForm = forms.has(url.pathname);
 		const badgeAddress = readBadgeAddress(url);
 		if (open === undefined && !isForm && !guarded && badgeAddress === undefined) {
 			return request.method === "HEAD" ? new Response(null, notFound()) : notFound();
 		}
 		if (guarded && request.method === "POST") {
-			const answer = await answerCheck(request, url, env, ctx);
+			const front = await frontOf(url, env, ctx);
+			if (front === undefined) {
+				return notFound();
+			}
+			const answer = await answerCheck(request, url, front, env, ctx);
 			if (answer === "open") {
 				return await guardedPage(request, url, env, ctx, true);
 			}

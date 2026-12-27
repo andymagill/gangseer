@@ -1,4 +1,5 @@
 import { readBoardView } from "../boards/boards.ts";
+import type { Front } from "../fronts.ts";
 import type { VisitorSettings } from "../settings.ts";
 import type { Problem } from "./check-page.ts";
 import { checkPage, withoutCheck } from "./check-page.ts";
@@ -19,16 +20,29 @@ const checkHeaders = {
 	"Content-Security-Policy": `default-src 'none'; style-src 'self'; script-src 'self' ${turnstileHost}; frame-src ${turnstileHost}; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
 	"Referrer-Policy": "strict-origin-when-cross-origin",
 	"X-Content-Type-Options": "nosniff",
-	"X-Robots-Tag": "noindex",
 	"Cache-Control": "no-store",
 };
 
 const statuses: Record<Problem, number> = { failed: 403, unavailable: 503, "used-up": 429 };
 
-function showCheck({ siteKey }: TurnstileKeys, problem?: Problem): Response {
-	return new Response(checkPage(siteKey, problem), {
-		status: problem === undefined ? 403 : statuses[problem],
-		headers: checkHeaders,
+/**
+ * The check with the front of the page that was asked for. That is a page of its own, open to
+ * search engines, so it isn't an error. Only one that answers a form is.
+ */
+function showCheck(
+	url: URL,
+	front: Front,
+	{ siteKey }: TurnstileKeys,
+	problem?: Problem,
+): Response {
+	return new Response(checkPage(siteKey, front, problem), {
+		status: problem === undefined ? 200 : statuses[problem],
+		headers: {
+			...checkHeaders,
+			...(problem === undefined
+				? { Link: `<${url.origin}${front.address}>; rel="canonical"` }
+				: { "X-Robots-Tag": "noindex" }),
+		},
 	});
 }
 
@@ -42,6 +56,7 @@ function costOf(url: URL, settings: VisitorSettings): number {
 export async function guard(
 	request: Request,
 	url: URL,
+	front: Front,
 	env: Env,
 	ctx: ExecutionContext,
 ): Promise<Response | undefined> {
@@ -52,14 +67,14 @@ export async function guard(
 	const keys = readKeys(env);
 	const pass = await readPass(request, keys.secretKey);
 	if (pass === undefined) {
-		return showCheck(keys);
+		return showCheck(url, front, keys);
 	}
 	const allowed = await ctx.exports.Allowance.getByName(`pass:${pass.id}`).take(
 		costOf(url, settings),
 		pass.allowance,
 		pass.endsAt,
 	);
-	return allowed ? undefined : showCheck(keys);
+	return allowed ? undefined : showCheck(url, front, keys);
 }
 
 /**
@@ -116,6 +131,7 @@ async function readAnswer(
 async function openWithoutCheck(
 	address: string,
 	url: URL,
+	front: Front,
 	settings: VisitorSettings,
 	keys: TurnstileKeys,
 	ctx: ExecutionContext,
@@ -127,7 +143,7 @@ async function openWithoutCheck(
 		settings.visitor_free_allowance,
 		(day + 1) * dayMs,
 	);
-	return allowed ? "open" : showCheck(keys, "used-up");
+	return allowed ? "open" : showCheck(url, front, keys, "used-up");
 }
 
 /**
@@ -137,6 +153,7 @@ async function openWithoutCheck(
 export async function answerCheck(
 	request: Request,
 	url: URL,
+	front: Front,
 	env: Env,
 	ctx: ExecutionContext,
 ): Promise<Response | "open" | undefined> {
@@ -148,11 +165,11 @@ export async function answerCheck(
 	const keys = readKeys(env);
 	const address = request.headers.get("CF-Connecting-IP");
 	if (!("token" in sent)) {
-		return await openWithoutCheck(address ?? "unknown", url, settings, keys, ctx);
+		return await openWithoutCheck(address ?? "unknown", url, front, settings, keys, ctx);
 	}
 	const verdict = await verifyToken(sent.token, keys.secretKey, address);
 	if (verdict !== "passed") {
-		return showCheck(keys, verdict);
+		return showCheck(url, front, keys, verdict);
 	}
 	const pass = await newPass(address ?? "unknown", settings, keys, ctx);
 	return new Response(null, {

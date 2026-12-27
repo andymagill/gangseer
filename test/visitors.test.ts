@@ -55,13 +55,17 @@ async function pass(address?: string): Promise<string> {
 	return response.headers.get("Set-Cookie")?.split(";")[0] ?? "";
 }
 
+/** Whether the check came in place of the page. */
+async function isChecked(path: string, cookie?: string): Promise<boolean> {
+	return (await (await open(path, cookie)).text()).includes("Quick check");
+}
+
 /** How many community pages the pass opens before the next check. */
 async function pagesOpened(cookie: string): Promise<number> {
 	for (let count = 0; ; count += 1) {
 		const response = await open("/communities/1", cookie);
 		const text = await response.text();
-		if (response.status !== 200) {
-			expect(text).toContain("Quick check");
+		if (text.includes("Quick check")) {
 			return count;
 		}
 	}
@@ -115,7 +119,7 @@ describe("without the check", () => {
 		expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
 		expect(await response.text()).toContain("Teapot League");
 		expect(asked).toEqual([]);
-		expect((await open("/communities?sort=name")).status).toBe(403);
+		expect(await isChecked("/communities?sort=name")).toBe(true);
 	});
 
 	it("has a small daily allowance for each address, which a list uses faster", async () => {
@@ -165,22 +169,88 @@ describe("visitor check", () => {
 
 	it.each([
 		"/communities",
-		"/communities/1",
-		"/communities/999",
 		"/communities?sort=name",
 		"/communities?q=teapot",
 		"/communities?evidence=second-hand",
 	])("comes before %s and shows no community data", async (path) => {
 		const response = await open(path);
-		expect(response.status).toBe(403);
+		// The page itself is open, so search engines can know it. Only its data is closed.
+		expect(response.status).toBe(200);
+		expect(response.headers.get("X-Robots-Tag")).toBeNull();
+		expect(response.headers.get("Link")).toBe(
+			'<https://gangseer.example/communities>; rel="canonical"',
+		);
 		expect(response.headers.get("Cache-Control")).toBe("no-store");
-		expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
 		// The street in its header loads the sound of the rain from the site.
 		expect(response.headers.get("Content-Security-Policy")).toContain("connect-src 'self'");
 		const text = await response.text();
 		expect(text).toContain('data-sitekey="made-up-site-key"');
 		expect(text).not.toContain("Teapot League");
 		expect(text).not.toContain(secret);
+	});
+
+	it("shows everyone the name of a community, and nothing else about it", async () => {
+		await db
+			.prepare(
+				`UPDATE communities SET slug = 'teapot-2', name = 'Teapot Two', summary = 'Kettles and spouts.', members = 48213,
+					posts_total = 99887, type = 'retro', region = 'AT', founded_year = 1987, language = 'de'
+				WHERE id = 2`,
+			)
+			.run();
+		const [person, crawler] = await Promise.all(
+			["Mozilla/5.0 (Windows NT 10.0)", "Mozilla/5.0 (compatible; Googlebot/2.1)"].map(
+				(userAgent) => request("/communities/teapot-2", { headers: { "User-Agent": userAgent } }),
+			),
+		);
+		expect(crawler?.status).toBe(200);
+		expect(crawler?.headers.get("X-Robots-Tag")).toBeNull();
+		expect(crawler?.headers.get("Link")).toBe(
+			'<https://gangseer.example/communities/teapot-2>; rel="canonical"',
+		);
+		const text = (await crawler?.text()) ?? "";
+		expect(await person?.text()).toBe(text);
+		expect(text).toContain("<title>Teapot Two - Gangseer</title>");
+		expect(text).toMatch(/<h1\s*><bdi\s+lang="de"\s*>Teapot Two<\/bdi><\/h1>/);
+		expect(text).toContain("Quick check");
+		expect(text).not.toMatch(/Kettles|48,?213|99,?887|1987|Austria|Retro|c2\.example/);
+	});
+
+	it("credits the source of the name, where that is all it shows", async () => {
+		await db.batch([
+			db.prepare(`INSERT INTO sources (id, name, credit_text, can_display) VALUES
+				(1, 'Names', 'Names from the Tea list', 1), (2, 'Tags', 'Tags from the Pot list', 1)`),
+			db.prepare(`INSERT INTO detail_sources (community_id, detail, source_id) VALUES
+				(3, 'name', 1), (3, 'summary', 2)`),
+		]);
+		const text = await (await open("/communities/3")).text();
+		expect(text).toContain("Names from the Tea list");
+		expect(text).not.toContain("Pot list");
+	});
+
+	it("doesn't come before what isn't there", async () => {
+		await db.prepare("UPDATE communities SET status = 'hidden' WHERE id = 4").run();
+		for (const path of ["/communities/4", "/communities/999", "/communities/nobody"]) {
+			for (const response of [await open(path), await sendCheck(path)]) {
+				expect(response.status).toBe(404);
+				expect(await response.text()).toContain("<h1>Page not found</h1>");
+			}
+		}
+		expect((await open("/communities/boards/growing")).status).toBe(404);
+	});
+
+	it("is on every page of a community in the site map, which has no other data", async () => {
+		const { slug } = (await db
+			.prepare("SELECT slug FROM communities WHERE id = 2")
+			.first<{ slug: string }>()) ?? { slug: "" };
+		const text = await (await open("/sitemap.xml")).text();
+		expect(text).toContain("<loc>https://gangseer.example/communities</loc>");
+		expect(text).toContain(`<loc>https://gangseer.example/communities/${slug}</loc>`);
+		// Only pages at their name.
+		expect(text).not.toMatch(/communities\/\d/);
+		await db.prepare("DELETE FROM settings").run();
+		vi.setSystemTime(now + 120_000);
+		// Without the check, those pages show their data to everyone.
+		expect(await (await open("/sitemap.xml")).text()).not.toContain("/communities");
 	});
 
 	it.each([...openAddresses, "/robots.txt"])("leaves %s open to everyone", async (path) => {
@@ -246,9 +316,9 @@ describe("pass", () => {
 	it("ends after its time", async () => {
 		const cookie = await pass();
 		vi.setSystemTime(now + 5 * hour - 1000);
-		expect((await open("/communities/1", cookie)).status).toBe(200);
+		expect(await isChecked("/communities/1", cookie)).toBe(false);
 		vi.setSystemTime(now + 5 * hour);
-		expect((await open("/communities/1", cookie)).status).toBe(403);
+		expect(await isChecked("/communities/1", cookie)).toBe(true);
 	});
 
 	it("can't be changed or made without the secret", async () => {
@@ -258,7 +328,7 @@ describe("pass", () => {
 		const madeUp = { id: crypto.randomUUID(), allowance: 700, endsAt: now + hour };
 		const forged = (await passCookie(madeUp, "another-secret")).split(";")[0];
 		for (const wrong of [bigger, forged, "__Host-pass=", "__Host-pass=a.b.c.d"]) {
-			expect((await open("/communities/1", wrong)).status).toBe(403);
+			expect(await isChecked("/communities/1", wrong)).toBe(true);
 		}
 	});
 });

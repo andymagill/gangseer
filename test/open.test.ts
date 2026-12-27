@@ -50,25 +50,22 @@ describe("open pages", () => {
 		);
 	});
 
-	it.each([...openAddresses, "/robots.txt", "/sitemap.xml"])(
-		"never read the database: %s",
-		async (path) => {
-			const closed = new Proxy(env.DB, {
-				get: () => {
-					throw new Error("An open page used the database");
-				},
-			});
-			const response = await worker.fetch(
-				new Request(site + path),
-				{ ...env, DB: closed },
-				createExecutionContext(),
-			);
-			expect(response.status).toBe(200);
-			const text = await response.text();
-			expect(text).not.toMatch(/Quartz Harbor|harbor\.example|48,?213/);
-			expect(text).not.toMatch(/\/communities\/\d/);
-		},
-	);
+	it.each([...openAddresses, "/robots.txt"])("never read the database: %s", async (path) => {
+		const closed = new Proxy(env.DB, {
+			get: () => {
+				throw new Error("An open page used the database");
+			},
+		});
+		const response = await worker.fetch(
+			new Request(site + path),
+			{ ...env, DB: closed },
+			createExecutionContext(),
+		);
+		expect(response.status).toBe(200);
+		const text = await response.text();
+		expect(text).not.toMatch(/Quartz Harbor|harbor\.example|48,?213/);
+		expect(text).not.toMatch(/\/communities\/\d/);
+	});
 
 	it.each(openAddresses)("are the same for people and crawlers: %s", async (path) => {
 		const [person, crawler] = await Promise.all(
@@ -183,17 +180,15 @@ describe("robots.txt", () => {
 		expect(text).toContain(`\nSitemap: ${site}/sitemap.xml\n`);
 	});
 
-	it("closes the community pages, the badges and the review page, and nothing else", async () => {
+	it("closes the badges and the review page, and nothing else", async () => {
 		const robots = parseRobots(await read("/robots.txt"));
 		const allowed = (path: string): boolean => isAllowed(robots, new URL(path, site));
-		for (const path of [
-			"/communities",
-			"/communities?type=retro",
-			"/communities/1",
-			"/badge/1-0.svg",
-			"/review",
-		]) {
+		for (const path of ["/badge/1-0.svg", "/review"]) {
 			expect(allowed(path), path).toBe(false);
+		}
+		// The visitor check keeps the data on these from crawlers.
+		for (const path of ["/communities", "/communities?type=retro", "/communities/quartz-harbor"]) {
+			expect(allowed(path), path).toBe(true);
 		}
 		// Search engines need the styles and pictures to see a page as people do.
 		const home = await read("/");
@@ -215,7 +210,7 @@ describe("robots.txt", () => {
 });
 
 describe("site map", () => {
-	it("lists every open page and nothing else", async () => {
+	it("lists every open page, and nothing else while the visitor check is off", async () => {
 		const response = await request("/sitemap.xml");
 		expect(response.headers.get("Content-Type")).toBe("application/xml; charset=utf-8");
 		expect(await response.text()).toMatch(/^<\?xml version="1\.0" encoding="UTF-8"\?>\s*<urlset /);

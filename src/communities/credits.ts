@@ -28,7 +28,7 @@ interface Shown {
  * A list also credits the sources of games and tags, because its filters and search use them.
  */
 export async function findCredits(db: D1Database, shown: Shown): Promise<Array<Credit>> {
-	if (shown.listings.length === 0) {
+	if (shown.listings.length === 0 && (shown.named ?? []).length === 0) {
 		return [];
 	}
 	const { results } = await db

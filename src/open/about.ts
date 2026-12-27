@@ -47,11 +47,11 @@ export function aboutPage(): string {
 			</p>
 			<h2>What search engines can see</h2>
 			<p>
-				Pages like this one are open to every crawler. The list, and the page of each community, are
-				closed to all of them, search engines included. That makes it harder to copy the list in
-				bulk. The rule is in our <a href="/robots.txt">robots.txt</a>, and people and crawlers see
-				the same page at the same address. The <a href="/terms">terms for the community data</a> say
-				what you may copy and reuse.
+				Search engines can find every page here, and the name of each community. What we know about
+				it, such as its summary, tags and numbers, opens only after a short check that a person is
+				visiting. That makes it harder to copy the data in bulk. The check is the same for every
+				crawler, search engines included, and none of them gets to see more than anyone else. The
+				<a href="/terms">terms for the community data</a> say what you may copy and reuse.
 			</p>
 			<h2>Who makes it</h2>
 			<p>

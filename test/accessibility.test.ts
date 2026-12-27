@@ -238,7 +238,7 @@ describe("accessibility", () => {
 			Response.json({ success: false, "error-codes": ["invalid-input-response"] }),
 		);
 		const check = await send("/communities/1");
-		expect(check.status).toBe(403);
+		expect(await check.clone().text()).toContain("Quick check");
 		await expectNoProblems(check, "/communities/1");
 		const failed = await send("/communities/1", {
 			method: "POST",

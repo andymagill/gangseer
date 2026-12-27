@@ -245,8 +245,9 @@ describe("badge on the page of a community", () => {
 		vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 120_000 });
 		await saveSettings(madeUpVisitorSettings);
 		const page = await request("/communities/2");
-		expect(page.status).toBe(403);
-		expect(await page.text()).not.toContain("/badge/");
+		const text = await page.text();
+		expect(text).toContain("Quick check");
+		expect(text).not.toContain("/badge/");
 		const picture = await request(await pathOf(2));
 		expect(picture.status).toBe(200);
 		expect(wordIn(await picture.text())).toBe("Gangseer: Active");

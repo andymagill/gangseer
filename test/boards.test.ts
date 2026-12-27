@@ -607,7 +607,7 @@ describe("the page of a board", () => {
 		expect(await open("/communities/boards/growing")).not.toMatch(/987/);
 	});
 
-	it("stays out of search engines, and uses a pass as fast as a list", async () => {
+	it("keeps its ranks behind the visitor check, and uses a pass as fast as a list", async () => {
 		await add(1, steady);
 		const response = await request("/communities/boards/liveliness");
 		expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
@@ -616,7 +616,9 @@ describe("the page of a board", () => {
 		vi.setSystemTime(Date.now() + 120_000);
 		await saveSettings(madeUpVisitorSettings);
 		const path = "/communities/boards/liveliness";
-		expect((await request(path)).status).toBe(403);
+		const front = await (await request(path)).text();
+		expect(front).toContain("Quick check");
+		expect(front).toMatch(/<h1\s*>Liveliest communities<\/h1>/);
 		const statuses = [];
 		for (let count = 0; count < 3; count += 1) {
 			const answer = await request(path, {

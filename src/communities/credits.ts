@@ -2,7 +2,7 @@ import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { webHost } from "./format.ts";
 
-/** What a source asks us to show wherever its facts are. */
+/** What a source, or a single listing, asks us to show wherever its facts are. */
 export interface Credit {
 	/** Plain text, in which links are written as [text](https://...). */
 	text: string;
@@ -23,7 +23,8 @@ interface Shown {
 }
 
 /**
- * The credits for a page or list, one for each source however many facts came from it.
+ * The credits for a page or list, one for each source however many facts came from it, and the
+ * notices that single listings ask for.
  *
  * A list also credits the sources of games and tags, because its filters and search use them.
  */
@@ -44,6 +45,10 @@ export async function findCredits(db: D1Database, shown: Shown): Promise<Array<C
 				UNION SELECT source_id FROM community_links WHERE community_id = ?3
 				UNION SELECT founded_source_id FROM communities
 				WHERE id = ?3 OR id IN (SELECT value FROM json_each(?4))
+			)
+			UNION SELECT notice, NULL, NULL FROM candidates
+			WHERE notice IS NOT NULL AND decision = 'approved' AND community_id IN (
+				SELECT value FROM json_each(?1) UNION SELECT value FROM json_each(?2)
 			)
 			ORDER BY text`,
 		)

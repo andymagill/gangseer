@@ -1,3 +1,4 @@
+import { readLegal } from "../legal.ts";
 import { addressKey, isPublicAddress, parseAddress } from "../address.ts";
 import { isFilteredFind } from "./looks.ts";
 
@@ -7,6 +8,9 @@ const longestName = 100;
 export interface Lead {
 	url: string;
 	name?: string;
+	/** As the source gives them. See FoundLead. */
+	notice?: string;
+	terms?: string;
 	/** The row in `sources` whose rules apply to it. */
 	sourceId: number;
 	laneId?: number;
@@ -35,29 +39,33 @@ export async function hasRoom(db: D1Database): Promise<boolean> {
  * isn't a public web address.
  */
 export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number): Promise<number> {
-	const rows = leads.flatMap(({ url: address, name, sourceId, laneId, foundFrom }) => {
-		const url = parseAddress(address);
-		const key = addressKey(address);
-		return url === undefined || key === undefined || !isPublicAddress(url)
-			? []
-			: [
-					{
-						url: url.href,
-						key,
-						name: name?.replaceAll(/\s+/g, " ").trim().slice(0, longestName) || null,
-						sourceId,
-						laneId: laneId ?? null,
-						foundFrom: foundFrom ?? null,
-					},
-				];
-	});
+	const rows = leads.flatMap(
+		({ url: address, name, notice, terms, sourceId, laneId, foundFrom }) => {
+			const url = parseAddress(address);
+			const key = addressKey(address);
+			return url === undefined || key === undefined || !isPublicAddress(url)
+				? []
+				: [
+						{
+							url: url.href,
+							key,
+							name: name?.replaceAll(/\s+/g, " ").trim().slice(0, longestName) || null,
+							...readLegal({ notice, terms }),
+							sourceId,
+							laneId: laneId ?? null,
+							foundFrom: foundFrom ?? null,
+						},
+					];
+		},
+	);
 	if (rows.length === 0) {
 		return 0;
 	}
 	const { results } = await db
 		.prepare(
-			`INSERT INTO candidates (url, url_key, name, source_id, lane_id, found_from, found_at)
+			`INSERT INTO candidates (url, url_key, name, notice, terms, source_id, lane_id, found_from, found_at)
 			SELECT lead.value ->> 'url', lead.value ->> 'key', lead.value ->> 'name',
+				lead.value ->> 'notice', lead.value ->> 'terms',
 				lead.value ->> 'sourceId', lead.value ->> 'laneId', lead.value ->> 'foundFrom', ?2
 			FROM json_each(?1) AS lead
 			WHERE NOT EXISTS (SELECT 1 FROM communities WHERE url_key = lead.value ->> 'key')

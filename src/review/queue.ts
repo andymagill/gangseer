@@ -1,3 +1,4 @@
+import type { Legal } from "../legal.ts";
 import type { LeadMentions } from "../discovery/mentions.ts";
 import { findLeadMentions, isLeftOut, mentionedBySeveral } from "../discovery/mentions.ts";
 import type { Problem } from "../forms/report.ts";
@@ -29,7 +30,7 @@ export interface Waiting {
 	held: number | null;
 }
 
-export interface Find {
+export interface Find extends Legal {
 	id: number;
 	url: string | null;
 	url_key: string | null;
@@ -42,6 +43,11 @@ export interface Find {
 	/** The listing it had before a decision was undone. */
 	community_id: number | null;
 	source: string;
+	/** The rules of its source. A credit is empty when none is asked for, and null when nobody looked. */
+	license: string | null;
+	license_url: string | null;
+	credit_text: string | null;
+	source_terms: string | null;
 	/** 0 when nothing from its source may be on the site. */
 	can_display: number;
 	/** The community that mentioned it. */
@@ -132,7 +138,8 @@ export async function countWaiting(db: D1Database): Promise<Waiting> {
 }
 
 const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.scope, find.scope_reason,
-		find.found_at, find.decision, find.community_id, find.unopened, sources.name AS source, sources.can_display,
+		find.found_at, find.decision, find.community_id, find.unopened, find.notice, find.terms,
+		sources.name AS source, license, license_url, credit_text, sources.terms AS source_terms, sources.can_display,
 		origin.id AS from_id, origin.slug AS from_slug,
 		origin.name AS from_name, origin.language AS from_language, origin.status AS from_status
 	FROM candidates AS find JOIN sources ON sources.id = find.source_id

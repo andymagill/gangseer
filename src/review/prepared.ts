@@ -102,7 +102,8 @@ interface Ticked {
 }
 
 /**
- * The finds that can be approved together, because approving them is recommended and nothing stands
+ * The finds that can be approved together. One with special terms isn't among them, so that a person
+ * reads those first. These are here because approving them is recommended and nothing stands
  * in the way, in the order of the queue. With `ticked`, only those, and only as they were on the
  * page: one that was prepared again since then is left out.
  */
@@ -112,6 +113,7 @@ export async function findRecommended(db: D1Database, ticked?: Ticked): Promise<
 			`SELECT find.id, prepared_at
 			FROM prepared_finds JOIN candidates AS find ON find.id = candidate_id
 			WHERE advice = 'approved' AND decision = 'pending' AND url IS NOT NULL
+				AND find.terms IS NULL
 				AND NOT ${isFilteredFind("find.id")}
 				AND (?1 IS NULL OR find.id IN (SELECT value FROM json_each(?1)) AND prepared_at <= ?2)
 			ORDER BY ${mentionedBySeveral} DESC, find.found_at, find.id`,

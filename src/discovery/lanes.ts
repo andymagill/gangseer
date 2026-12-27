@@ -61,7 +61,7 @@ function cleanName(name: string): string {
 /** The groups on a page, each once. A site's links to itself lead to more of the site. */
 function pickLeads(found: Array<FoundLead>, site: string): Map<string, FoundLead> {
 	const leads = new Map<string, FoundLead>();
-	for (const { url: address, name = "" } of found) {
+	for (const { url: address, name = "", notice, terms } of found) {
 		const url = parseAddress(address);
 		const key = addressKey(address);
 		if (
@@ -72,7 +72,13 @@ function pickLeads(found: Array<FoundLead>, site: string): Map<string, FoundLead
 			siteOf(url) !== site
 		) {
 			// A picture often links to the same place, without a name.
-			leads.set(key, { url: url.href, name: leads.get(key)?.name || cleanName(name) });
+			const known = leads.get(key);
+			leads.set(key, {
+				url: url.href,
+				name: known?.name || cleanName(name),
+				notice: known?.notice ?? notice,
+				terms: known?.terms ?? terms,
+			});
 		}
 	}
 	return leads;

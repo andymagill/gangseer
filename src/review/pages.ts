@@ -1,3 +1,5 @@
+import type { Legal, LegalProblems } from "../legal.ts";
+import { longestNotice, longestTerms } from "../legal.ts";
 import { communityAddress } from "../communities/filters.ts";
 import {
 	dayRange,
@@ -217,8 +219,39 @@ function duplicate(known: Duplicate): Html {
 	</li>`;
 }
 
+/** What this find asks for, and the credit for its source. `all` adds the other rules of the source. */
+function legalPanel(find: Find, all: boolean): Html | false {
+	const { notice, terms, license, license_url: url, credit_text: credit, source_terms } = find;
+	const facts = [
+		["Notice to show", notice],
+		["Special terms", terms],
+		["Credit for the source", credit],
+		["License of the source", all && license],
+		["Terms of the source", all && source_terms],
+	].filter(([, value]) => value);
+	return (
+		facts.length > 0 &&
+		html`<div>
+			<h4>Credit and terms</h4>
+			<ul class="bullets">
+				${facts.map(
+					([label, value]) =>
+						html`<li>
+							${label}:
+							${
+								value === license && url !== null
+									? html`${value} (${outside(url)})`
+									: html`<span dir="auto">${value}</span>`
+							}
+						</li>`,
+				)}
+			</ul>
+		</div>`
+	);
+}
+
 /** Where a find came from, and what else we know that looks like it. */
-function about(find: Find): Html {
+function about(find: Find, all = false): Html {
 	return html`<p class="quiet">
 			From ${find.source},
 			${
@@ -237,7 +270,7 @@ function about(find: Find): Html {
 			found ${date(find.found_at)}
 		</p>
 		${find.can_display === 0 && html`<p>This source is not for display, so the name that it gives${find.name !== null && html`, <bdi>${find.name}</bdi>,`} is not used. If you approve the find, its address and details count as yours.</p>`}
-		${mentionPanel(find)} ${suggestion(find)}
+		${legalPanel(find, all)} ${mentionPanel(find)} ${suggestion(find)}
 		${find.community_id !== null && html`<p>It had a listing before. Approving it brings that back, with its number and history.</p>`}
 		${
 			find.duplicates.shown.length > 0 &&
@@ -377,6 +410,10 @@ export function findTexts(find: Find): Array<string | null> {
 		find.details.summary,
 		find.advice?.reason ?? null,
 		find.scope_reason,
+		find.notice,
+		find.terms,
+		find.credit_text,
+		find.source_terms,
 		find.from_name,
 		...find.mentions.shown.map(({ name }) => name),
 		...find.duplicates.shown.map(({ name }) => name),
@@ -514,6 +551,31 @@ function detailField(
 	</div>`;
 }
 
+function longField(
+	name: string,
+	label: string,
+	hint: string,
+	longest: number,
+	value: string | null,
+	problem: string | undefined,
+): Html {
+	return html`<div class="field">
+		<label for="${name}">${label}</label>
+		<p class="quiet" id="${name}-hint">${hint} Up to ${longest} characters.</p>
+		${problemText(name, problem)}
+		<textarea
+			id="${name}"
+			name="${name}"
+			rows="3"
+			maxlength="${longest}"
+			dir="auto"
+			aria-describedby="${name}-hint${problem !== undefined && ` ${name}-problem`}"
+			${problem !== undefined && html` aria-invalid="true"`}
+		>
+${value}</textarea>
+	</div>`;
+}
+
 function problemText(name: string, problem: string | undefined): Html | false {
 	return (
 		problem !== undefined &&
@@ -592,12 +654,14 @@ export function findPage(
 	origin?: Origin,
 	typed: TypedDetails = find.details,
 	problems: Problems = {},
+	legal: Legal = find,
+	legalProblems: LegalProblems = {},
 ): string {
 	const address = findAddress(find, origin);
 	const { obstacles } = find;
 	const blocked = obstacle(obstacles);
 	const canApprove = hasEvidence(obstacles);
-	const hasProblems = Object.keys(problems).length > 0;
+	const hasProblems = Object.keys({ ...problems, ...legalProblems }).length > 0;
 	const form = html`<form class="form" method="post" action="${address}#find">
 		${detailField("name", "Name", "As the community writes it", longestName, typed, problems)}
 		<div class="field">
@@ -637,6 +701,8 @@ ${typed.summary}</textarea>
 		${detailField("language", "Language (optional)", "A code, such as en, ja or pt-BR", 35, typed, problems)}
 		${detailField("region", "Country or region (optional)", "Two letters, such as BR. Leave it empty for a worldwide community.", 2, typed, problems)}
 		${tagBoxes(tags, typed, problems.tags)}
+		${longField("notice", "Notice (optional)", "A credit or legal line for this community alone. It is public, and shown wherever the listing is. Write a link as [text](https://...). The credit for the source is added by itself.", longestNotice, legal.notice, legalProblems.notice)}
+		${longField("terms", "Special terms (optional)", "Conditions that apply to this community alone. Only you see them.", longestTerms, legal.terms, legalProblems.terms)}
 		${!canApprove && html`<p>We have no address for it and no mention that we can show, so there is nothing to base a listing on. It can only be parked.</p>`}
 		<div class="review-actions">
 			${canApprove && html`<button class="button main-button" name="decision" value="approved">${approveLabel(find)}</button>`}
@@ -666,7 +732,7 @@ ${typed.summary}</textarea>
 			<h2 id="find-heading">About this find</h2>
 			${title(find.details.name || find.name)}
 			${find.url === null ? html`<p>No address, known only by name</p>` : html`<p>${outside(find.url)}</p>`}
-			${adviceLine(find)} ${about(find)}
+			${adviceLine(find)} ${about(find, true)}
 			${blocked === undefined ? form : html`<p class="problem">${blocked}</p>`}
 			${
 				find.decision === "pending" &&

@@ -171,6 +171,9 @@ Every fact can be traced to its source, and each source has rules that pages fol
 - What came with a find keeps the find's source. What the owner types in the review queue is the owner's.
 - A detail from before sources were recorded counts as "source not recorded". It is shown without a credit.
 - A page or list shows the credit that a source asks for, once for each source, below the facts.
+- A single find can ask for more than its source does. Its notice, such as a credit or a legal line, is shown wherever the listing is, also on the front that everyone sees. Its special terms are private, for the reviewer.
+- Readers take both over from a source that gives them for each entry. The reviewer can add or change them. A notice is shown in full or not at all.
+- A find with special terms is never approved together with others, so that a person reads them first.
 - Facts from a source that is not for display are on no page, and in no list, filter or search. A listing whose name or address came from one is left out as a whole. The database enforces this by moving such facts out of the tables that the site reads, and puts them back if the rule changes.
 - A find from such a source can still be approved, with a name and details that the owner takes from the community's own site.
 

@@ -22,6 +22,7 @@ import { findRecommended } from "./prepared.ts";
 import {
 	countWaiting,
 	decisionsMade,
+	findFind,
 	oneFind,
 	pageSize,
 	theseFinds,
@@ -165,6 +166,16 @@ async function decideFind(
 			);
 }
 
+/** Which find a page is about, or nothing when it is another page. */
+function readFindPath({ pathname }: URL): string | undefined {
+	const path = /^\/review\/finds\/(.+)$/.exec(pathname)?.[1];
+	try {
+		return path && decodeURIComponent(path);
+	} catch {
+		return undefined;
+	}
+}
+
 const tagPath = /^\/review\/tags\/([a-z0-9-]+)$/;
 
 /** Does what a form on the page of a tag asks for. */
@@ -208,9 +219,9 @@ async function changeTag(env: ReviewEnv, tag: string, values: URLSearchParams): 
 
 /** Takes in a form from someone who is signed in. */
 async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promise<Response> {
-	const id = /^\/review\/finds\/(\d+)$/.exec(url.pathname)?.[1];
-	if (id !== undefined) {
-		const find = wholeNumber(id);
+	const handle = readFindPath(url);
+	if (handle !== undefined) {
+		const find = await findFind(env.DB, handle);
 		return find === undefined ? notFound() : decideFind(url, env, find, values);
 	}
 	const tag = tagPath.exec(url.pathname)?.[1];
@@ -311,9 +322,9 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 	const done = url.searchParams.get("done");
 	const notice = Object.entries(notices).find(([word]) => word === done)?.[1];
 
-	const id = /^\/review\/finds\/(\d+)$/.exec(url.pathname)?.[1];
-	if (id !== undefined) {
-		const number = wholeNumber(id);
+	const handle = readFindPath(url);
+	if (handle !== undefined) {
+		const number = await findFind(env.DB, handle);
 		const [find, tags] = await Promise.all([
 			number === undefined ? undefined : oneFind(env.DB, number),
 			findTags(env.DB),

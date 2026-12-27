@@ -7,6 +7,7 @@ const mentionsShown = 5;
 /** An approved community that links to a find. */
 export interface LeadMention {
 	id: number;
+	slug: string | null;
 	name: string;
 	language: string | null;
 	day: number;
@@ -80,7 +81,7 @@ export async function findLeadMentions(
 	const { results } = await db
 		.prepare(
 			`SELECT * FROM (
-				SELECT candidate_id AS find, origin.id, origin.name, origin.language, last_seen_day AS day,
+				SELECT candidate_id AS find, origin.id, origin.slug, origin.name, origin.language, last_seen_day AS day,
 					count(*) OVER (PARTITION BY candidate_id) AS total,
 					row_number() OVER (
 						PARTITION BY candidate_id ORDER BY last_seen_day DESC, origin.id
@@ -92,10 +93,10 @@ export async function findLeadMentions(
 		.bind(JSON.stringify(finds), mentionsShown)
 		.all<LeadMention & { find: number; total: number }>();
 	const found = new Map<number, LeadMentions>();
-	for (const { find, id, name, language, day, total } of results) {
+	for (const { find, total, ...mention } of results) {
 		const mentions = found.get(find) ?? { shown: [], total };
 		found.set(find, mentions);
-		mentions.shown.push({ id, name, language, day });
+		mentions.shown.push(mention);
 	}
 	return found;
 }

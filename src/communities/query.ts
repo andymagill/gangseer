@@ -29,6 +29,8 @@ END`;
 
 export interface Community {
 	id: number;
+	/** Its name in its address. Null until it has one. */
+	slug: string | null;
 	url: string;
 	name: string;
 	summary: string | null;
@@ -125,7 +127,7 @@ export async function findCommunities(
 	const found = db
 		.prepare(
 			`${search === undefined ? "" : `WITH ${matches}`}
-			SELECT id, url, name, summary, language, region, members, last_post_day,
+			SELECT id, slug, url, name, summary, language, region, members, last_post_day,
 				posts_total, last_checked_at, ${readingState} AS reading, count(*) OVER () AS total
 			FROM communities ${search === undefined ? "" : "JOIN matches ON match_id = id"}
 			WHERE ${where}

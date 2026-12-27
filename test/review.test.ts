@@ -478,6 +478,40 @@ describe("the queue", () => {
 		expect(body).not.toContain("Longer host");
 	});
 
+	it("doesn't take groups on a shared site for duplicates of each other", async () => {
+		await run(`INSERT INTO candidates (id, url, url_key, name, source_id) VALUES
+			(5, 'https://steamcommunity.com/groups/made-up-teapots', 'steamcommunity.com/groups/made-up-teapots', 'Teapots', 1),
+			(6, 'https://steamcommunity.com/groups/made-up-kettles', 'steamcommunity.com/groups/made-up-kettles', 'Kettles', 1),
+			(7, 'https://steamcommunity.com/groups/made-up-Teapots', 'steamcommunity.com/groups/made-up-Teapots', 'Pots', 1),
+			(8, 'https://steamcommunity.com/groups/made-up-brews', 'steamcommunity.com/groups/made-up-brews', 'Teapots', 1),
+			(9, 'https://lemmy.example/c/teapots', 'lemmy.example/c/teapots', 'Tea', 1),
+			(10, 'https://lemmy.example/c/kettles', 'lemmy.example/c/kettles', 'Boilers', 1),
+			(11, 'https://lemmy.example/', 'lemmy.example', 'The whole server', 1)`);
+		const steam = await textOf(5);
+		expect(steam).not.toContain("Kettles");
+		// Steam doesn't tell capitals apart, and the same name still counts.
+		expect(steam).toContain("Find, waiting, same site: <bdi >Pots</bdi>");
+		expect(steam).toContain("Find, waiting, same name: <bdi >Teapots</bdi>");
+		const lemmy = await textOf(9);
+		expect(lemmy).not.toContain("Boilers");
+		expect(lemmy).toContain("Find, waiting, same site: <bdi >The whole server</bdi>");
+	});
+
+	it("has the address of the find in its own", async () => {
+		await run(`INSERT INTO candidates (id, url, url_key, name, source_id) VALUES
+			(5, 'https://tin.example/a%C3%A9/b?c=1', 'tin.example/a%C3%A9/b?c=1', 'Kettles', 1)`);
+		const queue = await (await get("/review")).text();
+		expect(queue).toContain('href="/review/finds/tin.example"');
+		// A group known by name alone has no address.
+		expect(queue).toContain('href="/review/finds/2"');
+		const address = /\/review\/finds\/tin\.example\/[^"]+/.exec(queue)?.[0] ?? "";
+		expect(await (await get(address)).text()).toContain("Kettles");
+		expect((await get("/review/finds/other.example")).status).toBe(404);
+		expect((await get("/review/finds/%E0%A4%A")).status).toBe(404);
+		const response = await post(address, { decision: "rejected" });
+		expect(response.headers.get("Location")).toBe("/review?done=rejected#main");
+	});
+
 	it("ignores case in other alphabets too", async () => {
 		await run("UPDATE candidates SET name = 'КЛУБ «ДИСКЕТА»' WHERE id = 1");
 		await run("UPDATE communities SET name = 'Клуб «дискета»'");
@@ -727,7 +761,7 @@ describe("a find that approved communities link to", () => {
 			{ ...mention, mentioned_by: 1, last_seen_day: day },
 			{ ...mention, mentioned_by: 2, last_seen_day: day - 3 },
 		]);
-		const page = await (await get(`/communities/${listing?.["id"]}`, {})).text();
+		const page = await (await get(`/communities/${listing?.["slug"]}`, {})).text();
 		expect(page).toContain("Second-hand");
 		expect(page).toContain("Marmor");
 	});
@@ -957,6 +991,11 @@ async function tagsOf(find: number): Promise<Array<unknown>> {
 	return results.map(({ tag }) => tag);
 }
 
+/** What the page of a find says. */
+async function textOf(find: number): Promise<string> {
+	return (await (await get(`/review/finds/${find}`)).text()).replaceAll(/\s+/g, " ");
+}
+
 /** Approves these finds together, as if the page was opened at `until`. */
 function approveTicked(finds: Array<number>, until = 1000): Promise<Response> {
 	const fields = new URLSearchParams({ until: String(until) });
@@ -978,23 +1017,23 @@ const tickedOn = (body: string): Array<number> =>
 	[...body.matchAll(/name="find" value="(\d+)" checked/g)].map(([, id]) => Number(id));
 
 /** The finds with buttons of their own. */
-const inQueue = (body: string): Array<number> => [
+const inQueue = (body: string): Array<string> => [
 	...new Set(
-		[...body.matchAll(/method="post" action="\/review\/finds\/(\d+)"/g)].map(([, id]) =>
-			Number(id),
+		[...body.matchAll(/method="post" action="\/review\/finds\/([^"]+)"/g)].map(
+			([, find = ""]) => find,
 		),
 	),
 ];
 
 /** Presses a button of a find in the queue, with nothing but what the page put in its form. */
-async function press(id: number, decision: string): Promise<Response> {
+async function press(find: string, decision: string): Promise<Response> {
 	const body = await (await get("/review")).text();
-	const form = body.split(`action="/review/finds/${id}"`)[1]?.split("</form>")[0] ?? "";
+	const form = body.split(`action="/review/finds/${find}"`)[1]?.split("</form>")[0] ?? "";
 	expect(form).toContain(`value="${decision}"`);
 	const fields = [...form.matchAll(/type="hidden" name="(\w+)" value="([^"]*)"/g)].map(
 		([, name = "", value = ""]) => [name, value.replaceAll("&amp;", "&")],
 	);
-	return post(`/review/finds/${id}`, { ...Object.fromEntries(fields), decision });
+	return post(`/review/finds/${find}`, { ...Object.fromEntries(fields), decision });
 }
 
 /** Sends the form for editing with these boxes ticked. A browser sends one field for each. */
@@ -1108,7 +1147,7 @@ describe("a prepared find", () => {
 		expect(body).toMatch(
 			new RegExp(`class="button main-button"\\s+name="decision"\\s+value="${advice}"`),
 		);
-		await press(1, advice);
+		await press("tin.example", advice);
 		expect(await row("candidates", "id = 1")).toMatchObject({ decision: advice });
 	});
 
@@ -1145,8 +1184,8 @@ describe("approving all that is recommended", () => {
 		expect(body).toContain("2 finds are recommended for approval");
 		expect(tickedOn(body)).toEqual([1, 11]);
 		// Each find is on the page once.
-		expect(body).not.toContain('action="/review/finds/1"');
-		expect(body).toContain('action="/review/finds/12"');
+		expect(body).not.toContain('action="/review/finds/tin.example"');
+		expect(body).toContain('action="/review/finds/pewter.example"');
 		expect((await approveTicked([1, 11])).headers.get("Location")).toBe(
 			"/review?done=recommended#main",
 		);
@@ -1242,7 +1281,7 @@ describe("approving all that is recommended", () => {
 		const body = (await (await get("/review")).text()).replaceAll(/\s+/g, " ");
 		const own = body.split('name="find" value="1"')[1]?.split("</li> <li>")[0] ?? "";
 		for (const text of [
-			'<a href="/review/finds/1">',
+			'<a href="/review/finds/tin.example">',
 			"https://tin.example/",
 			"Lamps &amp; games.",
 			"German",
@@ -1265,7 +1304,7 @@ describe("approving all that is recommended", () => {
 		);
 		await run(`INSERT INTO prepared_finds (candidate_id, advice, reason, prepared_at)
 			SELECT id, 'approved', 'Busy.', 1000 FROM candidates WHERE id >= 100`);
-		const seen: Array<number> = [];
+		const seen: Array<string> = [];
 		for (const page of [1, 2]) {
 			const body = await (await get(`/review?page=${page}`)).text();
 			expect(tickedOn(body)).toHaveLength(page === 1 ? 50 : 0);
@@ -1275,7 +1314,7 @@ describe("approving all that is recommended", () => {
 		// 80 new ones and the 6 from before, without the 50 in the panel.
 		expect(seen).toHaveLength(36);
 		expect(new Set(seen).size).toBe(36);
-		expect(Math.min(...seen.filter((id) => id >= 100))).toBe(150);
+		expect(seen.filter((find) => find.startsWith("n1")).toSorted()[0]).toBe("n150.example");
 	});
 
 	it("needs to know what was on the page", async () => {

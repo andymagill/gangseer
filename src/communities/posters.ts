@@ -7,9 +7,14 @@ import type { SecondHandGroup } from "./second-hand.ts";
 import type { TagName } from "./topics.ts";
 
 /** A link to a community, by name. */
-export function nameLink(group: { id: number; name: string; language: string | null }): Html {
+export function nameLink(group: {
+	id: number;
+	slug: string | null;
+	name: string;
+	language: string | null;
+}): Html {
 	return html`<a
-		href="${communityAddress(group.id)}"
+		href="${communityAddress(group.slug ?? group.id)}"
 		${group.language !== null && html` lang="${group.language}"`}
 		><bdi>${group.name}</bdi></a
 	>`;

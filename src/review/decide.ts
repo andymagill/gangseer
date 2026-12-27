@@ -1,3 +1,4 @@
+import { giveSlugs } from "../communities/slugs.ts";
 import { canBeSecondHand, copyMentions, isLeftOut } from "../discovery/mentions.ts";
 import { keepForPerson } from "../discovery/looks.ts";
 import type { Unopened } from "../discovery/unopened.ts";
@@ -102,7 +103,7 @@ export interface Item {
  * Approving a find that the crawler can open also lets it visit, by adding a row to `checks`. The
  * crawler takes the first reading when it next plans a day. Parking and second-hand never do that.
  */
-export function list(
+export async function list(
 	db: D1Database,
 	finds: Array<Item>,
 	decision: "approved" | "parked",
@@ -113,7 +114,7 @@ export function list(
 	const items = JSON.stringify(
 		finds.map(({ id, details, visit }) => ({ id, address: null, visit, ...details })),
 	);
-	return decide(db, [
+	const isDone = await decide(db, [
 		// A group known only by name needs a mention, which is all the evidence there is for it.
 		db
 			.prepare(
@@ -211,6 +212,10 @@ export function list(
 				]
 			: []),
 	]);
+	if (isDone && approved) {
+		await giveSlugs(db);
+	}
+	return isDone;
 }
 
 export function turnDown(

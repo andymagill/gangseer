@@ -300,7 +300,7 @@ describe("the waiting finds of a tag", () => {
 		const body = await read("/review/tags/racing");
 		expect(names(body)).toEqual(["Drum", "Find 2", "Find 3", "Find 4"]);
 		expect(names(body)).toEqual(queue(await read("/review")));
-		expect(body).toContain('<a class="cartridge" href="/review/finds/2?tag=racing">');
+		expect(body).toContain('<a class="cartridge" href="/review/finds/f2.example?tag=racing">');
 		expect(body.replaceAll(/<[^>]*>/g, "").replaceAll(/\s+/g, " ")).toContain(
 			"Find 2 https://f2.example Recommended: reject. Quiet.",
 		);
@@ -349,14 +349,16 @@ describe("the waiting finds of a tag", () => {
 		expect(names(second)).toEqual(["Find 26", "Find 27"]);
 		expect(second).toContain('href="/review/tags/racing?page=2&amp;finds=1#waiting"');
 		expect(second).toContain('href="/review/tags/racing?finds=2&amp;page=1#split"');
-		expect(second).toContain('href="/review/finds/26?tag=racing&amp;finds=2"');
+		expect(second).toContain('href="/review/finds/f26.example?tag=racing&amp;finds=2"');
 	});
 
 	it("lead back to the page of the tag once decided", async () => {
 		await addFinds(2, 27);
 		const page = await read("/review/finds/26?tag=racing&finds=2");
 		expect(page).toContain('<a href="/review/tags/racing?finds=2">Back to the tag Racing</a>');
-		expect(page.match(/action="\/review\/finds\/26\?tag=racing&amp;finds=2/g)).toHaveLength(2);
+		expect(
+			page.match(/action="\/review\/finds\/f26\.example\?tag=racing&amp;finds=2/g),
+		).toHaveLength(2);
 
 		const back = "/review/tags/racing?finds=2&done=";
 		expect(await decide(26, "approved")).toBe(`${back}approved#main`);

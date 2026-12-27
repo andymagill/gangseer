@@ -212,7 +212,7 @@ function duplicate(known: Duplicate): Html {
 			known.kind === "listing" &&
 			known.status === "listed" &&
 			known.id !== null &&
-			html`(<a href="${communityAddress(known.id)}">its page here</a>)`
+			html`(<a href="${communityAddress(known.slug ?? known.id)}">its page here</a>)`
 		}
 	</li>`;
 }
@@ -228,7 +228,7 @@ function about(find: Find): Html {
 				html`mentioned by
 				${
 					find.from_status === "listed"
-						? html`<a href="${communityAddress(find.from_id)}"
+						? html`<a href="${communityAddress(find.from_slug ?? find.from_id)}"
 								>${named(find.from_name, find.from_language)}</a
 							>`
 						: html`${named(find.from_name, find.from_language)} (${find.from_status})`
@@ -290,7 +290,7 @@ function decideForm(find: Find): Html {
 		.toSorted(
 			(a, b) => Number(b.decision === advice?.decision) - Number(a.decision === advice?.decision),
 		);
-	return html`<form class="review-actions" method="post" action="/review/finds/${find.id}">
+	return html`<form class="review-actions" method="post" action="${findAddress(find)}">
 		${Object.entries(details).map(([name, value]) => html`<input type="hidden" name="${name}" value="${value}" />`)}
 		${possible.map(
 			({ decision, label }) =>
@@ -303,7 +303,7 @@ function decideForm(find: Find): Html {
 				</button>`,
 		)}
 		${obstacles.canBeSecondHand === 1 && !blocked && html`<button class="button" name="decision" value="second-hand">Approve as second-hand${what}</button>`}
-		<a class="button" href="/review/finds/${find.id}">Edit first${what}</a>
+		<a class="button" href="${findAddress(find)}">Edit first${what}</a>
 	</form>`;
 }
 
@@ -394,7 +394,7 @@ function recommendedItem(find: Find, tags: Array<Tag>): Html {
 			<span class="sr-only">Approve ${called ?? url}</span>
 		</label>
 		<div>
-			${title(called, details.language || null, findAddress(id))}
+			${title(called, details.language || null, findAddress(find))}
 			${url !== null && html`<p>${outside(url)}</p>`}
 			${details.summary !== "" && html`<p dir="auto">${details.summary}</p>`}
 		</div>
@@ -568,13 +568,20 @@ export function tagAddress(tag: string, finds = 1, page = 1): string {
 	return `/review/tags/${tag}${places.length > 0 ? `?${places.join("&")}` : ""}`;
 }
 
-/** The page of a find. It leads back to where the find was opened from. */
-export function findAddress(id: number, origin?: Origin): string {
+/**
+ * The page of a find, which has the address of the find in its own. Only a group that is known by
+ * name alone has a number there. It leads back to where the find was opened from.
+ */
+export function findAddress(
+	{ id, url_key: key }: Pick<Find, "id" | "url_key">,
+	origin?: Origin,
+): string {
 	const from =
 		origin === undefined
 			? ""
 			: `?tag=${origin.tag}${origin.page > 1 ? `&finds=${origin.page}` : ""}`;
-	return `/review/finds/${id}${from}`;
+	const handle = (key ?? String(id)).split("/").map(encodeURIComponent).join("/");
+	return `/review/finds/${handle}${from}`;
 }
 
 /** The details of a find, with the form that lists it. */
@@ -586,7 +593,7 @@ export function findPage(
 	typed: TypedDetails = find.details,
 	problems: Problems = {},
 ): string {
-	const address = findAddress(find.id, origin);
+	const address = findAddress(find, origin);
 	const { obstacles } = find;
 	const blocked = obstacle(obstacles);
 	const canApprove = hasEvidence(obstacles);
@@ -706,7 +713,9 @@ export function reportsPage(
 								Reported on ${date(report.reported_at)}.
 								${
 									report.status === "listed"
-										? html`<a href="/communities/${report.community_id}">See its page</a>`
+										? html`<a href="${communityAddress(report.slug ?? report.community_id)}"
+												>See its page</a
+											>`
 										: `The listing is not on the site: it is ${report.status}.`
 								}
 							</p>

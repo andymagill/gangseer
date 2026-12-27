@@ -87,6 +87,7 @@ function sentPage(): string {
 
 interface Known {
 	id: number | null;
+	slug: string | null;
 	isShown: number | null;
 	decision: string | null;
 	removal: string | null;
@@ -99,6 +100,7 @@ async function findKnown(db: D1Database, key: string): Promise<Known | null> {
 		.prepare(
 			`SELECT
 				(SELECT id FROM communities WHERE url_key = ?1) AS id,
+				(SELECT slug FROM communities WHERE url_key = ?1) AS slug,
 				(SELECT ${shown} FROM communities WHERE url_key = ?1) AS isShown,
 				(SELECT decision FROM candidates WHERE url_key = ?1) AS decision,
 				(SELECT status FROM removals WHERE url_key = ?1) AS removal,
@@ -110,13 +112,13 @@ async function findKnown(db: D1Database, key: string): Promise<Known | null> {
 }
 
 /** Why an address can't be suggested, if it is one we know. */
-function knownProblem({ id, isShown, decision, removal }: Known): Html | string | undefined {
+function knownProblem({ id, slug, isShown, decision, removal }: Known): Html | string | undefined {
 	if (removal !== null && removal !== "rejected") {
 		return "We decided to leave this community out.";
 	}
 	if (id !== null) {
 		return isShown === 1
-			? html`It is already listed. <a href="${communityAddress(id)}">See its page</a>.`
+			? html`It is already listed. <a href="${communityAddress(slug ?? id)}">See its page</a>.`
 			: "We already know this one.";
 	}
 	switch (decision) {

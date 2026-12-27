@@ -192,6 +192,7 @@ describe("posts a day", () => {
 describe("list page", () => {
 	const community: Community = {
 		id: 1,
+		slug: null,
 		url: "https://pixel-harbor.example",
 		name: "Pixel Harbor",
 		summary: null,

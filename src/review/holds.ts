@@ -12,6 +12,7 @@ export interface HeldChange {
 	/** 1 while the numbers on the boards still include it, so that undoing has an effect. */
 	matters: number;
 	community_id: number;
+	slug: string | null;
 	name: string;
 	language: string | null;
 	url: string | null;
@@ -44,7 +45,7 @@ export async function findHolds(
 	const { results } = await db
 		.prepare(
 			`SELECT board_holds.id, change, day, was, became, decision, decided_at,
-				EXISTS (${matters}) AS matters, community_id, name, language, url
+				EXISTS (${matters}) AS matters, community_id, slug, name, language, url
 			FROM board_holds JOIN communities ON communities.id = community_id
 			WHERE ${decided ? "decision IS NOT NULL" : `decision IS NULL AND ${shown}`}
 			ORDER BY ${decided ? "decided_at DESC, board_holds.id DESC" : "board_holds.id"}

@@ -14,9 +14,9 @@ const reasons: Record<Unopened, string> = {
 	refused: "It refused our crawler.",
 };
 
-function mention({ id, name, language, day }: LeadMention): Html {
+function mention({ id, slug, name, language, day }: LeadMention): Html {
 	return html`<li>
-		<a href="${communityAddress(id)}"
+		<a href="${communityAddress(slug ?? id)}"
 			><bdi ${language !== null && html` lang="${language}"`}>${name}</bdi></a
 		>, last seen
 		<time datetime="${new Date(day * 86_400_000).toISOString().slice(0, 10)}"

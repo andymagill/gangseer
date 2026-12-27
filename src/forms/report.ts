@@ -1,4 +1,7 @@
 import { addressKey } from "../address.ts";
+import type { Handle } from "../communities/filters.ts";
+import { communityAddress, communityHandle } from "../communities/filters.ts";
+import { findId } from "../communities/slugs.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { layout } from "../layout.ts";
@@ -40,9 +43,13 @@ interface Mistakes {
 }
 
 /** The address of the form with a listing already filled in. */
-export function reportAddress(listing: { id: number; url: string | null }): string {
+export function reportAddress(listing: {
+	id: number;
+	slug: string | null;
+	url: string | null;
+}): string {
 	// A group known only by name has no address of its own, so its page stands for it.
-	const address = listing.url ?? `/communities/${listing.id}`;
+	const address = listing.url ?? communityAddress(listing.slug ?? listing.id);
 	return `/report?${new URLSearchParams({ address }).toString()}`;
 }
 
@@ -136,11 +143,10 @@ function sentPage(): string {
 	});
 }
 
-/** The number in the address of a listing's page on this site, with or without the site itself. */
-function pageNumber(address: string, site: string): number | null {
+/** The listing whose page on this site an address leads to, with or without the site itself. */
+function readPage(address: string, site: string): Handle | undefined {
 	const url = URL.parse(address, site);
-	const id = /^\/communities\/([1-9]\d{0,14})$/.exec(url?.pathname ?? "")?.[1];
-	return id === undefined || url?.origin !== site ? null : Number(id);
+	return url?.origin === site ? communityHandle(url) : undefined;
 }
 
 /** Takes in a report. `site` is the origin that the form was sent from, which is our own. */
@@ -158,12 +164,13 @@ export async function report(
 	if (isTrapped(values)) {
 		return refuse(422, { address: trappedProblem });
 	}
+	const page = readPage(sent.address, site);
 	const listing = await db
 		.prepare(
 			`SELECT id, (SELECT count(*) FROM reports) AS waiting FROM communities
 			WHERE status = 'listed' AND (id = ?1 OR url_key = ?2)`,
 		)
-		.bind(pageNumber(sent.address, site), addressKey(sent.address) ?? null)
+		.bind((page && (await findId(db, page))) ?? null, addressKey(sent.address) ?? null)
 		.first<{ id: number; waiting: number }>();
 	const mistakes: Mistakes = {};
 	if (listing === null) {

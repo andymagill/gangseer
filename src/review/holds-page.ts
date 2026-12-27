@@ -43,7 +43,7 @@ function item(held: HeldChange): Html {
 			</p>`
 		}
 		<p class="quiet">
-			<a href="${communityAddress(held.community_id)}">See its page</a
+			<a href="${communityAddress(held.slug ?? held.community_id)}">See its page</a
 			>${held.url !== null && html`, or its site: ${outside(held.url)}`}
 		</p>
 		${

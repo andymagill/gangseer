@@ -211,7 +211,7 @@ The owner decides about finds and reports at `/review`. There are no accounts: o
 - The owner never has to look anything up. A prepared find comes with the kind, language, region, tags and summary of its listing, a recommendation and the reason for it. What couldn't be worked out is left out. Finds that aren't prepared yet are listed apart, below the others.
 - One press decides about a find, with the details that the page shows, and one press approves the recommended ones that are ticked. Changing the details first is possible, but never needed.
 - A recommendation decides nothing by itself, and is private.
-- Each find shows its address, where it came from and possible duplicates: listings, other finds and listings that were taken down at the same site, and listings and finds with the same name.
+- Each find shows its address, where it came from and possible duplicates: listings, other finds and listings that were taken down at the same site, and listings and finds with the same name. Groups on a site that many share, such as Steam or a Lemmy server, are not duplicates for that alone.
 - A find that was sorted shows the suggestion and the reason for it. The suggestion decides nothing.
 - A find is approved, rejected, parked as single-game or marked as adult content. A community that was taken down can't be approved until that is undone.
 - Finds that are recommended for approval are in a list of their own, at most 50 at once. Each has a box that starts ticked, and shows what its listing would say, the reason, and possible duplicates. Nothing is approved that the page didn't show.
@@ -345,6 +345,7 @@ Storage rules:
 - Summaries are at most 300 characters.
 - Trends are calculated from history when needed. Only the numbers for the leaderboards are stored, and replaced each day.
 - A unique index on the cleaned-up address prevents duplicates.
+- Numbers identify rows inside the database only. A page has the name of its listing in its address, such as `/communities/tin-lantern`, and a second one with that name adds its site. The name in the address stays when the listing is renamed. An address with a number, from before, leads to the one with the name.
 - Values that change at every reading are not indexed, and a check that finds nothing new only updates the time of the check.
 - Daily readings are thinned to weekly ones as they age.
 
@@ -382,7 +383,7 @@ Scraping can be slowed but not fully prevented, so the site limits what is open 
 
 - The same rule applies to every crawler, search engines included.
 - `robots.txt` states the rule, and the site map lists only open pages. Both come from the table in `src/open/pages.ts`.
-- A search engine can still show the bare address of a closed page that others link to, but none of its contents. Addresses of community pages hold a number and no name.
+- A search engine can still show the bare address of a closed page that others link to, but none of its contents. That address holds the name of the community.
 - Open pages never read the database.
 - Open pages hold no community names, counts or rankings. People and crawlers see the same page at the same address.
 - Every closed page is at or below `/communities`. The visitor check covers those addresses, so community data must never be served anywhere else. There are two exceptions: the review queue, which needs its key, and the one word on a [badge](#badges).
@@ -405,8 +406,8 @@ Addresses are counted under a scrambled name that changes every day, and each co
 A badge is a small picture that links to the page of a measured, listed community. Anyone can copy its code from that page, because communities can't be claimed. A picture on another site can't pass the visitor check, so it is served at `/badge/` without it, and shows as little as possible:
 
 - It says "Gangseer" and one word: "Growing", "Active" for the status steady, or "Listed" for everything else. Quiet, dormant, archived and not yet known all look the same, so it never calls a place inactive. It never has a name or a number.
-- Its address holds the community's number and a code that can't be guessed. The code is signed with the secret key of the visitor check, so nothing new is stored. Numbers count up, so without the code anyone could go through them all.
-- A wrong code gets a picture with only "Gangseer", without reading the database. A right one gets the same picture, with the same headers, once the community is hidden, removed or second-hand. Trying addresses therefore shows neither which numbers exist nor how any community is doing.
+- Its address holds the community's name, as in the address of its page, and a code that can't be guessed. The code is signed with the secret key of the visitor check, so nothing new is stored. Without the code, anyone could try one name after another. Badges copied when addresses still held numbers keep working.
+- A wrong code gets a picture with only "Gangseer", without reading the database. A right one gets the same picture, with the same headers, once the community is hidden, removed or second-hand. Trying addresses therefore shows neither which communities are listed nor how any community is doing.
 - Someone who opened a community's page can keep asking for its badge without the check, and so follow that one word. That is what the badge is for.
 - The link goes to the community's page, which has the visitor check as usual.
 - Our cache keeps the word for 12 hours and a browser keeps the picture for 12 more. A badge can therefore be up to a day behind, also after a listing was taken down.

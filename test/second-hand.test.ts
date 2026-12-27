@@ -202,7 +202,7 @@ describe("second-hand page", () => {
 				summary: attack,
 				language: attack,
 				region: attack,
-				mentions: [{ id: 1, name: attack, language: attack, how: "name", day: today }],
+				mentions: [{ id: 1, slug: null, name: attack, language: attack, how: "name", day: today }],
 			},
 			today,
 		);

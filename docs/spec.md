@@ -87,7 +87,7 @@ Visitors narrow the list by picking tags, one after another:
 - For that, opening the first page of a tag's list adds one to a count for that tag and day. Nothing about the visitor is stored. Programs that say what they are, pages that a browser loads ahead, and anyone who doesn't pass the visitor check aren't counted. Merging two tags adds up their counts, and old counts are deleted.
 - The home page has shortcuts to a few tags, which the storefronts on the street lead to as well.
 
-Visitors can also narrow the list by language, region and platform, in menus beside the search. A listing can also be marked as international or as multilingual. International means that the community isn't about specific countries, whatever language it uses. The menus offer that as "All regions" and "All languages", which find only those listings. That isn't the same as an unknown region or language, which no choice finds. There is no filter for size, because few communities say how many members they have. The list can be sorted by members instead. The platform is worked out from the address and isn't stored: a domain such as Steam's or Reddit's, `/c/name` on any server for Lemmy, and "Its own site" for every other address. A group without an address is on no platform. Like the languages and regions, only platforms with a listing are offered.
+Visitors can also narrow the list by language, region and platform, in menus beside the search. A listing can also be marked as international or as multilingual. International means that the community isn't about specific countries, whatever language it uses. The menus offer that as "All regions" and "All languages", which find only those listings. That isn't the same as an unknown region or language, which no choice finds. There is no filter for size, because few communities say how many members they have. The list can be sorted by members instead. The platform is worked out from the address and isn't stored: a domain such as Steam's or Reddit's, `/c/name` on any server for Lemmy, and "Its own site" for every other address. A listing with [several places](#groups-in-several-places) is found under each of them, apart from its wiki. A group without any address is on no platform. Like the languages and regions, only platforms with a listing are offered.
 
 Adult-content communities are left out of the first release.
 
@@ -161,12 +161,25 @@ The loop decides which lanes are read each day. Activity readings that are due a
 
 On a slow schedule, the crawler opens the front pages of approved communities to see where they link to. Only listed, measured communities that weren't taken down count, and only those that a person lets the crawler visit. Leads are never followed themselves, so spam can't spread.
 
-- A link to the community's own chat, wiki or group is attached to its listing. It has to be clear that it is theirs: a wiki on their own domain, or the only invitation on the page that doesn't name someone else. On a site that many share, such as a server of Lemmy, only a link with the name of the community counts, and nothing on the page becomes a lead, because members post most of it. Links that a person corrected are never changed.
+- A link to the community's own chat, wiki or group is attached to its listing, as [Groups in several places](#groups-in-several-places) describes. On a site that many share, such as a server of Lemmy, nothing on the page becomes a lead, because members post most of it.
 - Shops, share buttons, social networks, makers of forum software, paid links and links that members posted are left out.
 - The rest become leads, one for each site. Each lead remembers every approved community that links to it, and the latest day.
 - Chat servers and other closed platforms are never opened. A lead there, or one that refuses the crawler, is marked as a possible second-hand listing, and a person decides.
-- A link to a group that already has a listing counts as a mention, which keeps a second-hand group on the site.
+- A link to a group that already has a listing, or to one of its places, counts as a mention, which keeps a second-hand group on the site.
 - Nothing is saved about, or shown from, a community that was taken down.
+
+### Groups in several places
+
+Many groups are in more than one place, such as a forum with a Discord and a Telegram chat. They get one listing with several addresses.
+
+- Places are joined only when a page of the group itself links to the other place as its own. The crawler checks that, and no person has to. A matching name proves nothing.
+- It has to be clear that a link leads to a place of theirs. It counts when it names the community and nobody else, when it is the only invitation on its platform and doesn't say whose it is, or when it leads to a wiki on their own domain. On a site that many share, and for a community on a Lemmy server, only a link with the name of the community counts.
+- Closed platforms are never opened, so the link has to be on another page of the group.
+- A find with the address of such a place leaves the review queue by itself. Discovery and the suggestion form don't add one either. Communities that linked to it count as linking to the listing.
+- When the page no longer says that a place is theirs, the listing lets go of it, and the find waits again. A page without any link changes nothing, because it may just need scripts.
+- A place belongs to one listing only. Those of a community that was taken down stay away with it.
+- Links that a person corrected are never changed.
+- The numbers of a listing come from one place. Members of several places are never added up.
 
 ### Missing details
 
@@ -331,7 +344,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | Table | Holds |
 | --- | --- |
 | `communities` | One row per listing: address, name, summary, type, language, region, founding year, status, evidence (measured or second-hand) and current numbers |
-| `community_links` | Forum, wiki, chat and other addresses for a community |
+| `community_links` | The other places of a community, such as its chat or wiki, with the cleaned-up address of each |
 | `mentions` | Which community mentioned a group, how, and when. The only evidence for a second-hand listing. |
 | `games`, `community_games` | Which games a community covers |
 | `tags`, `old_tags` | The tags that a community can have, in groups, and which tag an older one was merged into |

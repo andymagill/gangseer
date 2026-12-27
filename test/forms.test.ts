@@ -51,7 +51,15 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-	const tables = ["looks", "reports", "removals", "candidates", "communities", "sources"];
+	const tables = [
+		"looks",
+		"reports",
+		"removals",
+		"candidates",
+		"community_links",
+		"communities",
+		"sources",
+	];
 	await db.batch(tables.map((table) => db.prepare(`DELETE FROM ${table}`)));
 	const add = "INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES";
 	await run(`${add} (1, 'https://harbor.example/', 'harbor.example', 'Harbor', 'measured', 'listed'),
@@ -148,6 +156,22 @@ describe("a suggestion", () => {
 	it("is accepted when the name service doesn't answer", async () => {
 		vi.mocked(fetch).mockRejectedValue(new Error("No answer"));
 		expect((await send("/submit", { address: "https://tin.example" })).status).toBe(200);
+	});
+
+	it("names the listing that an address is a place of, however it is written", async () => {
+		await run(`INSERT INTO community_links (community_id, url, kind) VALUES
+			(1, 'https://discord.gg/harbor', 'chat'), (2, 'https://t.me/attic', 'chat')`);
+		const response = await send("/submit", {
+			address: "http://www.discord.gg/harbor/?utm_source=a",
+		});
+		expect(response.status).toBe(409);
+		expect(await response.text()).toContain('It is already listed. <a href="/communities/1">');
+		const parked = await (await send("/submit", { address: "t.me/attic" })).text();
+		expect(parked).toContain("We already know this one.");
+		await run("UPDATE communities SET status = 'removed' WHERE id = 1");
+		const removed = await (await send("/submit", { address: "discord.gg/harbor" })).text();
+		expect(removed).not.toContain("/communities/1");
+		expect(await rows("candidates")).toEqual([]);
 	});
 
 	it("links to the listing when there is one already", async () => {
@@ -304,6 +328,7 @@ describe("the link on a community page", () => {
 				language: null,
 				region: null,
 				url,
+				links: [],
 				mentions: [],
 				credits: [],
 				games: [],

@@ -16,8 +16,8 @@ interface Shown {
 	listings: Array<number>;
 	/** Listings that it only names, such as one that mentioned a group. */
 	named?: Array<number>;
-	/** The listing whose links and founding year it shows. */
-	linksOf?: number;
+	/** The listings whose links it shows, or that it found by the platform of a link. */
+	linksOf?: Array<number>;
 	/** Listings whose founding year it shows. */
 	foundedOf?: Array<number>;
 }
@@ -42,9 +42,10 @@ export async function findCredits(db: D1Database, shown: Shown): Promise<Array<C
 				WHERE community_id IN (SELECT value FROM json_each(?2)) AND detail = 'name'
 				UNION SELECT source_id FROM mentions
 				WHERE community_id IN (SELECT value FROM json_each(?1))
-				UNION SELECT source_id FROM community_links WHERE community_id = ?3
+				UNION SELECT source_id FROM community_links
+				WHERE community_id IN (SELECT value FROM json_each(?3))
 				UNION SELECT founded_source_id FROM communities
-				WHERE id = ?3 OR id IN (SELECT value FROM json_each(?4))
+				WHERE id IN (SELECT value FROM json_each(?4))
 			)
 			UNION SELECT notice, NULL, NULL FROM candidates
 			WHERE notice IS NOT NULL AND decision = 'approved' AND community_id IN (
@@ -55,7 +56,7 @@ export async function findCredits(db: D1Database, shown: Shown): Promise<Array<C
 		.bind(
 			JSON.stringify(shown.listings),
 			JSON.stringify(shown.named ?? []),
-			shown.linksOf ?? null,
+			JSON.stringify(shown.linksOf ?? []),
 			JSON.stringify(shown.foundedOf ?? []),
 		)
 		.all<Credit>();

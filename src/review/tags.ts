@@ -1,3 +1,4 @@
+import { attachedTo } from "../communities/places.ts";
 import { isFilteredFind } from "../discovery/looks.ts";
 import { addReviewer, reviewer } from "./sources.ts";
 
@@ -31,6 +32,8 @@ export interface Tagged {
 	status: string;
 }
 
+const waits = `decision = 'pending' AND ${attachedTo("candidates.url_key")} IS NULL`;
+
 /**
  * The tags of the finds without a decision, as `find` and `tag`: those of the listing it had
  * before, or else the ones that were worked out or that they got by themselves.
@@ -38,12 +41,12 @@ export interface Tagged {
 export const tagsOfFinds = `SELECT candidates.id AS find, item.value AS tag
 	FROM candidates JOIN prepared_finds ON candidate_id = candidates.id
 	JOIN json_each(prepared_finds.tags) AS item
-	WHERE decision = 'pending' AND candidates.community_id IS NULL
+	WHERE ${waits} AND candidates.community_id IS NULL
 	UNION SELECT candidates.id, tag FROM candidates JOIN find_tags ON candidate_id = candidates.id
-	WHERE decision = 'pending' AND candidates.community_id IS NULL
+	WHERE ${waits} AND candidates.community_id IS NULL
 	UNION SELECT candidates.id, tag
 	FROM candidates JOIN community_tags ON community_tags.community_id = candidates.community_id
-	WHERE decision = 'pending'`;
+	WHERE ${waits}`;
 
 /** Every tag, by group. */
 export async function findTags(db: D1Database): Promise<Array<Tag>> {

@@ -154,7 +154,7 @@ describe("credits", () => {
 
 	it("are for the source of a link, on the page that shows the link", async () => {
 		await run(
-			"INSERT INTO community_links VALUES (1, 'https://wiki.harbor.example', 'wiki', ?)",
+			"INSERT INTO community_links (community_id, url, kind, source_id) VALUES (1, 'https://wiki.harbor.example', 'wiki', ?)",
 			open,
 		);
 		expect((await page("/communities/1")).body).toContain(credit);

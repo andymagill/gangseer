@@ -52,6 +52,10 @@ const allowedHosts = new Set([
 	"open.kakao.com",
 	"www.facebook.com",
 	"steamcommunity.com",
+	// The same platforms in the cleaned-up form, or with "www." where that opens the same page.
+	"www.discord.gg",
+	"reddit.com",
+	"facebook.com",
 	// A public address, to test that the crawler refuses bare numbers.
 	"8.8.8.8",
 ]);

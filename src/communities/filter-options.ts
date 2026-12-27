@@ -1,4 +1,4 @@
-import { platformOf } from "./platforms.ts";
+import { attachedPlatforms, platformOf } from "./platforms.ts";
 import { shownAnywhere } from "./second-hand.ts";
 
 export interface FilterOptions {
@@ -16,8 +16,11 @@ function codes(column: "language" | "region"): string {
 		FROM communities WHERE ${shownAnywhere} AND ${column} IS NOT NULL`;
 }
 
-const usedPlatforms = `SELECT DISTINCT ${platformOf} AS value
-	FROM communities WHERE ${shownAnywhere} AND url_key IS NOT NULL`;
+const usedPlatforms = `WITH shown AS MATERIALIZED (
+		SELECT id, url_key FROM communities WHERE ${shownAnywhere}
+	)
+	SELECT ${platformOf("url_key")} AS value FROM shown WHERE url_key IS NOT NULL
+	UNION SELECT platform FROM (${attachedPlatforms}) WHERE community_id IN (SELECT id FROM shown)`;
 
 /** Without the private setting, nothing is below it, so there are none. */
 const minorTags = `SELECT tag AS value

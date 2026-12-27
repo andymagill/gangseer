@@ -74,6 +74,23 @@ export function copyMentions(db: D1Database, ids: Array<number>): D1PreparedStat
 		.bind(JSON.stringify(ids));
 }
 
+/** Counts who linked to the finds that turned out to be places of a listing as linking to it. */
+export function countMentionsOfPlaces(db: D1Database, id: number): D1PreparedStatement {
+	return db
+		.prepare(
+			`INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day)
+			SELECT ?1, mentioned_by, 'link', max(last_seen_day)
+			FROM community_links JOIN candidates AS find USING (url_key)
+			JOIN lead_mentions ON candidate_id = find.id
+			WHERE community_links.community_id = ?1 AND find.decision = 'pending'
+				AND mentioned_by <> ?1 AND ${isApproved("mentioned_by")}
+			GROUP BY mentioned_by
+			ON CONFLICT DO UPDATE SET how = 'link', last_seen_day = excluded.last_seen_day, source_id = NULL
+			WHERE excluded.last_seen_day > mentions.last_seen_day`,
+		)
+		.bind(id);
+}
+
 export async function findLeadMentions(
 	db: D1Database,
 	finds: Array<number>,
@@ -103,8 +120,8 @@ export async function findLeadMentions(
 
 /**
  * Saves which groups a community links to: beside the waiting finds, and as mentions of those that
- * have a listing, which keeps a second-hand one on the site. Seeing a link again on the same day
- * writes nothing. Groups on a platform that we never open are marked as such.
+ * have a listing or are a place of one, which keeps a second-hand one on the site. Seeing a link
+ * again on the same day writes nothing. Groups on a platform that we never open are marked as such.
  */
 export async function saveMentions(
 	db: D1Database,
@@ -131,8 +148,11 @@ export async function saveMentions(
 			.prepare(
 				`INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day)
 				SELECT id, ?2, 'link', ?3 FROM communities
-				WHERE url_key IN (SELECT value FROM json_each(?1)) AND id <> ?2
-					AND status IN ('listed', 'parked')
+				WHERE id IN (
+					SELECT id FROM communities WHERE url_key IN (SELECT value FROM json_each(?1))
+					UNION SELECT community_id FROM community_links
+						WHERE url_key IN (SELECT value FROM json_each(?1))
+				) AND id <> ?2 AND status IN ('listed', 'parked')
 				ON CONFLICT DO UPDATE SET how = 'link', last_seen_day = excluded.last_seen_day, source_id = NULL
 				WHERE excluded.last_seen_day > mentions.last_seen_day`,
 			)

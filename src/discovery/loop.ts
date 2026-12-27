@@ -1,6 +1,7 @@
 import { listed } from "../communities/query.ts";
 import { secondsPerDay } from "../crawler/checks.ts";
 import type { DiscoverySettings } from "../settings.ts";
+import { attachedTo } from "../communities/places.ts";
 import { isFilteredFind } from "./looks.ts";
 
 const secondsPerWeek = 7 * secondsPerDay;
@@ -258,6 +259,7 @@ export async function readResults(
 					SELECT count(*) FROM candidates
 					WHERE lane_id = lane_weeks.lane_id AND decision = 'pending' AND found_at >= ?1 * ?2
 						AND NOT ${isFilteredFind("candidates.id")}
+						AND ${attachedTo("candidates.url_key")} IS NULL
 				) AS waiting
 			FROM lane_weeks WHERE week >= ?1 GROUP BY lane_id`,
 		)

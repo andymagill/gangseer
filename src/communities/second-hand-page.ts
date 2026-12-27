@@ -2,7 +2,7 @@ import { reportAddress } from "../forms/report.ts";
 import { html } from "../html.ts";
 import { secondHand } from "../kinds.ts";
 import { layout } from "../layout.ts";
-import { topics } from "./community-page.ts";
+import { links, topics } from "./community-page.ts";
 import { creditLines } from "./credits.ts";
 import { daysAgo, describe, needsMoreFonts, webHost } from "./format.ts";
 import { nameLink } from "./posters.ts";
@@ -62,7 +62,7 @@ export function secondHandPage(group: SecondHandDetails, today: number): string 
 				</section>
 				${topics(group)}
 			</div>
-			${creditLines(group.credits)}
+			${group.links.length > 1 && links(group.links)} ${creditLines(group.credits)}
 			<p class="panel">
 				Is something wrong here?
 				<a href="${reportAddress(group)}" rel="nofollow">Report this listing</a>.

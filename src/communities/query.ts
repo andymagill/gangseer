@@ -2,7 +2,7 @@ import { readStatusSettings } from "../settings.ts";
 import type { Credit } from "./credits.ts";
 import { findCredits } from "./credits.ts";
 import type { Filters, Sort } from "./filters.ts";
-import { platformOf } from "./platforms.ts";
+import { attachedPlatforms, platformOf } from "./platforms.ts";
 import { findReadings } from "./history.ts";
 import { recentAverage, totalHeldUntil } from "./readings.ts";
 import { matches, matchOrder, matchValues, readSearch } from "./search.ts";
@@ -90,7 +90,13 @@ export function conditions(
 		}
 	}
 	if (filters.platform !== undefined) {
-		add(`${platformOf} = ?`, filters.platform);
+		// Any of its places counts, not only the address that the listing leads to.
+		add(
+			`(${platformOf("communities.url_key")} = ? OR communities.id IN (
+				SELECT community_id FROM (${attachedPlatforms}) WHERE platform = ?))`,
+			filters.platform,
+			filters.platform,
+		);
 	}
 	if (filters.game !== undefined) {
 		add(
@@ -150,7 +156,10 @@ export async function findCommunities(
 	const [readings, tags, credits] = await Promise.all([
 		findReadings(db, ids, today),
 		findTagsOf(db, ids),
-		findCredits(db, { listings: ids }),
+		findCredits(db, {
+			listings: ids,
+			linksOf: filters.platform === undefined ? [] : ids,
+		}),
 	]);
 	return {
 		total: results[0]?.total ?? 0,

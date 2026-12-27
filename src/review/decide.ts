@@ -1,3 +1,4 @@
+import { attachedTo, isPlaceOfRemoved } from "../communities/places.ts";
 import { giveSlugs } from "../communities/slugs.ts";
 import { canBeSecondHand, copyMentions, isLeftOut } from "../discovery/mentions.ts";
 import { keepForPerson } from "../discovery/looks.ts";
@@ -42,6 +43,8 @@ export interface Obstacles {
 	isRemoved: number;
 	/** The listing that already has this address, unless it came from this same find. */
 	listing: number | null;
+	/** The listing whose own page links to this address as one of its places. */
+	placeOf: number | null;
 }
 
 // The listing of a find that was approved before can have another address by now.
@@ -52,6 +55,7 @@ const isRemoved = `(
 		)
 	)
 	OR EXISTS (SELECT 1 FROM communities WHERE id = find.community_id AND status = 'removed')
+	OR ${isPlaceOfRemoved("find.url_key")}
 )`;
 
 const otherListing = `(
@@ -72,7 +76,7 @@ export async function findObstacles(
 		.prepare(
 			`SELECT id, decision, url, ${mentionedBy} AS foundFrom, ${isRemoved} AS isRemoved,
 				${canBeSecondHand} AS canBeSecondHand, unopened,
-				${otherListing} AS listing
+				${otherListing} AS listing, ${attachedTo("find.url_key")} AS placeOf
 			FROM candidates AS find WHERE id IN (SELECT value FROM json_each(?))`,
 		)
 		.bind(JSON.stringify(ids))
@@ -125,7 +129,7 @@ export async function list(
 				SELECT find.id, ?2, iif(find.scope_reason IS NULL, NULL, find.scope)
 				FROM json_each(?1) AS item LEFT JOIN candidates AS find
 					ON find.id = item.value AND decision = 'pending' AND NOT ${isRemoved}
-						AND ${otherListing} IS NULL
+						AND ${otherListing} IS NULL AND ${attachedTo("find.url_key")} IS NULL
 						AND (?2 = 'parked' OR url IS NOT NULL OR ${mentionedBy} IS NOT NULL)
 						AND (?3 = 0 OR ${canBeSecondHand})`,
 			)

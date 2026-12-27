@@ -2,6 +2,7 @@ import type { D1Migration } from "cloudflare:test";
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, inject, it } from "vite-plus/test";
+import { addressKey } from "../src/address.ts";
 
 declare module "vitest" {
 	interface ProvidedContext {
@@ -389,5 +390,36 @@ describe("removals", () => {
 		expect(await db.prepare("SELECT url_key FROM removals").first("url_key")).toBe(
 			"pixel-harbor.example",
 		);
+	});
+});
+
+const key = () => db.prepare("SELECT url_key FROM community_links").first("url_key");
+
+describe("the key of a link", () => {
+	it.each([
+		"https://discord.gg/Made-Up",
+		"HTTPS://WWW.Reddit.com/r/Made_Up/",
+		"https://tin.example",
+		"http://tin.example:8080/wiki/#top",
+		"https://tin.example/?page=wiki",
+		"https://lemmy.example/c/tin",
+		"https://www.example",
+	])("is worked out by the database like by the code: %s", async (url) => {
+		await run("DELETE FROM community_links");
+		await run("DELETE FROM communities");
+		await addCommunity(1, "holder.example");
+		await run("INSERT INTO community_links (community_id, url, kind) VALUES (1, ?, 'other')", url);
+		expect(await key()).toBe(addressKey(url));
+		await run("UPDATE community_links SET url = 'https://other.example/a'");
+		expect(await key()).toBe("other.example/a");
+	});
+
+	it("is kept when the code gives one", async () => {
+		await addCommunity(2, "giver.example");
+		await run("DELETE FROM community_links");
+		await run(
+			"INSERT INTO community_links (community_id, url, url_key, kind) VALUES (2, 'https://a.example/x', 'given', 'other')",
+		);
+		expect(await db.prepare("SELECT url_key FROM community_links").first("url_key")).toBe("given");
 	});
 });

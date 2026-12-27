@@ -550,7 +550,7 @@ describe("limits", () => {
 		const text = await open("/communities/boards/liveliness");
 		expect(text).toContain('href="/communities/boards/liveliness?language=pt">Portuguese</a>');
 		expect(text).toContain('href="/communities/boards/liveliness?tag=retro">Retro</a>');
-		expect(text).not.toContain("?tag=pc");
+		expect(text).not.toContain("/communities/boards/liveliness?tag=pc");
 		expect(text).not.toContain("?language=en");
 	});
 });

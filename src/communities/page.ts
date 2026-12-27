@@ -3,6 +3,7 @@ import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { secondHand } from "../kinds.ts";
 import { layout } from "../layout.ts";
+import { sidePanel } from "../side.ts";
 import { iconFor, shopFor } from "../starts.ts";
 import { creditLines } from "./credits.ts";
 import type { Filters, Sort } from "./filters.ts";
@@ -29,7 +30,7 @@ import {
 	wholeNumber,
 } from "./format.ts";
 import type { FilterOptions } from "./filter-options.ts";
-import { posters, postersNeedMoreFonts, tagLine, wall } from "./posters.ts";
+import { posters, postersNeedMoreFonts, tagChips, wall } from "./posters.ts";
 import type { Community, CommunityList } from "./query.ts";
 import { pageSize } from "./query.ts";
 import { readSearch } from "./search.ts";
@@ -81,7 +82,7 @@ ${front}
 <div class="about">
 <h3${needsMoreFonts(community.name) && html` class="other-script"`}${community.language !== null && html` lang="${community.language}"`}><a href="${communityAddress(community.slug ?? community.id)}">${name}</a></h3>
 ${community.summary !== null && html`<p dir="auto">${community.summary}</p>`}
-${tagLine(community)}
+${tagChips(community)}
 <p class="quiet">${details.join(", ")}</p>
 </div>
 ${numbers}
@@ -111,7 +112,7 @@ function choice(
 	any?: string,
 ): Html {
 	return html`<label
-		>${label}<select name="${name}">
+		>${label}<select name="${name}" form="search">
 			${any !== undefined && html`<option value="">${any}</option>`}
 			${options.map((option) => html`<option value="${option.value}" ${option.value === selected && html` selected`}>${option.label}</option>`)}
 		</select></label
@@ -144,29 +145,10 @@ function shop(tag: string): Html | false {
 	return name !== undefined && html` data-kind="${name}"`;
 }
 
-/** What can be left out of the list, and the tags that still find something in it. */
+/** The tags that still find something in the list, and what is chosen already. */
 function tagLinks(filters: Filters, tags: TagChoices): Html {
-	const heard = filters.evidence !== undefined;
 	const groups = [...new Set(tags.offered.map(({ group }) => group))];
-	return html`<nav class="panel tag-links" aria-labelledby="tags">
-		<h2 id="tags">Pick tags</h2>
-		<ul class="switch">
-			<li>
-				<a
-					href="${listAddress({ ...filters, evidence: undefined, page: 1 })}"
-					${!heard && html` aria-current="true"`}
-					>Seen by us</a
-				>
-			</li>
-			<li>
-				<a
-					href="${listAddress({ ...filters, evidence: "second-hand", size: undefined, page: 1 })}"
-					data-kind="second-hand"
-					${heard && html` aria-current="true"`}
-					>${secondHand.label}</a
-				>
-			</li>
-		</ul>
+	return html`<nav class="tag-links" aria-label="Tags">
 		${
 			(tags.chosen.length > 0 || filters.game !== undefined) &&
 			html`<h3>Chosen</h3>
@@ -217,30 +199,13 @@ function tagLinks(filters: Filters, tags: TagChoices): Html {
 	</nav>`;
 }
 
-function filterForm(filters: Filters, options: FilterOptions): Html {
-	const heard = filters.evidence !== undefined;
-	const usual = defaultSort(filters);
-	return html`<form class="panel filters" action="/communities" aria-label="Search and filters">
-		<div class="search">
-			<label for="q">Search names, descriptions, games and tags</label>
-			<input
-				id="q"
-				type="search"
-				name="q"
-				value="${filters.q}"
-				maxlength="${maxTextLength}"
-				autocomplete="off"
-				enterkeyhint="search"
-			/>
-			<button class="button" type="submit">Search</button>
-		</div>
-		${heard && html`<input type="hidden" name="evidence" value="second-hand" />`}
-		${filters.tags.map((tag) => html`<input type="hidden" name="tag" value="${tag}" />`)}
-		${filters.game !== undefined && html`<input type="hidden" name="game" value="${filters.game}" />`}
+/** The menus belong to the search form, which is outside the panel, so that they work together. */
+function filterMenus(filters: Filters, options: FilterOptions): Html {
+	return html`<div class="filters">
 		${choice("Language", "language", filters.language, named(languageNames, options.languages, filters.language), "Any language")}
 		${choice("Region", "region", filters.region, named(regionNames, options.regions, filters.region), "Any region")}
 		${
-			!heard &&
+			filters.evidence === undefined &&
 			choice(
 				"Size",
 				"size",
@@ -249,21 +214,101 @@ function filterForm(filters: Filters, options: FilterOptions): Html {
 				"Any size",
 			)
 		}
+		<button class="button main-button" type="submit" form="search">Show results</button>
+	</div>`;
+}
+
+/** Everything that narrows the list, except for the search. */
+function filterPanel(filters: Filters, tags: TagChoices, options: FilterOptions): Html {
+	const heard = filters.evidence !== undefined;
+	const { game, language, region, size } = filters;
+	const menus = [game, language, region, size].filter((value) => value !== undefined);
+	return sidePanel(
+		"Filters",
+		filters.tags.length + menus.length,
+		html`<ul class="switch">
+				<li>
+					<a
+						href="${listAddress({ ...filters, evidence: undefined, page: 1 })}"
+						${!heard && html` aria-current="true"`}
+						>Seen by us</a
+					>
+				</li>
+				<li>
+					<a
+						href="${listAddress({ ...filters, evidence: "second-hand", size: undefined, page: 1 })}"
+						data-kind="second-hand"
+						${heard && html` aria-current="true"`}
+						>${secondHand.label}</a
+					>
+				</li>
+			</ul>
+			${filterMenus(filters, options)} ${tagLinks(filters, tags)}`,
+	);
+}
+
+function searchForm(filters: Filters): Html {
+	return html`<form class="panel search" id="search" action="/communities" role="search">
+		<label for="q">Search names, descriptions, games and tags</label>
+		<input
+			id="q"
+			type="search"
+			name="q"
+			value="${filters.q}"
+			maxlength="${maxTextLength}"
+			autocomplete="off"
+			enterkeyhint="search"
+		/>
+		<button class="button" type="submit">Search</button>
+		${filters.evidence !== undefined && html`<input type="hidden" name="evidence" value="second-hand" />`}
+		${filters.tags.map((tag) => html`<input type="hidden" name="tag" value="${tag}" />`)}
+		${filters.game !== undefined && html`<input type="hidden" name="game" value="${filters.game}" />`}
 		${
-			!heard &&
-			choice(
-				"Sort by",
-				"sort",
-				filters.sort === usual ? "" : filters.sort,
-				// The usual order has no value, so that a new search starts with the best match.
-				sorts
-					.filter(({ sort }) => sort !== "match" || filters.q !== undefined)
-					.map(({ sort, label }) => ({ value: sort === usual ? "" : sort, label })),
-			)
+			// The usual order isn't sent, so that a new search starts with the best match.
+			filters.sort !== defaultSort(filters) &&
+			html`<input type="hidden" name="sort" value="${filters.sort}" />`
 		}
-		<button class="button main-button" type="submit">Show results</button>
 	</form>`;
 }
+
+/** Links, so that an order is used as soon as it is picked, with a script or without. */
+function sortMenu(filters: Filters): Html {
+	return html`<details class="sort" id="sort">
+		<summary class="button">
+			Sort: ${sorts.find(({ sort }) => sort === filters.sort)?.label}
+		</summary>
+		<ul>
+			${sorts
+				.filter(({ sort }) => sort !== "match" || filters.q !== undefined)
+				.map(
+					({ sort, label }) =>
+						html`<li>
+							<a
+								href="${listAddress({ ...filters, sort, page: 1 })}"
+								${sort === filters.sort && html` aria-current="true"`}
+								>${label}</a
+							>
+						</li>`,
+				)}
+		</ul>
+	</details>`;
+}
+
+/** Rows or cards. src/list.js makes it work, and it isn't shown without that. */
+const viewSwitch = html`<div class="view" role="group" aria-label="Show the list as">
+	<button type="button" data-shows="rows" aria-pressed="true" title="Rows">
+		<svg viewBox="0 0 10 10" aria-hidden="true">
+			<path d="M0 0h10v2H0zM0 4h10v2H0zM0 8h10v2H0z" />
+		</svg>
+		<span class="sr-only">Rows</span>
+	</button>
+	<button type="button" data-shows="cards" aria-pressed="false" title="Cards">
+		<svg viewBox="0 0 10 10" aria-hidden="true">
+			<path d="M0 0h4v4H0zM6 0h4v4H6zM0 6h4v4H0zM6 6h4v4H6z" />
+		</svg>
+		<span class="sr-only">Cards</span>
+	</button>
+</div>`;
 
 function pageLinks(filters: Filters, total: number, lastPage: number): Html | false {
 	const allPages = Math.ceil(total / pageSize);
@@ -293,11 +338,12 @@ function listPage(
 	return layout({
 		title: `${[...search, ...chosenTags, title].join(" - ")} - Gangseer`,
 		moreFonts: moreFonts || needsMoreFonts(filters.q ?? ""),
+		hasList: true,
 		content: html`<h1 class="sr-only">Find your gang</h1>
 			<div class="columns">
-				${tagLinks(filters, tags)}
+				${filterPanel(filters, tags, options)}
 				<div class="results">
-					${filterForm(filters, options)} ${results}
+					${searchForm(filters)} ${results}
 					<p class="panel">Is one missing? <a href="/submit">Suggest a community</a>.</p>
 				</div>
 			</div>`,
@@ -401,9 +447,15 @@ export function communityListPage(
 		html`<section class="panel" aria-labelledby="count">
 				<div class="count">
 					<h2 id="count">${plural(list.total, "community", "communities")}</h2>
-					${clear !== undefined && html`<a href="${clear}">Clear filters</a>`}
-					${hasBoards && html`<a href="${boardAddress({ board: "liveliness" })}">Leaderboards</a>`}
+					${list.total > 0 && html`<div class="list-tools">${sortMenu(filters)} ${viewSwitch}</div>`}
 				</div>
+				${
+					(clear !== undefined || hasBoards) &&
+					html`<p class="list-links">
+						${clear !== undefined && html`<a href="${clear}">Clear filters</a>`}
+						${hasBoards && html`<a href="${boardAddress({ board: "liveliness" })}">Leaderboards</a>`}
+					</p>`
+				}
 				${
 					filters.q !== undefined &&
 					list.total > 0 &&
@@ -414,7 +466,7 @@ export function communityListPage(
 				${
 					list.total === 0
 						? nothingFound(filters, tags, "Nothing is listed yet.", heard.total > 0)
-						: html`<ul class="communities">
+						: html`<ul class="communities switchable">
 								${list.communities.map((community) => row(community, today))}
 							</ul>`
 				}
@@ -435,6 +487,7 @@ export function communityListPage(
 						</p>`
 					}`,
 					filters.q !== undefined && html`<p>${orderWords.match}</p>`,
+					true,
 				)
 			}
 			${creditLines([...list.credits, ...heard.credits])}`,
@@ -464,7 +517,9 @@ export function secondHandListPage(
 					</div>`
 				: posters(list.groups, today),
 			html`${filters.q !== undefined && list.total > 0 && html`<p>${orderWords.match}</p>`}
-			${clear !== undefined && html`<a href="${clear}">Clear filters</a>`}`,
+			${clear !== undefined && html`<a href="${clear}">Clear filters</a>`}
+			${list.total > 0 && viewSwitch}`,
+			true,
 		)}
 		${pageLinks(filters, list.total, lastPage)} ${creditLines(list.credits)}`,
 	);

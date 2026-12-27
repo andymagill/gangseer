@@ -1,7 +1,7 @@
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { secondHand } from "../kinds.ts";
-import { communityAddress } from "./filters.ts";
+import { communityAddress, tagAddress } from "./filters.ts";
 import { daysAgo, describe, needsMoreFonts } from "./format.ts";
 import type { SecondHandGroup } from "./second-hand.ts";
 import type { TagName } from "./topics.ts";
@@ -20,19 +20,29 @@ export function nameLink(group: {
 	>`;
 }
 
-/** The tags of a listing, where a list shows it. */
-export function tagLine({ tags }: { tags: Array<TagName> }): Html | false {
+/** The tags of a listing. Each opens the list of everything that has it, without other filters. */
+export function tagChips({ tags }: { tags: Array<TagName> }): Html | false {
 	return (
-		tags.length > 0 && html`<p class="tag-line">${tags.map(({ label }) => label).join(", ")}</p>`
+		tags.length > 0 &&
+		html`<ul class="chips" aria-label="Tags">
+			${tags.map(
+				({ tag, label }) =>
+					html`<li>
+						<a class="tag" href="${tagAddress(tag)}"><bdi>${label}</bdi></a>
+					</li>`,
+			)}
+		</ul>`
 	);
 }
 
 function poster(group: SecondHandGroup, today: number): Html {
 	const { heard } = group;
 	return html`<li class="poster">
-		<h3 ${needsMoreFonts(group.name) && html` class="other-script"`}>${nameLink(group)}</h3>
-		${group.summary !== null && html`<p dir="auto">${group.summary}</p>`} ${tagLine(group)}
-		<p>${describe(group).join(", ")}</p>
+		<div class="about">
+			<h3 ${needsMoreFonts(group.name) && html` class="other-script"`}>${nameLink(group)}</h3>
+			${group.summary !== null && html`<p dir="auto">${group.summary}</p>`} ${tagChips(group)}
+			<p>${describe(group).join(", ")}</p>
+		</div>
 		<p class="heard">
 			Heard from ${nameLink(heard)}${group.heardFromOthers && " and others"},
 			${daysAgo(today - heard.day)}.
@@ -52,9 +62,14 @@ export function postersNeedMoreFonts(groups: Array<SecondHandGroup>): boolean {
 	);
 }
 
-/** The brick wall that sets second-hand groups apart from measured ones. */
-export function wall(content: Html, extra: Html | false = false): Html {
-	return html`<section class="wall" aria-labelledby="second-hand">
+/**
+ * The brick wall that sets second-hand groups apart from measured ones.
+ *
+ * @param isSwitchable Whether the visitor's choice of rows or cards counts here. The posters on
+ * the wall are the cards.
+ */
+export function wall(content: Html, extra: Html | false = false, isSwitchable = false): Html {
+	return html`<section class="wall${isSwitchable && " switchable"}" aria-labelledby="second-hand">
 		<div class="wall-sign">
 			<img src="${secondHand.icon}" alt="" width="48" height="48" />
 			<div>

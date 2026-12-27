@@ -6,7 +6,7 @@ import lan from "../assets/icons/lan.png";
 import regional from "../assets/icons/regional.png";
 import retro from "../assets/icons/retro.png";
 import webGames from "../assets/icons/web-games.png";
-import { listAddress } from "./communities/filters.ts";
+import { tagAddress } from "./communities/filters.ts";
 import { secondHand } from "./kinds.ts";
 
 /**
@@ -26,7 +26,7 @@ const tags = [
 export const starts = [
 	...tags.map(({ tag, ...start }) => ({
 		...start,
-		address: listAddress({ tags: [tag], sort: "latest", page: 1 }),
+		address: tagAddress(tag),
 	})),
 	{ label: "Languages", icon: regional, shop: "regional", address: "/languages" },
 	{ ...secondHand, shop: "second-hand" },

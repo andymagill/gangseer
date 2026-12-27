@@ -139,6 +139,10 @@ describe("second-hand address", () => {
 		expect(body).toContain("12 days ago");
 		expect(body).not.toContain('class="community"');
 		expect(body).not.toMatch(/Members|posts a day|Last post/i);
+		// As rows or as posters, but with nothing to sort by.
+		expect(body).toContain('class="wall switchable"');
+		expect(body).toContain('data-shows="cards"');
+		expect(body).not.toContain('class="sort"');
 	});
 
 	it("goes back to the first page when there is no such page", async () => {

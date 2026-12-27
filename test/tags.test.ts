@@ -199,8 +199,8 @@ describe("a tag", () => {
 		expect(await rows("SELECT * FROM tags WHERE tag = 'retro'")).toEqual([
 			["retro", "Old games", "Era"],
 		]);
-		expect(await read("/communities/1")).toContain(
-			'<a href="/communities?tag=retro"><bdi>Old games</bdi></a>',
+		expect(await read("/communities/1")).toMatch(
+			/href="\/communities\?tag=retro"\s*><bdi>Old games<\/bdi><\/a/,
 		);
 		expect(await save("racing")).toContain("Another tag has that name");
 	});

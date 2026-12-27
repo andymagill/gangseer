@@ -1,6 +1,7 @@
 import fonts from "./fonts.css?url";
 import type { Html } from "./html.ts";
 import { html } from "./html.ts";
+import list from "./list.js?url";
 import moreFonts from "./more-fonts.css?url";
 import styles from "./site.css?url";
 import { streetScript } from "./street/script.ts";
@@ -11,6 +12,8 @@ interface Page {
 	description?: string;
 	/** Loads the large fonts for Japanese, Korean and Arabic. */
 	moreFonts?: boolean;
+	/** Loads what switches a list between rows and cards, and closes the panel beside it. */
+	hasList?: boolean;
 	content: Html;
 }
 
@@ -37,6 +40,7 @@ export function layout(page: Page): string {
 				${page.moreFonts === true && html`<link rel="stylesheet" href="${moreFonts}" />`}
 				<link rel="stylesheet" href="${styles}" />
 				<script src="${theme}"></script>
+				${page.hasList === true && html`<script src="${list}"></script>`}
 				<script type="module" src="${streetScript}"></script>
 			</head>
 			<body>

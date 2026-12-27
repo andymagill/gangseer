@@ -458,9 +458,89 @@ h2 {
 
 .columns {
 	display: grid;
-	grid-template-columns: 256px minmax(0, 1fr);
+	grid-template-columns: 272px minmax(0, 1fr);
 	align-items: start;
 	gap: 28px;
+}
+
+/* The panel beside a list stays on the screen and scrolls by itself. src/list.js sets data-side,
+   and without it the panel is always open. */
+.side {
+	position: sticky;
+	top: 14px;
+	display: flex;
+	flex-direction: column;
+	max-height: calc(100dvh - 28px);
+	padding: 14px 4px 12px;
+}
+
+.side-toggle {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	width: 100%;
+	min-height: 44px;
+	padding: 0 14px;
+	border: 0;
+	background: none;
+	color: var(--text);
+	font: 16px/1.45 var(--pixel-font);
+	text-align: start;
+	cursor: pointer;
+}
+
+.side-toggle:disabled {
+	cursor: auto;
+}
+
+/* An arrow to where the panel goes, drawn on a grid of 7 by 7. */
+.side-toggle:enabled::after {
+	flex: none;
+	width: 14px;
+	height: 14px;
+	background: currentcolor;
+	clip-path: path("M8 0h4v2h-2v2H8v2H6v2h2v2h2v2h2v2H8v-2H6v-2H4V8H2V6h2V4h2V2h2z");
+	content: "";
+}
+
+.side-body {
+	display: grid;
+	/* A long name must not make it wider than the panel. */
+	grid-template-columns: minmax(0, 1fr);
+	gap: 14px;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	/* Room for the focus ring, also after scrolling to what has the focus. */
+	padding: 9px 14px;
+	scroll-padding-block: 14px;
+	scrollbar-color: var(--rivet) var(--slot);
+}
+
+:root[data-side="closed"] .side-body {
+	display: none;
+}
+
+@media (min-width: 861px) {
+	:root[data-side="closed"] .columns {
+		grid-template-columns: 62px minmax(0, 1fr);
+	}
+
+	:root[data-side="closed"] .side-toggle {
+		flex-direction: column-reverse;
+		justify-content: flex-end;
+		min-height: 180px;
+		padding: 6px 0;
+	}
+
+	:root[data-side="closed"] .side-toggle > span {
+		writing-mode: vertical-rl;
+	}
+
+	:root[data-side="closed"] .side-toggle::after {
+		rotate: 180deg;
+	}
 }
 
 .tag-links {
@@ -483,7 +563,8 @@ h2 {
 	background: var(--slot);
 }
 
-.switch a {
+.switch a,
+.view button {
 	display: grid;
 	place-items: center;
 	min-height: 40px;
@@ -491,7 +572,94 @@ h2 {
 	text-decoration: none;
 }
 
-.switch a[aria-current] {
+.switch a[aria-current],
+:root[data-view="rows"] .view [data-shows="rows"],
+:root[data-view="cards"] .view [data-shows="cards"] {
+	background: var(--selected);
+}
+
+/* Works with a script only. src/list.js sets data-view before the page is drawn. */
+.view {
+	display: none;
+	flex: none;
+	border: 3px solid;
+	border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);
+	background: var(--slot);
+}
+
+:root[data-view] .view {
+	display: flex;
+}
+
+.view button {
+	width: 44px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--text);
+	cursor: pointer;
+}
+
+.view svg {
+	width: 20px;
+	height: 20px;
+	fill: currentcolor;
+	shape-rendering: crispEdges;
+}
+
+.view :focus-visible,
+.sort :focus-visible {
+	z-index: 1;
+}
+
+.sort {
+	position: relative;
+}
+
+.sort summary {
+	list-style: none;
+	font-size: 12px;
+}
+
+.sort summary::after {
+	width: 14px;
+	height: 14px;
+	margin-left: 10px;
+	background: currentcolor;
+	clip-path: path("M0 4h2v2h2v2h2v2h2V8h2V6h2V4h2v4h-2v2h-2v2H8v2H6v-2H4v-2H2V8H0z");
+	content: "";
+}
+
+.sort summary::-webkit-details-marker {
+	display: none;
+}
+
+.sort ul {
+	position: absolute;
+	z-index: 2;
+	top: calc(100% + 6px);
+	right: 0;
+	min-width: 100%;
+	border: 3px solid;
+	border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
+	background: var(--panel);
+	box-shadow: 0 0 0 3px var(--outline);
+}
+
+.sort a {
+	display: flex;
+	align-items: center;
+	min-height: 44px;
+	padding: 0 14px;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.sort a:hover {
+	text-decoration: underline;
+}
+
+.sort a[aria-current] {
 	background: var(--selected);
 }
 
@@ -547,7 +715,8 @@ h2 {
 }
 
 /* The outline, with the contacts. The card itself isn't clipped, so that its focus ring shows. */
-.cartridge::before {
+.cartridge::before,
+:root[data-view="cards"] .switchable .community::before {
 	position: absolute;
 	z-index: -1;
 	inset: 0;
@@ -573,7 +742,8 @@ h2 {
 }
 
 /* The shell inside the outline, with a lit and a shaded side, and the ridges of the grip. */
-.cartridge::after {
+.cartridge::after,
+:root[data-view="cards"] .switchable .community::after {
 	--lit: linear-gradient(var(--edge-light), var(--edge-light));
 	--shaded: linear-gradient(var(--edge-dark), var(--edge-dark));
 	--ridges: repeating-linear-gradient(90deg, var(--outline) 0 3px, transparent 3px 9px);
@@ -672,8 +842,20 @@ h2 {
 	font: 13px/1.5 var(--pixel-font);
 }
 
-.tag-line {
+/* The tags of a listing. Smaller than the ones to filter by, because there are many in a list. */
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 6px 0;
+}
+
+.chips .tag {
+	min-height: 28px;
+	padding: 0 8px;
+	font-size: 15px;
 	font-weight: 500;
+	white-space: normal;
 }
 
 .results {
@@ -685,8 +867,8 @@ h2 {
 
 .filters {
 	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
-	gap: 14px;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 10px;
 }
 
 .filters label {
@@ -696,7 +878,7 @@ h2 {
 	font-weight: 500;
 }
 
-.filters input,
+.search input,
 .filters select,
 .field input,
 .field select,
@@ -712,7 +894,7 @@ h2 {
 	font: 17px var(--read-font);
 }
 
-.filters input::placeholder {
+.search input::placeholder {
 	color: var(--text-quiet);
 	opacity: 1;
 }
@@ -720,18 +902,18 @@ h2 {
 /* The box and its button share a row, below the label. */
 .search {
 	display: grid;
-	grid-column: 1 / -1;
 	grid-template-columns: minmax(0, 1fr) auto;
 	gap: 3px 14px;
 }
 
 .search label {
 	grid-column: 1 / -1;
+	font-size: 15px;
+	font-weight: 500;
 }
 
 .filters > .button {
-	grid-column: 1 / -1;
-	justify-self: end;
+	margin: 6px 3px 3px;
 }
 
 .form {
@@ -894,10 +1076,26 @@ legend {
 	flex-wrap: wrap;
 	justify-content: space-between;
 	align-items: center;
+	gap: 10px 20px;
+}
+
+.list-tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 10px 14px;
+	/* At the right end also when it is alone in its row. */
+	margin-left: auto;
+}
+
+.list-links {
+	display: flex;
+	flex-wrap: wrap;
 	gap: 0 20px;
 }
 
-.count a {
+.list-links a {
 	padding: 10px 0;
 }
 
@@ -922,6 +1120,94 @@ legend {
 
 .community + .community {
 	border-top: 3px solid var(--slot);
+}
+
+/* The same listings as game cartridges, with what matters most: the icon and the name on the
+   plate, then the tags, the numbers and the status. */
+
+:root[data-view="cards"] .communities.switchable {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+	gap: 24px;
+	margin: 14px 0 6px;
+}
+
+:root[data-view="cards"] .switchable .community {
+	position: relative;
+	grid-template-columns: minmax(0, 1fr);
+	/* Cards in a row are equally tall, and the plate takes up the difference. */
+	grid-template-rows: 1fr;
+	align-items: stretch;
+	gap: 6px;
+	padding: 21px 15px 24px;
+	border: 0;
+	isolation: isolate;
+}
+
+:root[data-view="cards"] .switchable .community .about {
+	display: contents;
+}
+
+:root[data-view="cards"] .switchable .community .quiet,
+:root[data-view="cards"] .switchable .community .about > p {
+	display: none;
+}
+
+:root[data-view="cards"] .switchable .community > .slot {
+	z-index: 1;
+	grid-area: 1 / 1;
+	place-self: start;
+	margin: 18px 0 0 12px;
+	padding: 0;
+	border: 0;
+	pointer-events: none;
+}
+
+:root[data-view="cards"] .switchable .community h3 {
+	grid-area: 1 / 1;
+	padding: 75px 9px 9px;
+	border: 3px solid;
+	border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);
+	background: linear-gradient(var(--action), var(--action)) 0 0 / 100% 6px no-repeat var(--slot);
+	font-size: 13px;
+	line-height: 1.5;
+}
+
+:root[data-view="cards"] .switchable .community h3.other-script {
+	font-size: 19px;
+	line-height: 1.2;
+}
+
+/* The whole card opens the community's page, except for the tags, which lie above this. */
+:root[data-view="cards"] .switchable .community h3 a::before {
+	position: absolute;
+	inset: 0;
+	content: "";
+}
+
+:root[data-view="cards"] .switchable .community h3 a:focus-visible {
+	outline: none;
+	box-shadow: none;
+}
+
+:root[data-view="cards"] .switchable .community h3 a:focus-visible::before {
+	outline: 3px solid #35d4e6;
+	outline-offset: 3px;
+	box-shadow:
+		0 0 0 3px #140f18,
+		0 0 0 9px #140f18;
+}
+
+:root[data-view="cards"] .switchable .community .chips {
+	position: relative;
+	z-index: 1;
+	justify-self: start;
+	margin: 3px 0;
+}
+
+:root[data-view="cards"] .switchable .community .activity {
+	font-size: 15px;
+	line-height: 1.4;
 }
 
 .slot {
@@ -1061,8 +1347,12 @@ ol.communities {
 	color: #fff;
 }
 
-.wall-sign > div {
+.wall-sign > div:not(.view) {
 	flex: 1 1 200px;
+}
+
+.wall-sign .view {
+	margin-left: auto;
 }
 
 .wall-sign a {
@@ -1108,6 +1398,59 @@ ol.communities {
 	padding-top: 8px;
 	border-top: 3px dashed #1a171f;
 	font-size: 15px;
+}
+
+/* The plain color of a tag would be too dark on paper at night. */
+.poster .tag {
+	background: #c8c4c0;
+}
+
+/* As rows, second-hand groups are on a plain panel. The sign still sets them apart. */
+:root:not([data-view="cards"]) .wall.switchable {
+	padding: 20px 18px;
+	border: 3px solid;
+	border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
+	background: var(--panel);
+}
+
+:root:not([data-view="cards"]) .switchable .wall-sign {
+	margin-bottom: 6px;
+}
+
+:root:not([data-view="cards"]) .switchable .posters {
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0;
+}
+
+:root:not([data-view="cards"]) .switchable .poster {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 230px;
+	align-items: center;
+	gap: 8px 16px;
+	padding: 14px 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+	color: var(--text);
+	font-size: inherit;
+}
+
+:root:not([data-view="cards"]) .switchable .poster + .poster {
+	border-top: 3px solid var(--slot);
+}
+
+:root:not([data-view="cards"]) .switchable .poster h3 {
+	margin: 0;
+}
+
+:root:not([data-view="cards"]) .switchable .poster .tag {
+	background: var(--slot);
+}
+
+:root:not([data-view="cards"]) .switchable .poster .heard {
+	margin: 0;
+	padding: 0;
+	border: 0;
 }
 
 .poster.profile {
@@ -1293,7 +1636,8 @@ ol.communities {
 	overflow-wrap: anywhere;
 }
 
-h3:has(+ .topics) {
+h3:has(+ .topics),
+h3:has(+ .chips) {
 	margin-top: 14px;
 	font-size: 13px;
 }
@@ -1595,25 +1939,47 @@ form:has(.count-ticks) {
 		padding: 14px 14px 0;
 	}
 
+	/* Not a grid, where the panel could only move within its own row. */
 	.columns {
-		grid-template-columns: minmax(0, 1fr);
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
 	}
 
-	.tags:not(.chosen) {
-		flex-wrap: nowrap;
-		overflow-x: auto;
-		/* Room for the outline of a link that has the focus. */
-		margin: -4px;
+	.side {
 		padding: 4px;
 	}
 
-	/* Browsers don't scroll to a focused link that is already partly in view. This does. */
-	.tags:not(.chosen):has(:focus-visible) {
-		scroll-snap-type: x mandatory;
+	/* A bar at the top of the screen, which the panel opens below. */
+	:root[data-side] .side {
+		z-index: 3;
+		top: 3px;
 	}
 
-	.tags:not(.chosen) li:has(:focus-visible) {
-		scroll-snap-align: center;
+	/* What the keyboard moves to stops below the bar. */
+	:root[data-side]:has(.side) {
+		scroll-padding-top: 112px;
+	}
+
+	:root[data-side="open"] .side-body {
+		position: absolute;
+		top: calc(100% + 3px);
+		right: -3px;
+		left: -3px;
+		max-height: calc(100dvh - 90px);
+		padding: 14px 18px;
+		border: 3px solid;
+		border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
+		background: var(--panel);
+		box-shadow: 0 0 0 3px var(--outline);
+	}
+
+	.side-toggle:enabled::after {
+		rotate: 90deg;
+	}
+
+	:root[data-side="closed"] .side-toggle:enabled::after {
+		rotate: 270deg;
 	}
 }
 
@@ -1622,16 +1988,13 @@ form:has(.count-ticks) {
 		padding: 24px 14px 40px;
 	}
 
-	.filters {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-
-	.filters .button {
-		justify-self: stretch;
-	}
-
 	.kinds a {
 		font-size: 11px;
+	}
+
+	/* Fits beside the switch between rows and cards. */
+	.sort summary {
+		font: 600 15px/1.2 var(--read-font);
 	}
 
 	/* The heading of a page about one type needs the whole width. */
@@ -1643,6 +2006,10 @@ form:has(.count-ticks) {
 	.community {
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: start;
+	}
+
+	:root:not([data-view="cards"]) .switchable .poster {
+		grid-template-columns: minmax(0, 1fr);
 	}
 
 	.activity {

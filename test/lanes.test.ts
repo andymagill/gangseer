@@ -116,6 +116,13 @@ async function crawl(day = today): Promise<void> {
 	throw new Error("The crawler never stopped");
 }
 
+/** An item of a list in JSON, with how many people were active. */
+const counted = (name: string, active?: number | string) => ({
+	url: `https://${name}.example/`,
+	name,
+	counts: { active },
+});
+
 /** The pages that were opened, without robots.txt. */
 function opened(): Array<string> {
 	return sent.filter((url) => !url.endsWith("/robots.txt")).map((url) => url.replace(home, ""));
@@ -622,6 +629,31 @@ describe("a reader", () => {
 				terms: "Its notice is too long to show. Read it at the source.",
 			},
 		]);
+	});
+
+	it("of JSON leaves out what has a number that is too low, or none", async () => {
+		const options = JSON.stringify({ number: "counts.active", least: "5" });
+		await addSource(1, { reader: "json", options });
+		answers[`${home}/list`] = () =>
+			Response.json([
+				counted("tin", 5),
+				counted("copper", 4),
+				counted("pewter"),
+				counted("zinc", "9"),
+			]);
+		await crawl();
+		expect(await finds()).toMatchObject([{ name: "tin" }]);
+		expect(await finds()).toHaveLength(1);
+	});
+
+	it("takes groups on the source's own site when many share it", async () => {
+		await addSource(1);
+		answers[`${home}/list`] = page(
+			`<a href="/c/lantern">Lantern</a><a href="/about">About</a><a href="/c/lantern/new">New</a>`,
+		);
+		await crawl();
+		expect(await finds()).toMatchObject([{ url: `${home}/c/lantern`, name: "Lantern" }]);
+		expect(await finds()).toHaveLength(1);
 	});
 
 	it("of JSON needs no options for a plain list", async () => {

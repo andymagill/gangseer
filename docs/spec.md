@@ -140,7 +140,7 @@ The crawler reads directories and repeated searches under the same rules as any 
 - Which sources and phrases are used is private. The code only knows kinds of source, and each kind has a reader. A new kind needs a new reader and no other change.
 - A source is read only when its license, credit and terms are recorded, a person has read those terms, they allow the results to be kept, and it is switched on.
 - Each source has a daily limit. It covers every request, whichever lane or page it is for, and is checked before each one.
-- From each page, only the addresses and names of possible communities are kept, with the lane and the date. Links to the source's own site are left out, and so is anything already listed, waiting, rejected, parked or taken down.
+- From each page, only the addresses and names of possible communities are kept, with the lane and the date. Links to the source's own site are left out, unless they lead to a group on a site that many share. So is anything already listed, waiting, rejected, parked or taken down.
 - A source that fails is left alone for a while, and one that refuses for much longer. Nothing is opened on another site that it leads to, because nobody has read the terms there.
 - No general web search provider is chosen. One can be added only if its terms allow the results to be kept.
 
@@ -161,7 +161,7 @@ The loop decides which lanes are read each day. Activity readings that are due a
 
 On a slow schedule, the crawler opens the front pages of approved communities to see where they link to. Only listed, measured communities that weren't taken down count, and only those that a person lets the crawler visit. Leads are never followed themselves, so spam can't spread.
 
-- A link to the community's own chat, wiki or group is attached to its listing. It has to be clear that it is theirs: a wiki on their own domain, or the only invitation on the page that doesn't name someone else. Links that a person corrected are never changed.
+- A link to the community's own chat, wiki or group is attached to its listing. It has to be clear that it is theirs: a wiki on their own domain, or the only invitation on the page that doesn't name someone else. On a site that many share, such as a server of Lemmy, only a link with the name of the community counts, and nothing on the page becomes a lead, because members post most of it. Links that a person corrected are never changed.
 - Shops, share buttons, social networks, makers of forum software, paid links and links that members posted are left out.
 - The rest become leads, one for each site. Each lead remembers every approved community that links to it, and the latest day.
 - Chat servers and other closed platforms are never opened. A lead there, or one that refuses the crawler, is marked as a possible second-hand listing, and a person decides.

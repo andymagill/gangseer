@@ -1,7 +1,7 @@
 import { addressKey, isPublicAddress, siteOf } from "../address.ts";
 import type { Page } from "../crawler/fetch.ts";
 import { decodeEntities, plain } from "../sorting/text.ts";
-import { isNoCommunity, platformGroup } from "./platforms.ts";
+import { isNoCommunity, platformGroup, sharedFolder } from "./platforms.ts";
 
 /** A link as it is on the page. Its text is only for finding out what it leads to. */
 interface PageLink {
@@ -175,8 +175,16 @@ type PlatformGroups = Map<
 	{ kind: OwnPlace["kind"]; texts: Array<string>; vouched: boolean }
 >;
 
-/** Tells the community's own groups on one platform from those of others. */
-function sortPlatform(groups: PlatformGroups, community: string): SortedLinks {
+/**
+ * Tells the community's own groups on one platform from those of others. On a site that many
+ * communities share, a link that doesn't say whose it is may well be the site's own, so there only
+ * one with the name of the community counts.
+ */
+function sortPlatform(
+	groups: PlatformGroups,
+	community: string,
+	isOnSharedSite: boolean,
+): SortedLinks {
 	const all = [...groups].map(([url, group]) => ({
 		...group,
 		url,
@@ -186,7 +194,7 @@ function sortPlatform(groups: PlatformGroups, community: string): SortedLinks {
 	const named = all.filter(({ isNamed }) => isNamed);
 	const nameless = all.filter(({ isNamed, isNameless }) => isNameless && !isNamed);
 	// Two links that both just say "Discord" can't both be its own, and don't say whose they are.
-	const own = named.length > 0 || nameless.length > 1 ? named : nameless;
+	const own = isOnSharedSite || named.length > 0 || nameless.length > 1 ? named : nameless;
 	return {
 		own: own.map(({ url, kind }) => ({ url, kind })),
 		groups: all.flatMap(({ url, texts, vouched, isNamed, isNameless }) =>
@@ -242,14 +250,20 @@ export async function sortLinks(
 			}
 		}
 	}
-	const sorted = [...platforms.values()].map((groups) => sortPlatform(groups, community.name));
+	const isOnSharedSite = sharedFolder(addressKey(community.url.href) ?? "") !== undefined;
+	const sorted = [...platforms.values()].map((groups) =>
+		sortPlatform(groups, community.name, isOnSharedSite),
+	);
 	const [wiki] = wikis.toSorted((a, b) => a.length - b.length);
 	return {
 		own: [
 			...(wiki === undefined ? [] : [{ url: wiki, kind: "wiki" as const }]),
 			...sorted.flatMap(({ own }) => own),
 		],
-		groups: [...sites.values(), ...sorted.flatMap(({ groups }) => groups)].slice(0, mostGroups),
+		// There, what members posted can't be told from what the community itself links to.
+		groups: isOnSharedSite
+			? []
+			: [...sites.values(), ...sorted.flatMap(({ groups }) => groups)].slice(0, mostGroups),
 	};
 }
 

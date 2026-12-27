@@ -336,9 +336,9 @@ Nothing is read until you do all of this:
 | Reader | Reads | Options, all of them optional |
 | --- | --- | --- |
 | `links` | A page whose links are the finds | `links` is a CSS selector for the links to take. `matching` is what their addresses start with, where `*` stands for anything and `$` for the end. `next` is a CSS selector for the link to the next page, if it isn't marked `rel="next"`. |
-| `json` | A list in JSON | Each is a path such as `answer.items`. `items` is where the list is, `url` and `name` are where each item has those, `notice` and `terms` are where each has a [credit to show or special terms](#sources-of-data), and `next` is where the address of the next page is. |
+| `json` | A list in JSON | Each is a path such as `answer.items`. `items` is where the list is, `url` and `name` are where each item has those, `notice` and `terms` are where each has a [credit to show or special terms](#sources-of-data), `number` is where each has a number, such as how many people were active, and `next` is where the address of the next page is. `least` isn't a path but the lowest `number` to take. |
 
-- Links to the source's own site are never finds, and pages on another site are never opened.
+- Links to the source's own site are never finds, except for groups on a site that many share, such as a server of Lemmy. Pages on another site are never opened.
 - A source with several rows would get several limits, so give each site one row.
 - When a visit fails, the source is left alone for a while. `problem` says why, and `retry_day` until when. `setup` means that the reader, an option or the address makes no sense. `unreadable` means that the page isn't what the reader expects. `moved` means that the address now leads to another site, whose terms you haven't read. `removed` means that the site was taken down from Gangseer.
 - To try again at once after fixing it:

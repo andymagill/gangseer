@@ -1,5 +1,6 @@
 import { isPublicAddress, siteOf } from "../address.ts";
 import type { Page } from "../crawler/fetch.ts";
+import { sortLinks } from "../discovery/page-links.ts";
 import { regionCode } from "../review/details.ts";
 import { judge } from "../sorting/scope.ts";
 import { readOutline } from "../sorting/sections.ts";
@@ -258,10 +259,15 @@ function wikiAddress(url: URL, page: URL): string | undefined {
 	return isWiki && url.search === "" ? url.origin + url.pathname : undefined;
 }
 
-/** With two different chats, there is no telling which one is its own. */
-function readLinks(links: Array<URL>, page: URL): Array<FoundLink> {
-	const chat = onlyOne(links.flatMap((url) => chatAddress(url) ?? []));
-	const wiki = onlyOne(links.flatMap((url) => wikiAddress(url, page) ?? []));
+/**
+ * With two different chats, there is no telling which one is its own. A single one has to be the
+ * community's own too, going by the text of the link.
+ */
+async function readLinks(links: Array<URL>, page: Page, name: string): Promise<Array<FoundLink>> {
+	const only = onlyOne(links.flatMap((url) => chatAddress(url) ?? []));
+	const { own } = await sortLinks(page, { url: page.url, name });
+	const chat = own.some(({ url }) => url === only) ? only : undefined;
+	const wiki = onlyOne(links.flatMap((url) => wikiAddress(url, page.url) ?? []));
 	return [
 		...(chat === undefined ? [] : [{ url: chat, kind: "chat" as const }]),
 		...(wiki === undefined ? [] : [{ url: wiki, kind: "wiki" as const }]),
@@ -323,7 +329,7 @@ export async function readDetails(
 	const language = readLanguage(parts.lang, parts.text, minWords);
 	const region = readRegion(parts.regions, stated);
 	const founded = readFounded([parts.title, parts.description], stated, now);
-	const links = readLinks(parts.links, page.url);
+	const links = await readLinks(parts.links, page, name);
 	return {
 		...(sorting !== undefined && (await readTopics(page, name, sorting))),
 		...(language !== undefined && { language }),

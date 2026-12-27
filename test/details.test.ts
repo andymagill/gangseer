@@ -504,6 +504,7 @@ describe("a front page", () => {
 			link(chat) + link("https://discord.gg/another"),
 			`<article>${link(chat)}</article>`,
 			link("https://discord.com/channels/1"),
+			`<a href="${chat}">Marmor Parade</a>`,
 			link("https://other.example/wiki/"),
 			link("/wiki/Kettle_Quest"),
 			link("javascript:alert(1)"),

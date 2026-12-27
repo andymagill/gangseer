@@ -540,6 +540,13 @@ describe("after a problem", () => {
 	});
 });
 
+/** An entry of a JSON list that says who to credit. */
+const entry = (name: string, legal?: Record<string, string>): object => ({
+	url: `https://${name}.example/`,
+	name,
+	legal,
+});
+
 describe("a reader", () => {
 	const lead = { url: "https://tin.example/", name: "Tin" };
 
@@ -594,6 +601,27 @@ describe("a reader", () => {
 			{ url: "https://copper.example/", name: null },
 		]);
 		expect(await source()).toMatchObject({ failures: 0 });
+	});
+
+	it("of JSON takes over the notice and special terms of each entry", async () => {
+		const options = JSON.stringify({ notice: "legal.credit", terms: "legal.terms" });
+		await addSource(1, { reader: "json", options });
+		answers[`${home}/list`] = () =>
+			Response.json([
+				entry("tin", { credit: " Listed by\n the Lamplighters ", terms: "Ask before use" }),
+				entry("copper"),
+				entry("pewter", { credit: "a".repeat(501) }),
+			]);
+		await crawl();
+		expect(await finds()).toMatchObject([
+			{ name: "tin", notice: "Listed by the Lamplighters", terms: "Ask before use" },
+			{ name: "copper", notice: null, terms: null },
+			{
+				name: "pewter",
+				notice: null,
+				terms: "Its notice is too long to show. Read it at the source.",
+			},
+		]);
 	});
 
 	it("of JSON needs no options for a plain list", async () => {

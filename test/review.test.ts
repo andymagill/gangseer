@@ -1168,6 +1168,64 @@ describe("a prepared find", () => {
 	});
 });
 
+describe("what a find asks for", () => {
+	const notice = "Listed by the [Lamplighters](https://lamps.example/)";
+
+	beforeEach(async () => {
+		await run("UPDATE candidates SET notice = ?, terms = 'Ask before use' WHERE id = 1", notice);
+		await run(`UPDATE sources SET license = 'Lamp License', credit_text = 'From the lamp list',
+			terms = 'Ten pages a day' WHERE id = 1`);
+	});
+
+	it("is shown before the decision, with the rules of its source", async () => {
+		const queue = await textOf(1);
+		expect(queue).toContain("Ask before use");
+		expect(queue).toContain("From the lamp list");
+		const page = await (await get("/review/finds/1")).text();
+		for (const text of [notice, "Ask before use", "Lamp License", "Ten pages a day"]) {
+			expect(page).toContain(text);
+		}
+	});
+
+	it("stays when it is approved with one press, and only the notice is public", async () => {
+		await prepare(1);
+		await press("tin.example", "approved");
+		for (const path of ["/communities", "/communities/tin-lantern"]) {
+			const page = await (await get(path, {})).text();
+			expect(page).toMatch(/Listed by the <a href="https:\/\/lamps.example\/"[^>]*>Lamplighters/);
+			expect(page).not.toContain("Ask before use");
+		}
+		await undoLatest();
+		expect(await publicPages()).not.toContain("Lamplighters");
+	});
+
+	it("can be changed and emptied in the form", async () => {
+		await approve(1, { notice: " By\nhand ", terms: "" });
+		expect(await row("candidates", "id = 1")).toMatchObject({ notice: "By hand", terms: null });
+		expect(await publicPages()).toContain("By hand");
+	});
+
+	it("is refused when it is too long, and nothing typed is lost", async () => {
+		const typed = `Mine ${"a".repeat(500)}`;
+		const response = await approve(1, { notice: typed, terms: "Typed terms" });
+		expect(response.status).toBe(422);
+		const page = await response.text();
+		expect(page).toContain(typed);
+		expect(page).toContain("Typed terms");
+		expect(await row("candidates", "id = 1")).toMatchObject({ decision: "pending", notice });
+	});
+
+	it("keeps a find with special terms from being approved together with others", async () => {
+		await prepare(1);
+		expect(tickedOn(await (await get("/review")).text())).toEqual([]);
+		await approveTicked([1]);
+		expect(await row("candidates", "id = 1")).toMatchObject({ decision: "pending" });
+		await run("UPDATE candidates SET terms = NULL WHERE id = 1");
+		await approveTicked([1]);
+		expect(await row("candidates", "id = 1")).toMatchObject({ decision: "approved", notice });
+	});
+});
+
 describe("approving all that is recommended", () => {
 	beforeEach(async () => {
 		await run(`INSERT INTO candidates (id, url, url_key, name, source_id) VALUES

@@ -3,6 +3,7 @@ import { canBeSecondHand, copyMentions, isLeftOut } from "../discovery/mentions.
 import { keepForPerson } from "../discovery/looks.ts";
 import type { Unopened } from "../discovery/unopened.ts";
 import type { Details } from "./details.ts";
+import type { Legal } from "../legal.ts";
 import { recordSources } from "./sources.ts";
 
 export type FindDecision = "approved" | "parked" | "rejected" | "adult";
@@ -90,6 +91,8 @@ export interface Item {
 	details: Details;
 	/** Whether approving it also lets the crawler visit. See `canVisit`. */
 	visit: boolean;
+	/** What it asks for, if that was in the form. Without it, that stays as it was. */
+	legal?: Legal;
 }
 
 /**
@@ -147,6 +150,12 @@ export async function list(
 				WHERE id IN (SELECT value FROM json_each(?1))`,
 			)
 			.bind(JSON.stringify(ids), decision),
+		db
+			.prepare(
+				`UPDATE candidates SET notice = item.value ->> 'notice', terms = item.value ->> 'terms'
+				FROM json_each(?) AS item WHERE candidates.id = item.value ->> 'id'`,
+			)
+			.bind(JSON.stringify(finds.flatMap(({ id, legal }) => (legal ? [{ id, ...legal }] : [])))),
 		// Before the details change, because this compares them with what was typed.
 		...recordSources(db, items),
 		db

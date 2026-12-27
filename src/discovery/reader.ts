@@ -19,6 +19,10 @@ export interface FoundLead {
 	/** As the page writes it, but complete. */
 	url: string;
 	name?: string;
+	/** A credit or legal line that has to be shown with it, if the source gives one for each. */
+	notice?: string;
+	/** Special terms for it, for a person to read. */
+	terms?: string;
 }
 
 /**

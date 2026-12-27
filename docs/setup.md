@@ -273,7 +273,14 @@ VALUES ('Made-up directory', 'Made-up License 1.0', 'https://directory.example/l
 | `can_resell` | 1 if its facts may be part of a paid product. Without it, assume that they may not. Nothing reads this yet. |
 | `terms` | Request limits and other terms, in words. Never shown. |
 
-To change a rule, update the row. A change to `can_display` moves every fact from that source off the site or back, and pages follow within ten minutes, or an hour for the choices in the filters. It writes several rows for each fact, so a source of many thousands can use up a day's free writes in D1.
+A single find can have rules of its own, in `candidates`. You can change both in the review queue, with **Edit first**:
+
+| Column | Meaning |
+| --- | --- |
+| `notice` | A credit or legal line that is shown wherever its listing is, besides the credit of the source. Links are written as in `credit_text`. |
+| `terms` | Special terms, in words. Never shown to visitors. A find that has any is left out of **Approve selected**. |
+
+To change a rule of a source, update its row. A change to `can_display` moves every fact from that source off the site or back, and pages follow within ten minutes, or an hour for the choices in the filters. It writes several rows for each fact, so a source of many thousands can use up a day's free writes in D1.
 
 The site adds two sources by itself: `Suggestion form`, and `Reviewer` for what you type in the review queue. Keep `can_display` at 1 for both.
 
@@ -328,7 +335,7 @@ Nothing is read until you do all of this:
 | Reader | Reads | Options, all of them optional |
 | --- | --- | --- |
 | `links` | A page whose links are the finds | `links` is a CSS selector for the links to take. `matching` is what their addresses start with, where `*` stands for anything and `$` for the end. `next` is a CSS selector for the link to the next page, if it isn't marked `rel="next"`. |
-| `json` | A list in JSON | Each is a path such as `answer.items`. `items` is where the list is, `url` and `name` are where each item has those, and `next` is where the address of the next page is. |
+| `json` | A list in JSON | Each is a path such as `answer.items`. `items` is where the list is, `url` and `name` are where each item has those, `notice` and `terms` are where each has a [credit to show or special terms](#sources-of-data), and `next` is where the address of the next page is. |
 
 - Links to the source's own site are never finds, and pages on another site are never opened.
 - A source with several rows would get several limits, so give each site one row.

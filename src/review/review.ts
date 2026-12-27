@@ -1,3 +1,4 @@
+import { readTypedLegal } from "../legal.ts";
 import { restore } from "../discovery/looks.ts";
 import type { FindDecision } from "./decide.ts";
 import { closeReport, list, takeDown, turnDown, undo } from "./decide.ts";
@@ -145,14 +146,21 @@ async function decideFind(
 	const { obstacles } = before;
 	const typed = readDetails(values);
 	const { details, problems } = checkDetails(typed, tags);
+	const asked = readTypedLegal(values);
+	const isFine = details !== undefined && Object.keys(asked?.problems ?? {}).length === 0;
 	const mayList =
 		obstacle(obstacles) === undefined &&
 		(decision === "parked" || hasEvidence(obstacles)) &&
 		(!secondHand || obstacles.canBeSecondHand === 1);
 	if (
 		mayList &&
-		details !== undefined &&
-		(await list(env.DB, [{ id, details, visit: canVisit(obstacles) }], decision, secondHand))
+		isFine &&
+		(await list(
+			env.DB,
+			[{ id, details, visit: canVisit(obstacles), legal: asked?.legal }],
+			decision,
+			secondHand,
+		))
 	) {
 		return goToNotice(back, decision);
 	}
@@ -161,8 +169,8 @@ async function decideFind(
 	return find === undefined
 		? notFound()
 		: answer(
-				mayList && details === undefined ? 422 : 409,
-				findPage(find, tags, waiting, origin, typed, problems),
+				mayList && !isFine ? 422 : 409,
+				findPage(find, tags, waiting, origin, typed, problems, asked?.legal, asked?.problems),
 			);
 }
 

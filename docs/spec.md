@@ -383,6 +383,7 @@ Scraping can be slowed but not fully prevented, so the site limits what is open 
 
 - Pages and addresses are open, and data is not. Search engines can find the page of every community, but see only its name there.
 - A page with community data has a front, which everyone gets before the visitor check: what the page is, for a community its name, and the check. `src/fronts.ts` decides what is on it. Where the source of a name asks for credit, the front has that too.
+- A front never says what a community is about: no summary, tags, games or type, also not in its title or description. It should be found by the name of the community, not by words for its topics.
 - The same page comes to every visitor without a pass. Crawlers get nothing that people don't see, search engines included.
 - The site map lists every open page and the page of each community. So the names of all listings can be copied. The rest of the data can't be, except as slowly as the check allows.
 - `robots.txt` closes only badges and the review area, which hold nothing to find.

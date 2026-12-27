@@ -98,6 +98,8 @@ beforeAll(async () => {
 		`INSERT INTO prepared_finds (candidate_id, advice, reason, summary, type, language, region,
 			tags) VALUES (1, 'approved', 'Several games, and a post today.', 'Lamps and games.',
 			'retro', 'de', 'AT', '["retro"]')`,
+		`INSERT INTO find_tags (candidate_id, tag, basis)
+			VALUES (1, 'co-op', '{"description":true,"sections":3}')`,
 		`INSERT INTO looks (candidate_id, looked_at, verdict, reason, pages, latest_day, filtered_at)
 			VALUES (4, unixepoch(), 'drop', 'quiet', 2, ${today - 400}, unixepoch())`,
 		"INSERT INTO reports (community_id, problem, note) VALUES (3, 'gone', 'It has closed.')",

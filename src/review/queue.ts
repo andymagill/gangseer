@@ -11,7 +11,7 @@ import { heldCount } from "./holds.ts";
 import type { Obstacles } from "./decide.ts";
 import { findObstacles, isLatest } from "./decide.ts";
 import type { TypedDetails } from "./details.ts";
-import type { Advice } from "./prepared.ts";
+import type { Advice, OwnTags } from "./prepared.ts";
 import { findPrepared } from "./prepared.ts";
 
 import { tagsOfFinds } from "./tags.ts";
@@ -67,10 +67,15 @@ export interface Find extends Legal {
 	details: TypedDetails;
 	/** What to decide, and why. Empty when nobody worked it out yet. */
 	advice: Advice | null;
+	/** The tags that it got by itself. Empty when a person chose its tags before. */
+	ownTags: OwnTags | null;
 }
 
 /** What the database says about a find by itself. */
-export type PlainFind = Omit<Find, "duplicates" | "mentions" | "obstacles" | "details" | "advice">;
+export type PlainFind = Omit<
+	Find,
+	"duplicates" | "mentions" | "obstacles" | "details" | "advice" | "ownTags"
+>;
 
 /** Something we already know that could be the same community. */
 export interface Duplicate {

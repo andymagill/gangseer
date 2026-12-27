@@ -59,6 +59,19 @@ A listing can have any number of tags. Tags overlap on purpose, so that a retro 
 
 The page of a tag also lists the finds in the review queue that have it, in the same order. Deciding about one that was opened there leads back to the page. Finds that the filter left out are only counted.
 
+Two tags are about how a community plays. What counts is what it says about itself or visibly does. That one of its games has a co-op or versus mode is not enough.
+
+| Tag | A community gets it when |
+| --- | --- |
+| Co-op | It is about playing together on the same side, such as groups that finish games or run missions as a team |
+| Competitive | It is about playing against others, with things such as tournaments, leagues, ladders or finding opponents |
+
+- Most communities get neither. That means only that there is no clear sign, and no page suggests more than that.
+- A community that is clearly about each gets both. A general forum where some members play one way and some the other gets neither.
+- New finds get these two tags by themselves. The name of a community is enough. Otherwise the title or description of its front page or forum index has to say it, and several of its sections have to agree. How many is private.
+- This uses only the pages that [the second look](#the-second-look) opens anyway. A find that is never opened, such as a suggestion or a group on a platform, is judged by its name alone.
+- The review queue shows what each such tag goes by, or whether there was no sign or nothing to read. The reviewer can take a tag off before approving. The tags that a person chose are never changed by this.
+
 Language and region are separate details, not tags. A person approves the tags of each listing.
 
 Visitors narrow the list by picking tags, one after another:
@@ -326,6 +339,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `lead_mentions` | Which approved communities link to a waiting find, and when that was last seen. Copied into `mentions` when it is approved or parked. |
 | `link_looks` | When the links of each community were last looked at |
 | `looks` | What the filter made of each find that was looked at: the verdict, the reason, and whether it left the queue or came back |
+| `find_tags` | The tags that a find got by itself, and which signs each goes by. Never text from a page. |
 | `prepared_finds` | What was worked out about a find before the owner sees it: the details of its listing, a recommendation and why |
 | `decisions` | What was decided in the review queue and when, undone decisions included, and what the sorting had suggested |
 | `discovery_sources` | How discovery reads a source: the reader, the address, the limits, whether its results may be kept, and the latest problem |

@@ -612,6 +612,112 @@ async function lookAtThree(): Promise<void> {
 	await crawl();
 }
 
+const kettle = "https://kettle.example/";
+/** A site with these words in its menu and its description. */
+const club = (words: string): Answer =>
+	website(
+		`<nav>${words
+			.split(",")
+			.map((word, index) => `<a href="/${index}">${word}</a>`)
+			.join("")}</nav>`,
+		`<meta name="description" content="${words}">`,
+	);
+const givenTags = async (): Promise<Array<unknown>> =>
+	(await db.prepare("SELECT tag, basis FROM find_tags ORDER BY tag").raw()).map((row) =>
+		row.join(" "),
+	);
+const wasRead = (): Promise<number | null> =>
+	db.prepare("SELECT read_for_tags FROM candidates").first<number>("read_for_tags");
+
+describe("the tags for a play style", () => {
+	beforeEach(async () => {
+		await run("DELETE FROM old_tags");
+		await run("DELETE FROM tags");
+		await run(`INSERT INTO tags (tag, label, group_name) VALUES
+			('co-op', 'Co-op', 'Play style'), ('competitive', 'Competitive', 'Play style')`);
+		await run("UPDATE sources SET can_display = 1");
+		await saveSettings({
+			sorting_min_sections: 5,
+			sorting_min_games: 7,
+			sorting_dominant_percent: 77,
+			sorting_min_purpose_sections: 2,
+		});
+	});
+
+	it.each([
+		["Co-op nights,Co-op groups", ['co-op {"description":true,"sections":2}']],
+		[
+			"Co-op nights,Co-op groups,Tournaments,Leagues",
+			['co-op {"description":true,"sections":2}', 'competitive {"description":true,"sections":2}'],
+		],
+		["News,Tournaments", []],
+	])("come from the page that is opened anyway: %s", async (words, expected) => {
+		await addLead(1, kettle);
+		answers[kettle] = club(words);
+		await crawl();
+		expect(await givenTags()).toEqual(expected);
+		expect(await wasRead()).toBe(1);
+		expect(opened()).toEqual([kettle]);
+	});
+
+	it("aren't given when the page can't be read, and that is known", async () => {
+		await addLead(1, kettle);
+		answers[kettle] = () => new Response(null, { status: 403 });
+		await crawl();
+		expect(await givenTags()).toEqual([]);
+		expect(await wasRead()).toBe(0);
+	});
+
+	it("come from the names of new leads, also on platforms that are never opened", async () => {
+		const leads = [
+			{ url: "https://discord.gg/kettles", name: "Kettle Co-op", sourceId: 1 },
+			{ url: kettle, name: "Kettle Club", sourceId: 1 },
+		];
+		expect(await saveLeads(db, leads, 1)).toBe(2);
+		expect(await givenTags()).toEqual(['co-op {"name":true}']);
+	});
+
+	it("come from the name of a suggestion", async () => {
+		await saveSettings({ submissions_waiting: 9 });
+		const values = new URLSearchParams({ address: kettle, name: "Kettle Esports" });
+		expect((await submit(db, values)).status).toBe(200);
+		expect(await givenTags()).toEqual(['competitive {"name":true}']);
+	});
+
+	it("don't use a name from a source that isn't for display", async () => {
+		await run("UPDATE sources SET can_display = 0 WHERE id = 1");
+		await saveLeads(db, [{ url: kettle, name: "Kettle Esports", sourceId: 1 }], 1);
+		expect(await givenTags()).toEqual([]);
+	});
+
+	it("add up when the name and the page both say so", async () => {
+		await saveLeads(db, [{ url: kettle, name: "Kettle Co-op", sourceId: 1 }], 1);
+		answers[kettle] = club("Co-op nights,Co-op groups");
+		await crawl();
+		expect(await givenTags()).toEqual(['co-op {"name":true,"description":true,"sections":2}']);
+	});
+
+	it("follow a merge, and stay away after a deletion", async () => {
+		await run("DELETE FROM tags");
+		await run(
+			"INSERT INTO tags (tag, label, group_name) VALUES ('versus', 'Versus', 'Play style')",
+		);
+		await run("INSERT INTO old_tags (tag, merged_into) VALUES ('competitive', 'versus')");
+		await saveLeads(db, [{ url: kettle, name: "Co-op Esports", sourceId: 1 }], 1);
+		expect(await givenTags()).toEqual(['versus {"name":true}']);
+	});
+
+	it("aren't given to a find whose tags a person chose before", async () => {
+		await run(`INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES
+			(1, '${kettle}', 'kettle.example', 'Kettle Co-op', 'measured', 'hidden')`);
+		await addLead(1, kettle);
+		await run("UPDATE candidates SET community_id = 1");
+		answers[kettle] = club("Co-op nights,Co-op groups");
+		await crawl();
+		expect(await givenTags()).toEqual([]);
+	});
+});
+
 describe("the review queue", () => {
 	const headers: Record<string, string> = { Origin: site };
 

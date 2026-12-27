@@ -1,5 +1,6 @@
 import { readLegal } from "../legal.ts";
 import { addressKey, isPublicAddress, parseAddress } from "../address.ts";
+import { tagByName } from "./find-tags.ts";
 import { isFilteredFind } from "./looks.ts";
 
 const longestName = 100;
@@ -78,7 +79,11 @@ export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number)
 			RETURNING id`,
 		)
 		.bind(JSON.stringify(rows), now)
-		.all();
+		.all<{ id: number }>();
+	await tagByName(
+		db,
+		results.map(({ id }) => id),
+	);
 	return results.length;
 }
 

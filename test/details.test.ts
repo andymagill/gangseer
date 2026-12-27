@@ -348,6 +348,11 @@ describe("a summary", () => {
 		[["indie", "modding"], "A community for indie games and modding."],
 		[["women", "visual-novel"], "A community for visual novels. Meant for women."],
 		[["older-players"], "A gaming community. Meant for older players."],
+		[["co-op"], "A community for co-op play."],
+		[
+			["competitive", "co-op", "pc"],
+			"A community for games on PC. Also about co-op play and competitive play.",
+		],
 		[["made-up", "arcade"], "A community for games on arcade machines."],
 	])("says what the tags %j mean", (tags, text) => {
 		expect(composeSummary({ ...none, tags })).toBe(text);

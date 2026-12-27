@@ -5,6 +5,7 @@ import type { FindDecision, Item } from "./decide.ts";
 import { findObstacles } from "./decide.ts";
 import type { TypedDetails } from "./details.ts";
 import { checkDetails, longestName } from "./details.ts";
+import type { Basis } from "../sorting/play.ts";
 import { findTags } from "./tags.ts";
 import { canVisit, obstacle } from "./obstacle.ts";
 
@@ -14,8 +15,16 @@ export interface Advice {
 	reason: string;
 }
 
+/** The tags that a find got by itself. A person chose those of a find that had a listing before. */
+export interface OwnTags {
+	given: Array<{ tag: string; basis: Basis }>;
+	/** Whether its front page or forum was read for them, and not only its name. */
+	wasRead: boolean;
+}
+
 interface Prepared {
 	details: TypedDetails;
+	ownTags: OwnTags | null;
 	advice: Advice | null;
 }
 
@@ -26,13 +35,20 @@ type Row = Record<keyof TypedDetails | `listed_${keyof TypedDetails}`, string | 
 	own_name: string | null;
 	/** 1 when it had a listing before. */
 	had_listing: number;
+	/** A JSON list of the tags that it got by itself, each with what it goes by. */
+	own_tags: string;
+	read_for_tags: number;
 	advice: FindDecision | null;
 	reason: string | null;
 };
 
+/** Words with a space in between, each once. */
+const together = (...lists: Array<string | null>): string =>
+	[...new Set(lists.flatMap((list) => list?.split(" ") ?? []))].filter(Boolean).join(" ");
+
 /**
  * What the listing of each find would say: the details of its earlier listing, or those that were
- * worked out. A find always gets a name, so that approving never needs typing. What we don't know
+ * worked out, with the tags that it got by itself. A find always gets a name, so that approving never needs typing. What we don't know
  * stays empty.
  */
 export async function findPrepared(
@@ -52,7 +68,9 @@ export async function findPrepared(
 				(SELECT group_concat(tag, ' ') FROM community_tags WHERE community_id = listing.id)
 					AS listed_tags,
 				(SELECT group_concat(value, ' ') FROM json_each(prepared.tags)) AS tags,
-				advice, reason, prepared.name, prepared.summary, prepared.type, prepared.language,
+				(SELECT json_group_array(json_object('tag', tag, 'basis', json(basis)))
+					FROM (SELECT * FROM find_tags WHERE candidate_id = find.id ORDER BY tag)) AS own_tags,
+				read_for_tags, advice, reason, prepared.name, prepared.summary, prepared.type, prepared.language,
 				prepared.region
 			FROM candidates AS find JOIN sources ON sources.id = find.source_id
 			LEFT JOIN communities AS listing ON listing.id = find.community_id
@@ -64,6 +82,8 @@ export async function findPrepared(
 	return new Map(
 		results.map((row) => {
 			const isListed = row.had_listing === 1;
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only find-tags.ts writes it.
+			const given = JSON.parse(row.own_tags) as OwnTags["given"];
 			const name = row.listed_name ?? row.name ?? row.own_name ?? webHost(row.url ?? "") ?? "";
 			return [
 				row.id,
@@ -74,8 +94,11 @@ export async function findPrepared(
 						type: (isListed ? row.listed_type : row.type) ?? "",
 						language: (isListed ? row.listed_language : row.language) ?? "",
 						region: (isListed ? row.listed_region : row.region) ?? "",
-						tags: (isListed ? row.listed_tags : row.tags) ?? "",
+						tags: isListed
+							? (row.listed_tags ?? "")
+							: together(row.tags, ...given.map(({ tag }) => tag)),
 					},
+					ownTags: isListed ? null : { given, wasRead: row.read_for_tags === 1 },
 					advice:
 						row.advice === null || row.reason === null
 							? null
@@ -91,9 +114,14 @@ const recommendedShown = 50;
 
 export interface Recommended {
 	items: Array<Item>;
-	/** When the latest of them was prepared, in Unix seconds. */
+	/** When the latest of them was prepared or got a tag, in Unix seconds. */
 	until: number;
 }
+
+/** When a find was prepared, or got a tag by itself if that was later. */
+const preparedAt = `max(prepared_at, coalesce(
+	(SELECT max(added_at) FROM find_tags WHERE find_tags.candidate_id = find.id), 0
+))`;
 
 /** What someone ticked, on a page with nothing that was prepared after `until`. */
 interface Ticked {
@@ -110,12 +138,12 @@ interface Ticked {
 export async function findRecommended(db: D1Database, ticked?: Ticked): Promise<Recommended> {
 	const { results } = await db
 		.prepare(
-			`SELECT find.id, prepared_at
+			`SELECT find.id, ${preparedAt} AS prepared_at
 			FROM prepared_finds JOIN candidates AS find ON find.id = candidate_id
 			WHERE advice = 'approved' AND decision = 'pending' AND url IS NOT NULL
 				AND find.terms IS NULL
 				AND NOT ${isFilteredFind("find.id")}
-				AND (?1 IS NULL OR find.id IN (SELECT value FROM json_each(?1)) AND prepared_at <= ?2)
+				AND (?1 IS NULL OR find.id IN (SELECT value FROM json_each(?1)) AND ${preparedAt} <= ?2)
 			ORDER BY ${mentionedBySeveral} DESC, find.found_at, find.id`,
 		)
 		.bind(ticked ? JSON.stringify(ticked.finds) : null, ticked?.until ?? null)

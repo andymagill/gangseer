@@ -92,12 +92,13 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 
 **Tag.** A flat box in the sunken color with the tag's name, and in the list how many communities it would leave. A picked tag has the selected color and a cross, and pressing it takes the tag off. On a phone each group of tags is one row that scrolls sideways.
 
-**Tag card.** A tag as a game cartridge: a flat shell with a ridged grip on top, a sunken plate with the name, and a row of contacts at the bottom. The facts about the tag sit below the plate, one line each. The whole card is one link, and it reads the name first, then the facts. Cards in a row are equally tall, and long names wrap on the plate.
+**Tag card.** A tag as a game cartridge: a flat shell with a ridged grip on top, a sunken plate with the name, and a row of contacts at the bottom. The facts about the tag sit below the plate, one line each, with the number larger and before its word. Cards in a group have the same lines, zero included, so that they line up. The whole card is one link, and it reads the name first, then the facts. Cards in a row are equally tall, and long names wrap on the plate.
 
 - On hover, the name gets a line under it and the shell gets lighter. The focus ring goes around the whole card.
 - A picked card has the selected color and sits in a slot, which hides the contacts and says "Picked".
 - Use the card where the tags are what the page is about and there is something to say about each, such as on the Tags page in the review area. Use the plain tag where tags are choices or details beside something else, or where there can be dozens, such as the filters above the list.
-- `tagCard` in `src/tag-card.ts` makes one, for a list with the class `cartridges`. The shape is our own and drawn with CSS. Don't make it look like the cartridge of a real console, and don't add a logo.
+- The waiting finds on the page of a tag are cartridges too. Below the plate are the address, as plain text, and the recommendation. A cartridge has room for a few short lines and no buttons.
+- `tagCard` in `src/tag-card.ts` makes one for a tag, and `cartridge` one with other lines, for a list with the class `cartridges`. The shape is our own and drawn with CSS. Don't make it look like the cartridge of a real console, and don't add a logo.
 
 **Text page.** One panel with lines of at most 42 rem, for pages that people read from top to bottom, such as the one about the crawler.
 

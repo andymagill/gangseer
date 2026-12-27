@@ -7,7 +7,7 @@ import { filteredPage } from "./filter-page.ts";
 import { decideHold, findHolds, undoHold } from "./holds.ts";
 import { holdsPage } from "./holds-page.ts";
 import { canVisit, hasEvidence, obstacle } from "./obstacle.ts";
-import type { Notice } from "./pages.ts";
+import type { Notice, Origin } from "./pages.ts";
 import {
 	decisionsPage,
 	findPage,
@@ -16,6 +16,7 @@ import {
 	notices,
 	reportsPage,
 	signInPage,
+	tagAddress,
 } from "./pages.ts";
 import { findRecommended } from "./prepared.ts";
 import {
@@ -29,7 +30,7 @@ import {
 import type { ReviewEnv } from "./session.ts";
 import { endedCookie, isRightKey, isSignedIn, readKey, sessionCookie } from "./session.ts";
 import { countAgreement } from "./suggestion.ts";
-import type { Outcome } from "./tags.ts";
+import type { Outcome, Tag } from "./tags.ts";
 import {
 	addTag,
 	deleteTag,
@@ -62,7 +63,7 @@ function goTo(address: string, headers?: Record<string, string>): Response {
 }
 
 function goToNotice(address: string, notice: Notice): Response {
-	return goTo(`${address}?done=${notice}#main`);
+	return goTo(`${address}${address.includes("?") ? "&" : "?"}done=${notice}#main`);
 }
 
 /** What a form sent, or nothing when it is too long. It stops reading there. */
@@ -108,7 +109,18 @@ function wholeNumber(text: string | null): number | undefined {
 	return /^[1-9]\d{0,14}$/.test(text ?? "") ? Number(text) : undefined;
 }
 
-async function decideFind(env: ReviewEnv, id: number, values: URLSearchParams): Promise<Response> {
+/** The tag whose page a find was opened from, unless the tag is gone. */
+function readOrigin(url: URL, tags: Array<Tag>): Origin | undefined {
+	const tag = tags.find((known) => known.tag === url.searchParams.get("tag"));
+	return tag && { ...tag, page: wholeNumber(url.searchParams.get("finds")) ?? 1 };
+}
+
+async function decideFind(
+	url: URL,
+	env: ReviewEnv,
+	id: number,
+	values: URLSearchParams,
+): Promise<Response> {
 	const secondHand = values.get("decision") === "second-hand";
 	const decision = secondHand
 		? "approved"
@@ -118,17 +130,18 @@ async function decideFind(env: ReviewEnv, id: number, values: URLSearchParams): 
 	if (decision === undefined) {
 		return invalid();
 	}
-	const before = await oneFind(env.DB, id);
+	const [before, tags] = await Promise.all([oneFind(env.DB, id), findTags(env.DB)]);
 	if (before === undefined) {
 		return notFound();
 	}
+	const origin = readOrigin(url, tags);
+	const back = origin === undefined ? "/review" : tagAddress(origin.tag, origin.page);
 	if (decision === "rejected" || decision === "adult") {
-		return (await turnDown(env.DB, id, decision)) ? goToNotice("/review", decision) : tooLate();
+		return (await turnDown(env.DB, id, decision)) ? goToNotice(back, decision) : tooLate(back);
 	}
 
 	const { obstacles } = before;
 	const typed = readDetails(values);
-	const tags = await findTags(env.DB);
 	const { details, problems } = checkDetails(typed, tags);
 	const mayList =
 		obstacle(obstacles) === undefined &&
@@ -139,7 +152,7 @@ async function decideFind(env: ReviewEnv, id: number, values: URLSearchParams): 
 		details !== undefined &&
 		(await list(env.DB, [{ id, details, visit: canVisit(obstacles) }], decision, secondHand))
 	) {
-		return goToNotice("/review", decision);
+		return goToNotice(back, decision);
 	}
 	// Reads it again, because something else may have been decided a moment ago.
 	const [find, waiting] = await Promise.all([oneFind(env.DB, id), countWaiting(env.DB)]);
@@ -147,7 +160,7 @@ async function decideFind(env: ReviewEnv, id: number, values: URLSearchParams): 
 		? notFound()
 		: answer(
 				mayList && details === undefined ? 422 : 409,
-				findPage(find, tags, waiting, typed, problems),
+				findPage(find, tags, waiting, origin, typed, problems),
 			);
 }
 
@@ -197,7 +210,7 @@ async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promis
 	const id = /^\/review\/finds\/(\d+)$/.exec(url.pathname)?.[1];
 	if (id !== undefined) {
 		const find = wholeNumber(id);
-		return find === undefined ? notFound() : decideFind(env, find, values);
+		return find === undefined ? notFound() : decideFind(url, env, find, values);
 	}
 	const tag = tagPath.exec(url.pathname)?.[1];
 	if (tag !== undefined) {
@@ -296,15 +309,37 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 			number === undefined ? undefined : oneFind(env.DB, number),
 			findTags(env.DB),
 		]);
-		return find === undefined ? notFound() : answer(200, findPage(find, tags, waiting));
+		return find === undefined
+			? notFound()
+			: answer(200, findPage(find, tags, waiting, readOrigin(url, tags)));
 	}
 	const word = tagPath.exec(url.pathname)?.[1];
 	if (word !== undefined) {
-		const [tags, tagged] = await Promise.all([findTags(env.DB), findTagged(env.DB, word, page)]);
+		const findsPage = wholeNumber(url.searchParams.get("finds")) ?? 1;
+		const [tags, tagged, finds] = await Promise.all([
+			findTags(env.DB),
+			findTagged(env.DB, word, page),
+			waitingFinds(env.DB, findsPage, word),
+		]);
 		const tag = tags.find((known) => known.tag === word);
-		return tag === undefined
-			? notFound()
-			: answer(200, tagPage(tag, tags, tagged, waiting, page, notice));
+		if (tag === undefined) {
+			return notFound();
+		}
+		// The last one on a page may just have been decided, or lost the tag.
+		const elsewhere = new URL(url);
+		if (finds.length === 0 && findsPage > 1) {
+			elsewhere.searchParams.delete("finds");
+		}
+		if (tagged.length === 0 && page > 1) {
+			elsewhere.searchParams.delete("page");
+		}
+		if (elsewhere.search !== url.search) {
+			return goTo(`${elsewhere.pathname}${elsewhere.search}#main`);
+		}
+		return answer(
+			200,
+			tagPage(tag, tags, { tagged, page }, { finds, page: findsPage }, waiting, notice),
+		);
 	}
 	/** The last find on a page may just have been decided, so an empty page leads to the first. */
 	const listPage = <Item>(items: Array<Item>, body: () => string): Response =>

@@ -152,13 +152,21 @@ function howMany(count: number, one: string, many: string): Html {
 	return html`<strong>${plural(count, one, many)}</strong> ${count === 1 ? "is" : "are"} waiting.`;
 }
 
-export function pages(address: string, page: number, hasNext: boolean): Html | false {
+/** Links to the pages before and after. Two lists on one page each need words of their own. */
+export function pages(
+	address: string,
+	page: number,
+	hasNext: boolean,
+	{ word = "page", label = "Pages", at = "" } = {},
+): Html | false {
+	const link = (to: number): string =>
+		`${address}${address.includes("?") ? "&" : "?"}${word}=${to}${at}`;
 	return (
 		(page > 1 || hasNext) &&
-		html`<nav class="pages" aria-label="Pages">
-			${page > 1 && html`<a class="button" href="${address}?page=${page - 1}">Previous</a>`}
+		html`<nav class="pages" aria-label="${label}">
+			${page > 1 && html`<a class="button" href="${link(page - 1)}">Previous</a>`}
 			<span>Page ${page}</span>
-			${hasNext && html`<a class="button" href="${address}?page=${page + 1}">Next</a>`}
+			${hasNext && html`<a class="button" href="${link(page + 1)}">Next</a>`}
 		</nav>`
 	);
 }
@@ -299,7 +307,7 @@ function decideForm(find: Find): Html {
 	</form>`;
 }
 
-const adviceTexts: Record<FindDecision, string> = {
+export const adviceTexts: Record<FindDecision, string> = {
 	approved: "approve",
 	parked: "park as single-game",
 	rejected: "reject",
@@ -371,7 +379,7 @@ export function anyNeedMoreFonts(texts: Array<string | null>): boolean {
 	return needsMoreFonts(texts.join(""));
 }
 
-function findTexts(find: Find): Array<string | null> {
+export function findTexts(find: Find): Array<string | null> {
 	return [
 		find.name,
 		find.details.name,
@@ -530,19 +538,43 @@ function tagBoxes(known: Array<Tag>, typed: TypedDetails, problem: string | unde
 	</fieldset>`;
 }
 
+/** The page of a tag that a find was opened from, and where its list of finds was. */
+export interface Origin {
+	tag: string;
+	label: string;
+	page: number;
+}
+
+/** The page of a tag, with where its two lists are. */
+export function tagAddress(tag: string, finds = 1, page = 1): string {
+	const places = [finds > 1 && `finds=${finds}`, page > 1 && `page=${page}`].filter(Boolean);
+	return `/review/tags/${tag}${places.length > 0 ? `?${places.join("&")}` : ""}`;
+}
+
+/** The page of a find. It leads back to where the find was opened from. */
+export function findAddress(id: number, origin?: Origin): string {
+	const from =
+		origin === undefined
+			? ""
+			: `?tag=${origin.tag}${origin.page > 1 ? `&finds=${origin.page}` : ""}`;
+	return `/review/finds/${id}${from}`;
+}
+
 /** The details of a find, with the form that lists it. */
 export function findPage(
 	find: Find,
 	tags: Array<Tag>,
 	waiting: Waiting,
+	origin?: Origin,
 	typed: TypedDetails = find.details,
 	problems: Problems = {},
 ): string {
+	const address = findAddress(find.id, origin);
 	const { obstacles } = find;
 	const blocked = obstacle(obstacles);
 	const canApprove = hasEvidence(obstacles);
 	const hasProblems = Object.keys(problems).length > 0;
-	const form = html`<form class="form" method="post" action="/review/finds/${find.id}#find">
+	const form = html`<form class="form" method="post" action="${address}#find">
 		${detailField("name", "Name", "As the community writes it", longestName, typed, problems)}
 		<div class="field">
 			<label for="summary">Summary (optional)</label>
@@ -600,6 +632,9 @@ ${typed.summary}</textarea>
 	</form>`;
 	return shell({
 		title: "Edit and decide",
+		lead:
+			origin &&
+			html`<a href="${tagAddress(origin.tag, origin.page)}">Back to the tag ${origin.label}</a>`,
 		notSent: hasProblems,
 		waiting,
 		moreFonts: anyNeedMoreFonts([...findTexts(find), typed.name, typed.summary]),
@@ -612,7 +647,7 @@ ${typed.summary}</textarea>
 			${
 				find.decision === "pending" &&
 				html`<h2>Or leave it out</h2>
-					<form class="review-actions" method="post" action="/review/finds/${find.id}">
+					<form class="review-actions" method="post" action="${address}">
 						${turnDownButtons(find)}
 					</form>`
 			}

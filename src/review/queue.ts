@@ -12,6 +12,8 @@ import type { TypedDetails } from "./details.ts";
 import type { Advice } from "./prepared.ts";
 import { findPrepared } from "./prepared.ts";
 
+import { tagsOfFinds } from "./tags.ts";
+
 export const pageSize = 25;
 
 /** Possible duplicates shown for one find. */
@@ -284,16 +286,22 @@ async function withDetails(db: D1Database, finds: Array<PlainFind>): Promise<Arr
 /**
  * The finds that wait for a decision. Those to approve come first, then others that are prepared,
  * and then the rest. Among each, those that several communities mention lead, then the oldest.
+ * With a tag, only the finds that have it.
  */
-export async function waitingFinds(db: D1Database, page: number): Promise<Array<Find>> {
+export async function waitingFinds(
+	db: D1Database,
+	page: number,
+	tag: string | null = null,
+): Promise<Array<Find>> {
 	const { results } = await db
 		.prepare(
 			`${findColumns} WHERE find.decision = 'pending' AND NOT ${isFilteredFind("find.id")}
+			AND (?3 IS NULL OR find.id IN (SELECT find FROM (${tagsOfFinds}) WHERE tag = ?3))
 			ORDER BY (
 				SELECT iif(advice = 'approved', 2, 1) FROM prepared_finds WHERE candidate_id = find.id
-			) DESC, ${mentionedBySeveral} DESC, find.found_at, find.id LIMIT ? OFFSET ?`,
+			) DESC, ${mentionedBySeveral} DESC, find.found_at, find.id LIMIT ?1 OFFSET ?2`,
 		)
-		.bind(pageSize, (page - 1) * pageSize)
+		.bind(pageSize, (page - 1) * pageSize, tag)
 		.all<PlainFind>();
 	return withDetails(db, results);
 }

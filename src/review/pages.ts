@@ -183,14 +183,15 @@ export function outside(address: string): Html {
 		: html`<a class="address" href="${address}" rel="noreferrer noopener">${address}</a>`;
 }
 
-export function title(name: string | null, language: string | null = null, address?: string): Html {
-	const text = name === null ? "No name given" : html`<bdi>${name}</bdi>`;
-	return html`<h3
-		${needsMoreFonts(name ?? "") && html` class="other-script"`}
-		${name !== null && language !== null && html` lang="${language}"`}
-	>
-		${address === undefined ? text : html`<a href="${address}">${text}</a>`}
-	</h3>`;
+export function title(name: string | null, language: string | null = null): Html {
+	return name === null
+		? html`<h3>No name given</h3>`
+		: html`<h3
+				${needsMoreFonts(name) && html` class="other-script"`}
+				${language !== null && html` lang="${language}"`}
+			>
+				<bdi>${name}</bdi>
+			</h3>`;
 }
 
 function named(name: string, language: string | null): Html {
@@ -306,14 +307,14 @@ function decideForm(find: Find): Html {
 	</form>`;
 }
 
-const adviceTexts: Record<FindDecision, string> = {
+export const adviceTexts: Record<FindDecision, string> = {
 	approved: "approve",
 	parked: "park as single-game",
 	rejected: "reject",
 	adult: "mark as adult content",
 };
 
-export function adviceLine({ advice }: Find): Html | false {
+function adviceLine({ advice }: Find): Html | false {
 	return (
 		advice !== null &&
 		html`<p>

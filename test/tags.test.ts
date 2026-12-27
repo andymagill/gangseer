@@ -300,7 +300,10 @@ describe("the waiting finds of a tag", () => {
 		const body = await read("/review/tags/racing");
 		expect(names(body)).toEqual(["Drum", "Find 2", "Find 3", "Find 4"]);
 		expect(names(body)).toEqual(queue(await read("/review")));
-		expect(body).toContain('<a href="/review/finds/2?tag=racing"><bdi>Find 2</bdi></a>');
+		expect(body).toContain('<a class="cartridge" href="/review/finds/2?tag=racing">');
+		expect(body.replaceAll(/<[^>]*>/g, "").replaceAll(/\s+/g, " ")).toContain(
+			"Find 2 https://f2.example Recommended: reject. Quiet.",
+		);
 		expect(body).toContain("1 listing and 4 waiting finds.");
 		expect(names(await read("/review/tags/simulation"))).toEqual(["Drum"]);
 	});

@@ -97,7 +97,8 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 - On hover, the name gets a line under it and the shell gets lighter. The focus ring goes around the whole card.
 - A picked card has the selected color and sits in a slot, which hides the contacts and says "Picked".
 - Use the card where the tags are what the page is about and there is something to say about each, such as on the Tags page in the review area. Use the plain tag where tags are choices or details beside something else, or where there can be dozens, such as the filters above the list.
-- `tagCard` in `src/tag-card.ts` makes one, for a list with the class `cartridges`. The shape is our own and drawn with CSS. Don't make it look like the cartridge of a real console, and don't add a logo.
+- The waiting finds on the page of a tag are cartridges too. Below the plate are the address, as plain text, and the recommendation. A cartridge has room for a few short lines and no buttons.
+- `tagCard` in `src/tag-card.ts` makes one for a tag, and `cartridge` one with other lines, for a list with the class `cartridges`. The shape is our own and drawn with CSS. Don't make it look like the cartridge of a real console, and don't add a logo.
 
 **Text page.** One panel with lines of at most 42 rem, for pages that people read from top to bottom, such as the one about the crawler.
 

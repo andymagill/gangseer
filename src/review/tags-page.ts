@@ -2,18 +2,16 @@ import { plural } from "../communities/format.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import type { Fact } from "../tag-card.ts";
-import { tagCard } from "../tag-card.ts";
+import { cartridge, tagCard } from "../tag-card.ts";
 import {
-	adviceLine,
+	adviceTexts,
 	anyNeedMoreFonts,
 	delay,
 	findAddress,
 	findTexts,
-	outside,
 	pages,
 	shell,
 	tagAddress,
-	title,
 } from "./pages.ts";
 import type { Find, Waiting } from "./queue.ts";
 import { pageSize } from "./queue.ts";
@@ -134,6 +132,26 @@ function tickListing({ id, name, summary, language, status }: Tagged): Html {
 	</li>`;
 }
 
+/** A find as a cartridge, with what it takes to pick the ones to look at. */
+function findCard({ name, url, details, advice }: Find, href: string): Html {
+	return cartridge({
+		href,
+		label: details.name || name || "No name given",
+		language: details.language || null,
+		lines: [
+			html`<span class="cartridge-line address">${url ?? "No address, known only by name"}</span>`,
+			...(advice === null
+				? []
+				: [
+						html`<span class="cartridge-line"
+							><strong>Recommended: ${adviceTexts[advice.decision]}.</strong>
+							<span dir="auto">${advice.reason}</span></span
+						>`,
+					]),
+		],
+	});
+}
+
 /** The finds in the queue that have the tag, each with a link to decide about it. */
 function findsPanel(tag: Tag, finds: Array<Find>, page: number, listingsPage: number): Html {
 	return html`<section class="panel" aria-labelledby="waiting">
@@ -141,23 +159,8 @@ function findsPanel(tag: Tag, finds: Array<Find>, page: number, listingsPage: nu
 		${
 			finds.length === 0
 				? html`<p>No find with this tag is waiting.</p>`
-				: html`<ul class="short-finds">
-						${finds.map(
-							(find) =>
-								html`<li class="review-item">
-									${title(
-										find.details.name || find.name,
-										find.details.language || null,
-										findAddress(find.id, { ...tag, page }),
-									)}
-									${
-										find.url === null
-											? html`<p>No address, known only by name</p>`
-											: html`<p>${outside(find.url)}</p>`
-									}
-									${adviceLine(find)}
-								</li>`,
-						)}
+				: html`<ul class="cartridges">
+						${finds.map((find) => html`<li>${findCard(find, findAddress(find.id, { ...tag, page }))}</li>`)}
 					</ul>`
 		}
 		${

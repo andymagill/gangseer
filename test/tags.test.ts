@@ -344,7 +344,7 @@ describe("the waiting finds of a tag", () => {
 	});
 
 	it("have pages apart from those of the listings", async () => {
-		await addFinds(2, 27);
+		await addFinds(2, 26);
 		await run(`WITH RECURSIVE more(id) AS (SELECT 10 UNION ALL SELECT id + 1 FROM more WHERE id < 120)
 			INSERT INTO communities (id, name, evidence, status)
 			SELECT id, 'More ' || id, 'second-hand', 'hidden' FROM more`);
@@ -354,30 +354,30 @@ describe("the waiting finds of a tag", () => {
 		expect(first).toContain('href="/review/tags/racing?finds=2#waiting"');
 		expect(first).toContain('href="/review/tags/racing?page=2#split"');
 		const second = await read("/review/tags/racing?finds=2&page=2");
-		expect(names(second)).toEqual(["Find 26", "Find 27"]);
+		expect(names(second)).toEqual(["Find 25", "Find 26"]);
 		expect(second).toContain('href="/review/tags/racing?page=2&amp;finds=1#waiting"');
 		expect(second).toContain('href="/review/tags/racing?finds=2&amp;page=1#split"');
-		expect(second).toContain('href="/review/finds/f26.example?tag=racing&amp;finds=2"');
+		expect(second).toContain('href="/review/finds/f25.example?tag=racing&amp;finds=2"');
 	});
 
 	it("lead back to the page of the tag once decided", async () => {
-		await addFinds(2, 27);
-		const page = await read("/review/finds/26?tag=racing&finds=2");
+		await addFinds(2, 26);
+		const page = await read("/review/finds/25?tag=racing&finds=2");
 		expect(page).toContain('<a href="/review/tags/racing?finds=2">Back to the tag Racing</a>');
 		expect(
-			page.match(/action="\/review\/finds\/f26\.example\?tag=racing&amp;finds=2/g),
+			page.match(/action="\/review\/finds\/f25\.example\?tag=racing&amp;finds=2/g),
 		).toHaveLength(2);
 
 		const back = "/review/tags/racing?finds=2&done=";
-		expect(await decide(26, "approved")).toBe(`${back}approved#main`);
-		expect(await decide(27, "rejected")).toBe(`${back}rejected#main`);
+		expect(await decide(25, "approved")).toBe(`${back}approved#main`);
+		expect(await decide(26, "rejected")).toBe(`${back}rejected#main`);
 		// Both were the last on their page, so the first one says what happened.
 		const response = await exports.default.fetch(
 			new Request(`${site}${back}rejected`, { headers: { Cookie: cookie }, redirect: "manual" }),
 		);
 		expect(response.headers.get("Location")).toBe("/review/tags/racing?done=rejected#main");
 		// A second press changes nothing, and leads back too.
-		const late = await decide(27, "rejected");
+		const late = await decide(26, "rejected");
 		expect(late).toContain("409");
 		expect(late).toContain('href="/review/tags/racing?finds=2">Back');
 	});

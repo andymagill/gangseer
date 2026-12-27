@@ -11,7 +11,8 @@ import type { TagName } from "./topics.ts";
 import { findTagsOf } from "./topics.ts";
 import { calculateSignals, findStatus } from "./signals.ts";
 
-export const pageSize = 25;
+/** Cards are in one to four columns, and this fills the last row in each case. */
+export const pageSize = 24;
 
 /**
  * Whether a community has numbers. Before its first reading, "soon" means that the crawler is on and

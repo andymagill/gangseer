@@ -16,7 +16,8 @@ import { findPrepared } from "./prepared.ts";
 
 import { tagsOfFinds } from "./tags.ts";
 
-export const pageSize = 25;
+/** Cards are in one to four columns, and this fills the last row in each case. */
+export const pageSize = 24;
 
 /** Possible duplicates shown for one find. */
 const duplicatesShown = 5;

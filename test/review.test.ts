@@ -452,9 +452,9 @@ describe("the queue", () => {
 		const first = await (await get("/review")).text();
 		const second = await (await get("/review?page=2")).text();
 		expect(first).toContain('href="/review?page=2"');
-		expect(first).toContain("Pile 22.");
-		expect(first).not.toContain("Pile 23.");
-		expect(second).toContain("Pile 23.");
+		expect(first).toContain("Pile 21.");
+		expect(first).not.toContain("Pile 22.");
+		expect(second).toContain("Pile 22.");
 		expect(second).toContain('href="/review?page=1"');
 		expect(second).not.toContain("page=3");
 		const beyond = await get("/review?page=999999999999999");

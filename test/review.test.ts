@@ -105,6 +105,7 @@ beforeEach(async () => {
 		"checks",
 		"mentions",
 		"community_tags",
+		"community_links",
 		"detail_sources",
 		"communities",
 	];
@@ -1549,5 +1550,49 @@ describe("the tags that a find got by itself", () => {
 		expect(await firstFind()).not.toContain("No sign of a play style");
 		await run("DELETE FROM tags WHERE group_name = 'Play style'");
 		expect(await firstFind()).not.toContain("play style");
+	});
+});
+
+const waits = async (): Promise<boolean> => {
+	const body = await (await get("/review")).text();
+	return [...inQueue(body), ...tickedOn(body).map(String)].includes("4");
+};
+
+describe("a find that is a place of a listing", () => {
+	beforeEach(async () => {
+		await run(`INSERT INTO candidates (id, url, url_key, name, source_id, found_at) VALUES
+			(4, 'https://discord.gg/harbor', 'discord.gg/harbor', 'Harbor chat', 1, 1700000000)`);
+		await prepare(4);
+	});
+
+	it("leaves the queue by itself, and comes back when that no longer holds", async () => {
+		expect(await waits()).toBe(true);
+		await run(`INSERT INTO community_links (community_id, url, kind)
+			VALUES (1, 'https://www.discord.gg/harbor/', 'chat')`);
+		expect(await waits()).toBe(false);
+		expect(await textOf(4)).toContain("It belongs to a community that is listed already");
+		await run("UPDATE communities SET status = 'hidden' WHERE id = 1");
+		expect(await waits()).toBe(true);
+		await run("UPDATE communities SET status = 'listed' WHERE id = 1");
+		expect(await waits()).toBe(false);
+		await run("DELETE FROM community_links");
+		expect(await waits()).toBe(true);
+	});
+
+	it("can't be approved from a page that was opened before", async () => {
+		await run(`INSERT INTO community_links (community_id, url, kind)
+			VALUES (1, 'https://discord.gg/harbor', 'chat')`);
+		await post("/review/finds/4", { ...details, decision: "approved" });
+		await approveTicked([4], Math.floor(Date.now() / 1000) + 10);
+		expect((await row("candidates", "id = 4"))?.["decision"]).toBe("pending");
+		expect(await count("communities")).toBe(1);
+	});
+
+	it("can't be approved while the listing is taken down", async () => {
+		await run(`INSERT INTO community_links (community_id, url, kind)
+			VALUES (1, 'https://discord.gg/harbor', 'chat')`);
+		await run("UPDATE communities SET status = 'removed' WHERE id = 1");
+		expect(await waits()).toBe(false);
+		expect(await textOf(4)).toContain("We took this community down");
 	});
 });

@@ -1,3 +1,5 @@
+import type { Link } from "./community.ts";
+import { findLinks } from "./community.ts";
 import type { Credit } from "./credits.ts";
 import { findCredits } from "./credits.ts";
 import type { Filters } from "./filters.ts";
@@ -43,6 +45,7 @@ export interface SecondHandList {
 
 export interface SecondHandDetails
 	extends Omit<SecondHandGroup, "heard" | "heardFromOthers">, Topics {
+	links: Array<Link>;
 	mentions: Array<Mention>;
 	credits: Array<Credit>;
 }
@@ -164,8 +167,10 @@ export async function findSecondHandGroups(
 		offset,
 		filters.q,
 	);
+	const ids = groups.map(({ id }) => id);
 	const credits = await findCredits(db, {
-		listings: groups.map(({ id }) => id),
+		listings: ids,
+		linksOf: filters.platform === undefined ? [] : ids,
 		named: groups.map(({ heard }) => heard.id),
 	});
 	return { total, groups, credits };
@@ -199,11 +204,12 @@ export async function findSecondHandGroup(
 				AND id IN (SELECT group_id FROM (${recentlyHeard("community_id = ?")}))`,
 		)
 		.bind(id, id, today)
-		.first<Omit<SecondHandDetails, "mentions" | "credits" | keyof Topics>>();
+		.first<Omit<SecondHandDetails, "links" | "mentions" | "credits" | keyof Topics>>();
 	if (group === null) {
 		return null;
 	}
-	const [mentions, topics] = await Promise.all([
+	const [links, mentions, topics] = await Promise.all([
+		findLinks(db, id),
 		db
 			.prepare(
 				`SELECT id, slug, name, language, how, last_seen_day AS day
@@ -217,7 +223,8 @@ export async function findSecondHandGroup(
 	]);
 	const credits = await findCredits(db, {
 		listings: [id],
+		linksOf: [id],
 		named: mentions.results.map((mention) => mention.id),
 	});
-	return { ...group, mentions: mentions.results, credits, ...topics };
+	return { ...group, links, mentions: mentions.results, credits, ...topics };
 }

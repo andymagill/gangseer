@@ -2,6 +2,7 @@ import { readStatusSettings } from "../settings.ts";
 import type { Credit } from "./credits.ts";
 import { findCredits } from "./credits.ts";
 import { findReadings } from "./history.ts";
+import { platformOf } from "./platforms.ts";
 import type { Community } from "./query.ts";
 import { readingState, shown } from "./query.ts";
 import type { Average, Week } from "./readings.ts";
@@ -16,6 +17,28 @@ import { findTopics } from "./topics.ts";
 export interface Link {
 	url: string;
 	kind: "site" | "forum" | "wiki" | "chat" | "other";
+	/** What it is on, as the platform filter calls it. */
+	platform: string;
+}
+
+/** Every place of a listing that the site may show, starting with its own address. */
+export async function findLinks(db: D1Database, id: number): Promise<Array<Link>> {
+	const { results } = await db
+		.prepare(
+			`SELECT known.url, coalesce(kind, 'site') AS kind, ${platformOf("known.url_key")} AS platform
+			FROM (
+				SELECT url, url_key, 1 AS isMain FROM communities WHERE id = ?1 AND url_key IS NOT NULL
+				UNION ALL SELECT url, url_key, 0 FROM community_links
+				WHERE community_id = ?1
+					AND (source_id IS NULL OR source_id IN (SELECT id FROM sources WHERE can_display = 1))
+					AND url_key IS NOT (SELECT url_key FROM communities WHERE id = ?1)
+			) AS known
+			LEFT JOIN community_links ON community_id = ?1 AND community_links.url_key = known.url_key
+			GROUP BY known.url_key ORDER BY max(isMain) DESC, kind, known.url`,
+		)
+		.bind(id)
+		.all<Link>();
+	return results;
 }
 
 export interface CommunityDetails extends Omit<Community, "postsPerDay">, Topics {
@@ -92,15 +115,7 @@ export async function findCommunity(
 	}
 
 	const [links, topics, mentioned, history, reaches, settings] = await Promise.all([
-		db
-			.prepare(
-				`SELECT url, kind FROM community_links
-				LEFT JOIN sources ON sources.id = source_id
-				WHERE community_id = ? AND (source_id IS NULL OR can_display = 1)
-				ORDER BY kind, url`,
-			)
-			.bind(id)
-			.all<Link>(),
+		findLinks(db, id),
 		findTopics(db, id),
 		findMentionedBy(db, id, today),
 		findReadings(db, [id], today),
@@ -110,7 +125,8 @@ export async function findCommunity(
 
 	const credits = await findCredits(db, {
 		listings: [id, ...mentioned.map((group) => group.id)],
-		linksOf: id,
+		linksOf: [id],
+		foundedOf: [id],
 	});
 	const readings = history.get(id) ?? [];
 	const heldUntil = totalHeldUntil(community);
@@ -118,7 +134,7 @@ export async function findCommunity(
 	const signals = calculateSignals(community, readings, average);
 	return {
 		...community,
-		links: links.results,
+		links,
 		...topics,
 		mentioned,
 		credits,

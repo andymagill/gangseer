@@ -746,7 +746,9 @@ describe("what a person set", () => {
 			founded_year: 1998,
 		});
 		await run("INSERT INTO community_games VALUES (1, 2)");
-		await run("INSERT INTO community_links VALUES (1, 'https://chat.tin.example/', 'chat', NULL)");
+		await run(
+			"INSERT INTO community_links (community_id, url, kind, source_id) VALUES (1, 'https://chat.tin.example/', 'chat', NULL)",
+		);
 		await saveVisit(db, 1, everything, [], 1, today);
 		await writeSummaries(db, [1], true, today);
 		expect(await community()).toMatchObject({

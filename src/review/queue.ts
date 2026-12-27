@@ -1,3 +1,4 @@
+import { attachedTo } from "../communities/places.ts";
 import type { Legal } from "../legal.ts";
 import type { LeadMentions } from "../discovery/mentions.ts";
 import { findLeadMentions, isLeftOut, mentionedBySeveral } from "../discovery/mentions.ts";
@@ -135,7 +136,11 @@ export async function countWaiting(db: D1Database): Promise<Waiting> {
 				SELECT count(*) AS n FROM looks JOIN candidates ON candidates.id = candidate_id
 				WHERE ${isFiltered} AND decision = 'pending'
 			)
-			SELECT (SELECT count(*) FROM candidates WHERE decision = 'pending') - n AS finds, n AS filtered,
+			SELECT (
+					SELECT count(*) FROM candidates
+					WHERE decision = 'pending' AND NOT ${isFilteredFind("candidates.id")}
+						AND ${attachedTo("candidates.url_key")} IS NULL
+				) AS finds, n AS filtered,
 				(SELECT count(*) FROM reports) AS reports, ${heldCount} AS held
 			FROM filtered`,
 		)
@@ -314,7 +319,8 @@ async function withDetails(db: D1Database, finds: Array<PlainFind>): Promise<Arr
 /**
  * The finds that wait for a decision. Those to approve come first, then others that are prepared,
  * and then the rest. Among each, those that several communities mention lead, then the oldest.
- * With a tag, only the finds that have it, and never those in `without`.
+ * With a tag, only the finds that have it, and never those in `without`. A place of a listing isn't
+ * among them, because its community already said whose it is.
  */
 export async function waitingFinds(
 	db: D1Database,
@@ -324,6 +330,7 @@ export async function waitingFinds(
 	const { results } = await db
 		.prepare(
 			`${findColumns} WHERE find.decision = 'pending' AND NOT ${isFilteredFind("find.id")}
+			AND ${attachedTo("find.url_key")} IS NULL
 			AND find.id NOT IN (SELECT value FROM json_each(?4))
 			AND (?3 IS NULL OR find.id IN (SELECT find FROM (${tagsOfFinds}) WHERE tag = ?3))
 			ORDER BY (

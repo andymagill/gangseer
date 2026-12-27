@@ -1,5 +1,6 @@
 import { readLegal } from "../legal.ts";
 import { addressKey, isPublicAddress, parseAddress } from "../address.ts";
+import { attachedTo } from "../communities/places.ts";
 import { tagByName } from "./find-tags.ts";
 import { isFilteredFind } from "./looks.ts";
 
@@ -21,12 +22,14 @@ export interface Lead {
 
 /**
  * SQL for how many more leads the queue has room for, so that it never holds more than a person can
- * review. Empty without the setting, which means no limit. What the filter dropped doesn't count.
+ * review. Empty without the setting, which means no limit. What the filter dropped doesn't count, and
+ * neither does a place of a listing.
  */
 const room = (): string => `(
 	SELECT max(0, CAST(value AS INTEGER) - (
 		SELECT count(*) FROM candidates
 		WHERE decision = 'pending' AND NOT ${isFilteredFind("candidates.id")}
+			AND ${attachedTo("candidates.url_key")} IS NULL
 	)) FROM settings WHERE name = 'discovery_most_waiting'
 )`;
 
@@ -36,8 +39,8 @@ export async function hasRoom(db: D1Database): Promise<boolean> {
 
 /**
  * Saves the leads that are new, as far as there is room, and returns how many there were. One that
- * is already listed, waiting, turned down, parked or removed is left out, and so is anything that
- * isn't a public web address.
+ * is already listed, attached to a listing, waiting, turned down, parked or removed is left out, and
+ * so is anything that isn't a public web address.
  */
 export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number): Promise<number> {
 	const rows = leads.flatMap(
@@ -74,6 +77,7 @@ export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number)
 				AND NOT EXISTS (
 					SELECT 1 FROM removals WHERE url_key = lead.value ->> 'key' AND status <> 'rejected'
 				)
+				AND ${attachedTo("lead.value ->> 'key'")} IS NULL
 			LIMIT coalesce(${room()}, -1)
 			ON CONFLICT DO NOTHING
 			RETURNING id`,

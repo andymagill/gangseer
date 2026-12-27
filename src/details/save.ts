@@ -1,3 +1,5 @@
+import { addressKey } from "../address.ts";
+import { countMentionsOfPlaces } from "../discovery/mentions.ts";
 import { fillable, ownSource } from "./listings.ts";
 import type { Found } from "./page.ts";
 import type { Detail } from "./score.ts";
@@ -112,12 +114,13 @@ export async function saveVisit(
 				.bind(id, JSON.stringify(links)),
 			db
 				.prepare(
-					`INSERT INTO community_links (community_id, url, kind, source_id)
-					SELECT ?1, value ->> 'url', value ->> 'kind', ${ownSource} FROM json_each(?2)
+					`INSERT INTO community_links (community_id, url, url_key, kind, source_id)
+					SELECT ?1, value ->> 'url', value ->> 'key', value ->> 'kind', ${ownSource} FROM json_each(?2)
 					WHERE 'links' IN ${mayFill}
 					ON CONFLICT DO NOTHING`,
 				)
-				.bind(id, JSON.stringify(links)),
+				.bind(id, JSON.stringify(links.map((link) => ({ ...link, key: addressKey(link.url) })))),
+			countMentionsOfPlaces(db, id),
 		);
 	}
 	if (statements.length > 0) {

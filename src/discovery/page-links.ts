@@ -30,6 +30,11 @@ export interface SortedLinks {
 	groups: Array<LinkedGroup>;
 }
 
+/** Whether an address looks like a community on a Lemmy server, which can have any domain. */
+function isOnLemmy(url: URL): boolean {
+	return /^\/c\/[^/@]+\/?$/.test(url.pathname) && url.search === "";
+}
+
 const longestAddress = 500;
 const longestText = 200;
 /** More than a real front page has. They keep a page made to be slow, or to sell links, in check. */
@@ -107,7 +112,7 @@ const everydayWords = new Set(
 	plain(
 		`discord telegram whatsapp line kakaotalk reddit subreddit steam facebook group groups server
 		servers chat channel channels community official invite invitation join us our the to on in a at of
-		come talk with now here link links click visit website site web homepage home page forum forums
+		lemmy come talk with now here link links click visit website site web homepage home page forum forums
 		wiki live online members
 		unser unsere der zum auf beitreten gruppe seite webseite
 		notre nos le la rejoindre rejoignez nous serveur sur groupe officiel site
@@ -208,17 +213,20 @@ function sortPlatform(
 /**
  * Sorts the links on a community's front page into its own places and other groups. Everything else
  * is left out: the rest of its own site, and what is clearly no community. When it can't tell whose
- * place a link leads to, it doesn't count it as the community's own.
+ * place a link leads to, it doesn't count it as the community's own. A page without any link is
+ * blank, such as one that needs scripts, and says nothing about the community.
  */
 export async function sortLinks(
 	page: Pick<Page, "url" | "text">,
 	community: { url: URL; name: string },
-): Promise<SortedLinks> {
+): Promise<SortedLinks & { isBlank: boolean }> {
 	const domain = ownDomain(community.url);
 	const wikis: Array<string> = [];
+	const onLemmy = new Map<string, OwnPlace>();
 	const platforms = new Map<string, PlatformGroups>();
 	const sites = new Map<string, LinkedGroup>();
-	for (const { url, text, vouched } of await readLinks(page)) {
+	const links = await readLinks(page);
+	for (const { url, text, vouched } of links) {
 		const site = siteOf(url);
 		const group = platformGroup(url);
 		if (group !== undefined) {
@@ -233,6 +241,10 @@ export async function sortLinks(
 				url.hash = "";
 				wikis.push(url.href);
 			}
+		} else if (isOnLemmy(url) && namesOnly(text, community.name)) {
+			// Any domain can have such an address, so it has to say whose it is.
+			url.hash = "";
+			onLemmy.set(addressKey(url.href) ?? url.href, { url: url.href, kind: "other" });
 		} else if (
 			vouched &&
 			!isNoCommunity(url) &&
@@ -258,8 +270,10 @@ export async function sortLinks(
 	return {
 		own: [
 			...(wiki === undefined ? [] : [{ url: wiki, kind: "wiki" as const }]),
+			...onLemmy.values(),
 			...sorted.flatMap(({ own }) => own),
 		],
+		isBlank: links.length === 0,
 		// There, what members posted can't be told from what the community itself links to.
 		groups: isOnSharedSite
 			? []

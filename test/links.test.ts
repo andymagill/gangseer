@@ -418,26 +418,88 @@ describe("a community's own places", () => {
 		await look(text);
 		const link = { community_id: 1, source_id: 1 };
 		expect(await links()).toEqual([
-			{ ...link, url: "https://discord.gg/tin", kind: "chat" },
-			{ ...link, url: "https://tin.example/wiki/", kind: "wiki" },
-			{ ...link, url: "https://www.reddit.com/r/tin", kind: "other" },
+			{ ...link, url: "https://discord.gg/tin", url_key: "discord.gg/tin", kind: "chat" },
+			{ ...link, url: "https://tin.example/wiki/", url_key: "tin.example/wiki", kind: "wiki" },
+			{ ...link, url: "https://www.reddit.com/r/tin", url_key: "reddit.com/r/tin", kind: "other" },
 		]);
 		expect(await leads()).toEqual([]);
 	});
 
-	it("are replaced when the page has a new one, but not those from elsewhere", async () => {
-		await run("INSERT INTO community_links VALUES (1, 'https://t.me/byhand', 'chat', NULL)");
-		await run("INSERT INTO community_links VALUES (1, 'https://tin.example/wiki', 'wiki', 2)");
+	it("go when the page no longer has them, but not those from elsewhere", async () => {
+		await run(
+			"INSERT INTO community_links (community_id, url, kind, source_id) VALUES (1, 'https://t.me/byhand', 'chat', NULL)",
+		);
+		await run(
+			"INSERT INTO community_links (community_id, url, kind, source_id) VALUES (1, 'https://tin.example/wiki', 'wiki', 2)",
+		);
 		await look(text);
 		await look(page('<a href="https://discord.gg/newer">Discord</a>'));
 		expect((await links()).map(({ url }) => url)).toEqual([
 			"https://discord.gg/newer",
 			"https://t.me/byhand",
 			"https://tin.example/wiki",
-			"https://www.reddit.com/r/tin",
 		]);
+		// A page without any link may just need scripts.
 		await look(page());
-		expect(await links()).toHaveLength(4);
+		expect(await links()).toHaveLength(3);
+		await look(page('<a href="/rules">Rules</a>'));
+		expect((await links()).map(({ url }) => url)).toEqual([
+			"https://t.me/byhand",
+			"https://tin.example/wiki",
+		]);
+	});
+
+	it("go when filling in details saved the same chat", async () => {
+		await run("INSERT INTO sources (id, name, can_display) VALUES (3, 'Gangseer', 1)");
+		await run(`INSERT INTO community_links (community_id, url, kind, source_id) VALUES
+			(1, 'https://discord.gg/tin', 'chat', 3), (1, 'https://tin.example/wiki/', 'wiki', 3)`);
+		await look(text);
+		expect(await links()).toHaveLength(3);
+		await look(page('<a href="/rules">Rules</a>'));
+		expect((await links()).map(({ url }) => url)).toEqual(["https://tin.example/wiki/"]);
+	});
+
+	it("include a community on a Lemmy server, when the link names this one", async () => {
+		await look(
+			page(
+				'<a href="https://lemmy.example/c/tin">Tin Lantern on Lemmy</a>',
+				'<a href="https://other-lemmy.example/c/fog">Foggy Compass</a>',
+				'<a href="https://third-lemmy.example/c/kettle">Lemmy</a>',
+			),
+		);
+		expect((await links()).map(({ url }) => url)).toEqual(["https://lemmy.example/c/tin"]);
+		expect((await leads()).map(({ url }) => url)).toEqual([
+			"https://other-lemmy.example/c/fog",
+			"https://third-lemmy.example/c/kettle",
+		]);
+	});
+
+	it("count who linked to them before and after as linking to the listing", async () => {
+		const other = '<a href="https://discord.gg/tin">The Lantern chat</a>';
+		await look(page(other), 2);
+		expect(await leads()).toHaveLength(1);
+		await look(text, 1);
+		const heard = { community_id: 1, mentioned_by: 2, how: "link", source_id: null };
+		expect(await rows("SELECT * FROM mentions")).toEqual([{ ...heard, last_seen_day: today }]);
+		await look(page(other), 2, now + 3 * 86_400);
+		expect(await rows("SELECT * FROM mentions")).toEqual([{ ...heard, last_seen_day: today + 3 }]);
+		expect(await leads()).toHaveLength(1);
+	});
+
+	it("are never attached to a second listing", async () => {
+		await look(text, 1);
+		await look(page('<a href="https://discord.gg/tin">Copper Kettle Discord</a>'), 2);
+		expect(await rows("SELECT * FROM community_links WHERE community_id = 2")).toEqual([]);
+	});
+
+	it("stay away with a community that was taken down", async () => {
+		await look(text, 1);
+		await run("UPDATE communities SET status = 'removed' WHERE id = 1");
+		await look(page('<a href="https://discord.gg/tin">Discord</a>'), 2);
+		await look(page('<a href="https://www.reddit.com/r/tin/">The Lantern</a>'), 2);
+		expect(await rows("SELECT * FROM community_links WHERE community_id = 2")).toEqual([]);
+		expect(await leads()).toEqual([]);
+		expect(await rows("SELECT * FROM mentions")).toEqual([]);
 	});
 
 	it("are left as a person corrected them", async () => {

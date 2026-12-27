@@ -1,6 +1,6 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { beforeAll, describe, expect, inject, it } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vite-plus/test";
 import { addressKey } from "../src/address.ts";
 import { findFilterOptions } from "../src/communities/filter-options.ts";
 import { listAddress, readFilters } from "../src/communities/filters.ts";
@@ -121,6 +121,99 @@ describe("the platform filter", () => {
 		await db.prepare("UPDATE communities SET status = 'hidden' WHERE url LIKE '%discord%'").run();
 		expect((await findFilterOptions(db, today)).platforms).not.toContain("discord");
 		await db.prepare("UPDATE communities SET status = 'listed'").run();
+	});
+});
+
+const attach = (id: number, url: string, kind: string, source: number | null = null) =>
+	db
+		.prepare("INSERT INTO community_links (community_id, url, kind, source_id) VALUES (?, ?, ?, ?)")
+		.bind(id, url, kind, source)
+		.run();
+const heardOf = async (query: string): Promise<number> =>
+	(await findSecondHandGroups(db, read(`evidence=second-hand&${query}`), today, 50)).total;
+
+describe("a listing with several places", () => {
+	beforeAll(async () => {
+		await db.batch([
+			db.prepare("DELETE FROM community_links"),
+			db.prepare(`INSERT INTO sources (id, name, credit_text, can_display) VALUES
+				(71, 'Open', 'Places by Open', 1), (72, 'Closed', 'Never shown', 0)`),
+		]);
+		// Its own site, with a Discord, a Telegram chat and two subreddits.
+		await attach(5, "https://discord.com/invite/harbor", "chat", 71);
+		await attach(5, "https://t.me/harbor", "chat");
+		await attach(5, "https://www.reddit.com/r/harbor/", "other");
+		await attach(5, "https://www.reddit.com/r/harbor_trade", "other");
+		await attach(5, "https://line.me/ti/g2/harbor", "chat", 72);
+		// A Steam group with a Lemmy community and a wiki on a domain of its own.
+		await attach(1, "https://lemmy.example/c/harbor", "other");
+		await attach(1, "https://wiki.harbor.example/", "wiki");
+		// A second-hand subreddit with a Facebook group.
+		await attach(12, "https://www.facebook.com/groups/harbor", "other");
+	});
+
+	afterAll(async () => {
+		await db.prepare("DELETE FROM community_links").run();
+	});
+
+	it("is found under each of them, once in each list", async () => {
+		expect(await countOf("platform=discord")).toBe(1);
+		expect(await countOf("platform=telegram")).toBe(1);
+		expect(await countOf("platform=reddit")).toBe(1);
+		expect(await countOf("platform=lemmy")).toBe(3);
+		expect(await countOf("platform=steam")).toBe(2);
+		expect(await countOf("platform=own")).toBe(7);
+		expect(await heardOf("platform=facebook")).toBe(2);
+		expect(await heardOf("platform=reddit")).toBe(2);
+	});
+
+	it("isn't found by a source that may not be displayed", async () => {
+		expect(await countOf("platform=line")).toBe(0);
+	});
+
+	it("is found together with a search and other filters, and in any order", async () => {
+		expect(await countOf("platform=discord&q=group+5&language=en&sort=name")).toBe(1);
+		expect(await countOf("platform=discord&q=group+1")).toBe(0);
+		expect(await countOf("platform=reddit&language=de")).toBe(0);
+	});
+
+	it("puts a platform in the menu that only a place is on", async () => {
+		const offered = async () => (await findFilterOptions(db, today)).platforms;
+		await db.prepare("UPDATE communities SET status = 'hidden' WHERE id BETWEEN 12 AND 20").run();
+		expect((await offered()).toSorted()).toEqual([
+			"discord",
+			"lemmy",
+			"own",
+			"reddit",
+			"steam",
+			"telegram",
+		]);
+		await db.prepare("UPDATE communities SET status = 'listed'").run();
+	});
+
+	it("credits the source of a place when that is what found it", async () => {
+		expect(await open("/communities?platform=discord")).toContain("Places by Open");
+		expect(await open("/communities")).not.toContain("Places by Open");
+	});
+
+	it("names each on its page, so that two on one platform can be told apart", async () => {
+		const body = await open("/communities/5");
+		const shown = [
+			...body.matchAll(
+				/<li> ?<a href="[^"]+" rel="nofollow noopener">([^<]+)<\/a> ?<span class="quiet">([^<]+)</g,
+			),
+		];
+		expect(shown.map(([, label, address]) => `${label} ${address}`).toSorted()).toEqual([
+			"Discord discord.com/invite/harbor",
+			"Reddit reddit.com/r/harbor",
+			"Reddit reddit.com/r/harbor_trade",
+			"Telegram t.me/harbor",
+			"Website forum.example",
+		]);
+		const heard = await open("/communities/12");
+		expect(heard).toContain(">Facebook</a>");
+		expect(heard).toContain("facebook.com/groups/harbor");
+		expect(await open("/communities/13")).not.toContain("Where they hang out");
 	});
 });
 

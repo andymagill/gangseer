@@ -1,8 +1,10 @@
 import { addressKey, parseAddress, siteOf } from "../address.ts";
+import { isPlaceOfRemoved } from "../communities/places.ts";
 import type { ErrandKind } from "../crawler/errands.ts";
+import { ownSource } from "../details/listings.ts";
 import { readDailyLimit } from "../settings.ts";
 import { saveLeads } from "./leads.ts";
-import { isApproved, saveMentions } from "./mentions.ts";
+import { countMentionsOfPlaces, isApproved, saveMentions } from "./mentions.ts";
 import type { LinkedGroup, OwnPlace, SortedLinks } from "./page-links.ts";
 import { hasWholeSite, sortLinks } from "./page-links.ts";
 import { platformGroup } from "./platforms.ts";
@@ -44,7 +46,7 @@ const sameSite = `(known.url_key = link.site
 interface Known {
 	/** Those of listings, whatever their status. */
 	listings: Set<string>;
-	/** Places of other communities, such as their chats. */
+	/** Those of places of other communities, such as their chats. */
 	places: Set<string>;
 	removed: Array<string>;
 }
@@ -53,7 +55,7 @@ async function findKnown(db: D1Database, id: number, links: Array<Link>): Promis
 	const { results } = await db
 		.prepare(
 			`WITH link AS MATERIALIZED (
-				SELECT value ->> 'url' AS url, value ->> 'key' AS key, value ->> 'site' AS site
+				SELECT value ->> 'key' AS key, value ->> 'site' AS site
 				FROM json_each(?1)
 			)
 			SELECT 'removed' AS what, known.url_key AS address FROM link JOIN removals AS known ON ${sameSite}
@@ -61,10 +63,13 @@ async function findKnown(db: D1Database, id: number, links: Array<Link>): Promis
 			UNION SELECT 'removed', known.url_key FROM link JOIN communities AS known ON ${sameSite}
 				WHERE known.status = 'removed'
 			UNION SELECT 'listing', url_key FROM link JOIN communities ON url_key = link.key
-			UNION SELECT 'place', known.url FROM link JOIN community_links AS known ON known.url = link.url
-				WHERE known.community_id <> ?2`,
+			UNION SELECT 'removed', link.key FROM link WHERE ${isPlaceOfRemoved("link.key")}
+			UNION SELECT 'place', known.url_key FROM link
+				JOIN community_links AS known ON known.url_key = link.key
+				JOIN communities AS holder ON holder.id = known.community_id
+				WHERE holder.id <> ?2 AND holder.status <> 'hidden'`,
 		)
-		.bind(JSON.stringify(links.map(({ url, key, site }) => ({ url, key, site }))), id)
+		.bind(JSON.stringify(links.map(({ key, site }) => ({ key, site }))), id)
 		.all<{ what: "removed" | "listing" | "place"; address: string }>();
 	const all = (wanted: string): Array<string> =>
 		results.flatMap(({ what, address }) => (what === wanted ? address : []));
@@ -99,32 +104,30 @@ function isRemoved({ key, site }: Link, removed: Array<string>): boolean {
 }
 
 /**
- * Attaches a community's own places. One that this found before is replaced when the page has a new
- * one of the same kind, such as a new invitation. Links from anywhere else stay.
+ * Attaches a community's own places, and lets go of those that this attached before when the page no
+ * longer says that they are theirs. Links from anywhere else stay. `stillOwn` has the keys of all
+ * that the page calls its own, also when they can't be attached.
  */
 async function attach(
 	db: D1Database,
 	id: number,
 	source: number,
-	own: Array<OwnPlace>,
+	own: Array<OwnPlace & { key: string }>,
+	stillOwn: Set<string>,
 ): Promise<void> {
-	if (own.length === 0) {
-		return;
-	}
 	const { results: before } = await db
-		.prepare("SELECT url, kind, source_id AS source FROM community_links WHERE community_id = ?")
-		.bind(id)
-		.all<{ url: string; kind: string; source: number | null }>();
-	const known = new Set(before.map(({ url }) => addressKey(url)));
-	const added = own.filter(({ url }) => !known.has(addressKey(url)));
-	const found = new Set(own.map(({ url }) => addressKey(url)));
-	const gone = before.filter(
-		(link) =>
-			link.source === source &&
-			!found.has(addressKey(link.url)) &&
-			added.some(({ kind }) => kind === link.kind),
-	);
-	if (added.length === 0) {
+		.prepare(
+			// Filling in details saves the chat on the same page, by the same rule.
+			`SELECT url, url_key AS key,
+				coalesce(source_id = ?2 OR (kind = 'chat' AND source_id = ${ownSource}), 0) AS fromPage
+			FROM community_links WHERE community_id = ?1`,
+		)
+		.bind(id, source)
+		.all<{ url: string; key: string; fromPage: number }>();
+	const known = new Set(before.map(({ key }) => key));
+	const added = own.filter(({ key }) => !known.has(key));
+	const gone = before.filter((link) => link.fromPage === 1 && !stillOwn.has(link.key));
+	if (added.length + gone.length === 0) {
 		return;
 	}
 	await db.batch([
@@ -136,11 +139,12 @@ async function attach(
 			.bind(id, JSON.stringify(gone.map(({ url }) => url))),
 		db
 			.prepare(
-				`INSERT INTO community_links (community_id, url, kind, source_id)
-				SELECT ?1, value ->> 'url', value ->> 'kind', ?3 FROM json_each(?2) WHERE true
+				`INSERT INTO community_links (community_id, url, url_key, kind, source_id)
+				SELECT ?1, value ->> 'url', value ->> 'key', value ->> 'kind', ?3 FROM json_each(?2) WHERE true
 				ON CONFLICT DO NOTHING`,
 			)
 			.bind(id, JSON.stringify(added), source),
+		countMentionsOfPlaces(db, id),
 	]);
 }
 
@@ -148,31 +152,32 @@ async function save(
 	db: D1Database,
 	id: number,
 	community: Community,
-	sorted: SortedLinks,
+	sorted: SortedLinks & { isBlank: boolean },
 	now: number,
 ): Promise<void> {
 	const own = withKeys(sorted.own);
 	const groups = withKeys(sorted.groups);
-	if (own.length + groups.length === 0) {
+	if (sorted.isBlank) {
 		return;
 	}
 	const { listings, places, removed } = await findKnown(db, id, [...own, ...groups]);
-	const isTheirs = ({ key, url }: Link): boolean => listings.has(key) || places.has(url);
+	const isTheirs = ({ key }: Link): boolean => listings.has(key) || places.has(key);
 	if (community.corrected === 0) {
 		await attach(
 			db,
 			id,
 			community.source_id,
 			own.filter((place) => !isTheirs(place) && !isRemoved(place, removed)),
+			new Set(own.map(({ key }) => key)),
 		);
 	}
-	// A lone invitation that has a listing of its own is a mention of that group.
+	// A lone invitation to a group that is listed, or to a place of one, is a mention of that group.
 	const mentioned = [
 		...groups,
 		...own.flatMap((place) =>
-			listings.has(place.key) ? { ...place, name: undefined, neverOpened: true } : [],
+			isTheirs(place) ? { ...place, name: undefined, neverOpened: true } : [],
 		),
-	].filter((group) => !places.has(group.url) && !isRemoved(group, removed));
+	].filter((group) => !isRemoved(group, removed));
 	await saveLeads(
 		db,
 		mentioned.map(({ url, name }) => ({ url, name, sourceId: community.source_id, foundFrom: id })),

@@ -1,5 +1,6 @@
 import { addressKey, isPublicAddress, parseAddress } from "../address.ts";
 import { communityAddress } from "../communities/filters.ts";
+import { attachedTo, isPlaceOfRemoved } from "../communities/places.ts";
 import { shown } from "../communities/query.ts";
 import { tagByName } from "../discovery/find-tags.ts";
 import { sendToPerson } from "../discovery/looks.ts";
@@ -99,12 +100,17 @@ interface Known {
 async function findKnown(db: D1Database, key: string): Promise<Known | null> {
 	return await db
 		.prepare(
-			`SELECT
-				(SELECT id FROM communities WHERE url_key = ?1) AS id,
-				(SELECT slug FROM communities WHERE url_key = ?1) AS slug,
-				(SELECT ${shown} FROM communities WHERE url_key = ?1) AS isShown,
+			`WITH listing AS (
+				SELECT id, slug, ${shown} AS isShown FROM communities
+				WHERE url_key = ?1 OR id = ${attachedTo("?1")} ORDER BY isShown DESC LIMIT 1
+			)
+			SELECT
+				(SELECT id FROM listing) AS id, (SELECT slug FROM listing) AS slug,
+				(SELECT isShown FROM listing) AS isShown,
 				(SELECT decision FROM candidates WHERE url_key = ?1) AS decision,
-				(SELECT status FROM removals WHERE url_key = ?1) AS removal,
+				iif(${isPlaceOfRemoved("?1")}, 'approved', (
+					SELECT status FROM removals WHERE url_key = ?1
+				)) AS removal,
 				(SELECT count(*) FROM candidates WHERE decision = 'pending'
 					AND source_id = (SELECT id FROM sources WHERE name = ?2)) AS waiting`,
 		)

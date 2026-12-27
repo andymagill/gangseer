@@ -18,21 +18,26 @@ const pageDetails = new Set<Detail>(["type", "language", "region", "games", "lin
 /** The site doesn't want this visit, so it is left alone for as long as possible. */
 const refusals = new Set<Problem>(["robots", "login", "bot-check", "refused"]);
 
-/** Leaves out links to groups that asked to be left out. */
-async function withoutRemoved(db: D1Database, found: Found): Promise<Found> {
+/** Leaves out links to groups that asked to be left out, or that have another listing. */
+async function withoutOthers(db: D1Database, id: number, found: Found): Promise<Found> {
 	const { links, ...others } = found;
 	if (links === undefined) {
 		return found;
 	}
 	const { results } = await db
 		.prepare(
-			`SELECT url_key FROM removals
-			WHERE url_key IN (SELECT value FROM json_each(?)) AND status <> 'rejected'`,
+			`SELECT value AS url_key FROM json_each(?1) AS link
+			WHERE EXISTS (SELECT 1 FROM removals WHERE url_key = link.value AND status <> 'rejected')
+				OR EXISTS (SELECT 1 FROM communities WHERE url_key = link.value AND id <> ?2)
+				OR EXISTS (
+					SELECT 1 FROM community_links AS place JOIN communities AS holder ON holder.id = community_id
+					WHERE place.url_key = link.value AND holder.id <> ?2 AND holder.status <> 'hidden'
+				)`,
 		)
-		.bind(JSON.stringify(links.map(({ url }) => addressKey(url))))
+		.bind(JSON.stringify(links.map(({ url }) => addressKey(url))), id)
 		.all<{ url_key: string }>();
-	const removed = new Set(results.map(({ url_key: key }) => key));
-	const left = links.filter(({ url }) => !removed.has(addressKey(url) ?? ""));
+	const theirs = new Set(results.map(({ url_key: key }) => key));
+	const left = links.filter(({ url }) => !theirs.has(addressKey(url) ?? ""));
 	return left.length === 0 ? others : { ...others, links: left };
 }
 
@@ -54,8 +59,9 @@ async function read(
 		// Some broken markup is more than the parser takes.
 		return {};
 	}
-	return await withoutRemoved(
+	return await withoutOthers(
 		db,
+		listing.id,
 		Object.fromEntries(
 			Object.entries(found).filter(([detail]) => wanted.some((name) => name === detail)),
 		),

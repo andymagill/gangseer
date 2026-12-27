@@ -1,3 +1,4 @@
+import { addressKey } from "../address.ts";
 import type { Badge } from "../badge/badge.ts";
 import { badgePanel } from "../badge/badge.ts";
 import { reportAddress } from "../forms/report.ts";
@@ -19,6 +20,7 @@ import {
 	webHost,
 	wholeNumber,
 } from "./format.ts";
+import { platforms } from "./platforms.ts";
 import { activityBar } from "./page.ts";
 import { posters, postersNeedMoreFonts, tagChips, wall } from "./posters.ts";
 import type { Week } from "./readings.ts";
@@ -147,25 +149,34 @@ function chart(weeks: Array<Week>): Html | false {
 	</section>`;
 }
 
-function links(community: CommunityDetails): Html | false {
-	const own = community.links.find(({ url }) => url === community.url);
-	const others = community.links.filter((link) => link !== own);
-	const shown = [own ?? { url: community.url, kind: "site" as const }, ...others].flatMap(
-		(link) => {
-			const host = webHost(link.url);
-			return host === null ? [] : [{ ...link, host }];
-		},
-	);
+/** What a link is called, and the address that tells it from another one on the same platform. */
+function place({ url, kind, platform }: Link): { label: string; address: string } | undefined {
+	const host = webHost(url);
+	if (host === null) {
+		return undefined;
+	}
+	const known = platforms.find((other) => other.platform === platform && platform !== "own");
+	return known === undefined
+		? { label: linkLabels[kind], address: host }
+		: { label: known.label, address: addressKey(url) ?? host };
+}
+
+/** Every place where a community meets. */
+export function links(all: Array<Link>): Html | false {
+	const shown = all.flatMap((link) => {
+		const known = place(link);
+		return known === undefined ? [] : [{ ...known, url: link.url }];
+	});
 	return (
 		shown.length > 0 &&
 		html`<section class="panel" aria-labelledby="links">
 			<h2 id="links">Where they hang out</h2>
 			<ul class="links">
 				${shown.map(
-					({ url, kind, host }) =>
+					({ url, label, address }) =>
 						html`<li>
-							<a href="${url}" rel="nofollow noopener">${linkLabels[kind]}</a>
-							<span class="quiet">${host}</span>
+							<a href="${url}" rel="nofollow noopener">${label}</a>
+							<span class="quiet">${address}</span>
 						</li>`,
 				)}
 			</ul>
@@ -235,7 +246,7 @@ export function communityPage(community: CommunityDetails, now: number, badge?: 
 			</section>
 			<div class="pair">${weekly} ${stats(community, now, weekly !== false)}</div>
 			${community.reading === "taken" ? signalsPanel(community.signals, community.reach) : reachPanel(community.reach)}
-			<div class="pair">${links(community)} ${topics(community)}</div>
+			<div class="pair">${links(community.links)} ${topics(community)}</div>
 			${community.mentioned.length > 0 && wall(posters(community.mentioned, Math.floor(now / 86_400)))}
 			${creditLines(community.credits)} ${badge !== undefined && badgePanel(badge)}
 			<p class="panel">

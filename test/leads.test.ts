@@ -12,9 +12,15 @@ beforeAll(async () => {
 
 beforeEach(async () => {
 	await db.batch(
-		["candidates", "removals", "communities", "lane_weeks", "lanes", "sources"].map((table) =>
-			db.prepare(`DELETE FROM ${table}`),
-		),
+		[
+			"candidates",
+			"removals",
+			"community_links",
+			"communities",
+			"lane_weeks",
+			"lanes",
+			"sources",
+		].map((table) => db.prepare(`DELETE FROM ${table}`)),
 	);
 	await db.batch([
 		db.prepare("INSERT INTO sources (id, name) VALUES (1, 'Made-up directory')"),
@@ -35,6 +41,32 @@ describe("saving leads", () => {
 			found_at: now,
 			decision: "pending",
 		});
+	});
+
+	it("leaves out the places of a listing, until its approval is undone", async () => {
+		await db.batch([
+			db.prepare(
+				`INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES
+					(1, 'https://listed.example/', 'listed.example', 'Listed', 'measured', 'listed'),
+					(2, 'https://gone.example/', 'gone.example', 'Gone', 'measured', 'removed')`,
+			),
+			db.prepare(
+				`INSERT INTO community_links (community_id, url, kind) VALUES
+					(1, 'https://discord.gg/listed', 'chat'),
+					(1, 'https://www.reddit.com/r/listed/', 'other'),
+					(1, 'https://steamcommunity.com/groups/listed', 'other'),
+					(2, 'https://t.me/gone', 'chat')`,
+			),
+		]);
+		const leads = [
+			"https://discord.gg/listed/",
+			"https://reddit.com/r/listed",
+			"https://steamcommunity.com/groups/listed?utm_source=a",
+			"https://t.me/gone",
+		].map((url) => ({ url, sourceId: 1 }));
+		expect(await saveLeads(db, leads, now)).toBe(0);
+		await db.prepare("UPDATE communities SET status = 'hidden'").run();
+		expect(await saveLeads(db, leads, now)).toBe(4);
 	});
 
 	it("leaves out what is known, removed or no public address", async () => {

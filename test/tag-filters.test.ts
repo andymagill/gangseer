@@ -183,8 +183,8 @@ describe("the page", () => {
 		expect(body).not.toContain("<datalist");
 	});
 
-	it("switches to second-hand groups with the same tags, but without the size", async () => {
-		const body = await open("/communities?size=small&tag=retro");
+	it("switches to second-hand groups with the same tags", async () => {
+		const body = await open("/communities?tag=retro");
 		expect(body).toContain('href="/communities?evidence=second-hand&amp;tag=retro"');
 	});
 

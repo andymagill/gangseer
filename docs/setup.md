@@ -379,7 +379,7 @@ To set the key, or change it:
 
 Without the key, or with a shorter one, the queue is closed to everyone. Signing in lasts a week. Signing out only clears that browser. If a key or a device is lost, set a new key, which signs everyone out. Locally, the key is the made-up one in `cloudflare.config.ts`.
 
-To prepare a find, so that its details and a recommendation are there already, add a row for it. The values here are made up:
+To prepare a find, so that its details and a recommendation are there already, add a row for it. An international community has the region `001`, one in several languages has the language `mul`, and what is unknown stays empty. The values here are made up:
 
 ```sql
 INSERT INTO prepared_finds (candidate_id, advice, reason, name, summary, type, language, region, tags)

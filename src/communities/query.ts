@@ -2,7 +2,6 @@ import { readStatusSettings } from "../settings.ts";
 import type { Credit } from "./credits.ts";
 import { findCredits } from "./credits.ts";
 import type { Filters, Sort } from "./filters.ts";
-import { sizes } from "./filters.ts";
 import { platformOf } from "./platforms.ts";
 import { findReadings } from "./history.ts";
 import { recentAverage, totalHeldUntil } from "./readings.ts";
@@ -108,12 +107,6 @@ export function conditions(
 			tag,
 			tag,
 		);
-	}
-	const size = sizes.find((item) => item.size === filters.size);
-	if (size?.size === "unknown") {
-		add("members IS NULL");
-	} else if (size !== undefined) {
-		add("members >= ? AND members < ?", size.min, size.below);
 	}
 	return { where: where.join(" AND "), values };
 }

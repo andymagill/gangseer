@@ -653,6 +653,7 @@ describe("approving a find", () => {
 		["language", "en_US'"],
 		["region", "Brazil"],
 		["region", "ZZ"],
+		["region", "002"],
 	])("is refused with a reason when the %s is %s", async (field, value) => {
 		const response = await approve(1, { [field]: value });
 		expect(response.status).toBe(422);
@@ -663,6 +664,11 @@ describe("approving a find", () => {
 		expect(body).toContain("Old games by lamplight.".slice(0, field === "summary" ? 0 : 23));
 		expect(await count("communities")).toBe(1);
 		expect(await count("decisions")).toBe(0);
+	});
+
+	it("can say that it is international and in several languages", async () => {
+		expect((await approve(1, { language: "mul", region: "001" })).status).toBe(303);
+		expect(await listingOf(1)).toMatchObject({ language: "mul", region: "001" });
 	});
 
 	it("only needs a name", async () => {

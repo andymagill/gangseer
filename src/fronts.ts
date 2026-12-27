@@ -55,9 +55,9 @@ const listFront: Front = {
 	address: "/communities",
 	title: "Gaming communities",
 	description:
-		"A list of online gaming communities that the big platforms overlook, with filters for tags, languages, regions and size.",
+		"A list of online gaming communities that the big platforms overlook, with filters for tags, languages, regions and platforms.",
 	heading: "Find your gang",
-	text: "This is our list of online gaming communities. You can filter it by tag, language, region and size, and see how busy each place is.",
+	text: "This is our list of online gaming communities. You can filter it by tag, language, region and platform, and see how busy each place is.",
 };
 
 function communityFront({ id, slug, name, language, credits }: Named): Front {

@@ -3,7 +3,17 @@ export const regionNames = new Intl.DisplayNames("en", { type: "region" });
 export const wholeNumber = new Intl.NumberFormat("en");
 const oneDecimal = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
 
+/** The standard codes for the whole world and for several languages. An empty one is unknown. */
+export const worldwide = "001";
+export const multilingual = "mul";
+
 export function nameOf(names: Intl.DisplayNames, code: string): string {
+	if (code === worldwide) {
+		return "International";
+	}
+	if (code === multilingual) {
+		return "Multilingual";
+	}
 	try {
 		return names.of(code) ?? code;
 	} catch {

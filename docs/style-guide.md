@@ -90,7 +90,9 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 
 **Rows or cards.** The switch at the top right of a list shows its communities as rows, which come first, or as game cartridges. A cartridge has the icon and the name on its plate, then the tags, the posts a day and the status. The rest is only in the row. The whole cartridge opens the community's page, except for the tags. Second-hand groups have posters as their cards, and as rows they sit on a plain panel. Leaderboards are always rows, because their order matters. The choice stays on the visitor's device, and without a script there are only rows.
 
-**Panel beside a list.** It holds what narrows the list, stays on the screen and scrolls by itself. On a wide screen it closes to a strip at the side, and stays that way until it is opened. On a phone it is a bar at the top of the screen that starts closed and opens over the list. The bar says how many filters are in use. `sidePanel` in `src/side.ts` makes one.
+**Search.** The box, its menus and one button share a row above the list, and what is picked works when the button is pressed. Where the row is too narrow, the menus sit side by side below the box. A menu has its own name as the first choice, so it needs no label above it.
+
+**Panel beside a list.** It holds what changes the list at a press, stays on the screen and scrolls by itself. On a wide screen it closes to a strip at the side, and stays that way until it is opened. On a phone it is a bar at the top of the screen that starts closed and opens over the list. The bar says how many of its choices are in use. `sidePanel` in `src/side.ts` makes one.
 
 **Poster.** Second-hand groups appear as paper posters on a brick wall, under the heading "Word on the street". The section always says "Second-hand: we have not seen these groups ourselves." A poster names who mentioned the group and when. It never has a bar, a number or a status.
 
@@ -100,7 +102,7 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 
 - On hover, the name gets a line under it and the shell gets lighter. The focus ring goes around the whole card.
 - A picked card has the selected color and sits in a slot, which hides the contacts and says "Picked".
-- Use the card where the tags are what the page is about and there is something to say about each, such as on the Tags page in the review area. Use the plain tag where tags are choices or details beside something else, or where there can be dozens, such as the filters beside the list.
+- Use the card where the tags are what the page is about and there is something to say about each, such as on the Tags page in the review area. Use the plain tag where tags are choices or details beside something else, or where there can be dozens, such as the tags beside the list.
 - The waiting finds on the page of a tag are cartridges too. Below the plate are the address, as plain text, and the recommendation. A cartridge that is one link has room for a few short lines and no buttons.
 - `tagCard` in `src/tag-card.ts` makes one for a tag, and `cartridge` one with other lines, for a list with the class `cartridges`. The shape is our own and drawn with CSS. Don't make it look like the cartridge of a real console, and don't add a logo.
 

@@ -108,8 +108,8 @@ describe("the platform filter", () => {
 	});
 
 	it("has one address for each spelling, and ignores what it doesn't know", () => {
-		expect(listAddress(read("size=small&platform=+STEAM&region=de"))).toBe(
-			"/communities?region=DE&platform=steam&size=small",
+		expect(listAddress(read("platform=+STEAM&region=de"))).toBe(
+			"/communities?region=DE&platform=steam",
 		);
 		expect(listAddress(read("platform=nowhere"))).toBe("/communities");
 	});
@@ -121,6 +121,39 @@ describe("the platform filter", () => {
 		await db.prepare("UPDATE communities SET status = 'hidden' WHERE url LIKE '%discord%'").run();
 		expect((await findFilterOptions(db, today)).platforms).not.toContain("discord");
 		await db.prepare("UPDATE communities SET status = 'listed'").run();
+	});
+});
+
+describe("international listings", () => {
+	it("are found by themselves, apart from those with an unknown region or language", async () => {
+		expect((await findFilterOptions(db, today)).regions).not.toContain("001");
+		await db.batch([
+			db.prepare("UPDATE communities SET region = '001' WHERE id IN (1, 3)"),
+			db.prepare("UPDATE communities SET language = 'mul' WHERE id = 3"),
+			db.prepare("UPDATE communities SET region = 'DE' WHERE id = 2"),
+		]);
+		const options = await findFilterOptions(db, today);
+		expect(options.regions.toSorted()).toEqual(["001", "DE"]);
+		expect(options.languages).toContain("mul");
+		expect(await countOf("region=001")).toBe(2);
+		expect(await countOf("region=001&language=MUL")).toBe(1);
+		// A country finds only what is about that country.
+		expect(await countOf("region=DE")).toBe(1);
+		expect(listAddress(read("region=+001&language=mul"))).toBe(
+			"/communities?language=mul&region=001",
+		);
+		expect(listAddress(read("region=002"))).toBe("/communities");
+	});
+
+	it("come first in the menus, and are named on the page", async () => {
+		const body = await open("/communities?region=001");
+		expect(body).toMatch(
+			/<option value="">Region<\/option> <option value="001" selected ?>All regions \(international\)<\/option> ?<option value="DE"/,
+		);
+		expect(body).toMatch(
+			/<option value="">Language<\/option> <option value="mul" ?>All languages \(multilingual\)</,
+		);
+		expect(body).toContain("Multilingual, International");
 	});
 });
 
@@ -137,12 +170,18 @@ describe("the filters on a page", () => {
 		expect(body).toContain("Group 12");
 	});
 
-	it("end with the switch to second-hand groups", async () => {
+	it("are in the search, and the tags end with the switch to second-hand groups", async () => {
 		const body = await open("/communities");
-		const places = ["Any language", "Any platform", "Any size", "Show results", "Seen by us"];
+		const places = [
+			'id="side"',
+			'class="tag-links"',
+			"Seen by us",
+			'name="q"',
+			'name="platform"',
+			">Search<",
+		];
 		const found = places.map((words) => body.indexOf(words));
 		expect(found).not.toContain(-1);
 		expect(found).toEqual(found.toSorted((a, b) => a - b));
-		expect(body.indexOf('class="tag-links"')).toBeLessThan(body.indexOf("Seen by us"));
 	});
 });

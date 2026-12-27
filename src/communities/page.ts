@@ -13,7 +13,6 @@ import {
 	listAddress,
 	maxTags,
 	maxTextLength,
-	sizes,
 	sorts,
 	withoutTag,
 	withTag,
@@ -22,11 +21,13 @@ import {
 	daysAgo,
 	describe,
 	languageNames,
+	multilingual,
 	nameOf,
 	needsMoreFonts,
 	plural,
 	rate,
 	regionNames,
+	worldwide,
 	wholeNumber,
 } from "./format.ts";
 import type { FilterOptions } from "./filter-options.ts";
@@ -105,20 +106,24 @@ function row(community: Community, today: number): Html {
 	return listing(community, details, icon, activity(community, today));
 }
 
+/** A menu that says what it is for while nothing is picked, so its label is for screen readers. */
 function choice(
 	label: string,
 	name: string,
 	selected: string | undefined,
 	options: Array<{ value: string; label: string }>,
-	any?: string,
 ): Html {
-	return html`<label
-		>${label}<select name="${name}" form="search">
-			${any !== undefined && html`<option value="">${any}</option>`}
-			${options.map((option) => html`<option value="${option.value}" ${option.value === selected && html` selected`}>${option.label}</option>`)}
-		</select></label
-	>`;
+	return html`<select name="${name}" aria-label="${label}">
+		<option value="">${label}</option>
+		${options.map((option) => html`<option value="${option.value}" ${option.value === selected && html` selected`}>${option.label}</option>`)}
+	</select>`;
 }
+
+/** These come first. They find only the listings that say so, not every listing. */
+const allLabels = new Map([
+	[worldwide, "All regions (international)"],
+	[multilingual, "All languages (multilingual)"],
+]);
 
 /** Includes the selected code, because a shared link can name one that is no longer in use. */
 function named(
@@ -127,8 +132,12 @@ function named(
 	selected: string | undefined,
 ): Array<{ value: string; label: string }> {
 	return [...new Set(selected === undefined ? codes : [...codes, selected])]
-		.map((value) => ({ value, label: nameOf(names, value) }))
-		.sort((a, b) => a.label.localeCompare(b.label, "en"));
+		.map((value) => ({ value, label: allLabels.get(value) ?? nameOf(names, value) }))
+		.sort(
+			(a, b) =>
+				Number(allLabels.has(b.value)) - Number(allLabels.has(a.value)) ||
+				a.label.localeCompare(b.label, "en"),
+		);
 }
 
 /** Something the list is narrowed by, with a link that takes it off. */
@@ -220,45 +229,13 @@ function tagLinks(filters: Filters, tags: TagChoices, minorTags: Array<string>):
 	</nav>`;
 }
 
-/** The menus belong to the search form, which is outside the panel, so that they work together. */
-function filterMenus(filters: Filters, options: FilterOptions): Html {
-	return html`<div class="filters">
-		${choice("Language", "language", filters.language, named(languageNames, options.languages, filters.language), "Any language")}
-		${choice("Region", "region", filters.region, named(regionNames, options.regions, filters.region), "Any region")}
-		${choice(
-			"Platform",
-			"platform",
-			filters.platform,
-			platforms
-				.filter(
-					({ platform }) => options.platforms.includes(platform) || platform === filters.platform,
-				)
-				.map(({ platform, label }) => ({ value: platform, label })),
-			"Any platform",
-		)}
-		${
-			filters.evidence === undefined &&
-			choice(
-				"Size",
-				"size",
-				filters.size,
-				sizes.map(({ size, label }) => ({ value: size, label })),
-				"Any size",
-			)
-		}
-		<button class="button main-button" type="submit" form="search">Show results</button>
-	</div>`;
-}
-
-/** Everything that narrows the list, except for the search. */
-function filterPanel(filters: Filters, tags: TagChoices, options: FilterOptions): Html {
+/** What works at a press: the tags, and the switch to second-hand groups. */
+function tagPanel(filters: Filters, tags: TagChoices, minorTags: Array<string>): Html {
 	const heard = filters.evidence !== undefined;
-	const { game, language, region, platform, size } = filters;
-	const menus = [game, language, region, platform, size].filter((value) => value !== undefined);
 	return sidePanel(
-		"Filters",
-		filters.tags.length + menus.length,
-		html`${filterMenus(filters, options)} ${tagLinks(filters, tags, options.minorTags)}
+		"Tags",
+		filters.tags.length + (filters.game === undefined ? 0 : 1),
+		html`${tagLinks(filters, tags, minorTags)}
 			<ul class="switch">
 				<li>
 					<a
@@ -269,7 +246,7 @@ function filterPanel(filters: Filters, tags: TagChoices, options: FilterOptions)
 				</li>
 				<li>
 					<a
-						href="${listAddress({ ...filters, evidence: "second-hand", size: undefined, page: 1 })}"
+						href="${listAddress({ ...filters, evidence: "second-hand", page: 1 })}"
 						data-kind="second-hand"
 						${heard && html` aria-current="true"`}
 						>${secondHand.label}</a
@@ -279,19 +256,38 @@ function filterPanel(filters: Filters, tags: TagChoices, options: FilterOptions)
 	);
 }
 
-function searchForm(filters: Filters): Html {
+/** The search and the menus, which are sent together. */
+function searchForm(filters: Filters, options: FilterOptions): Html {
 	return html`<form class="panel search" id="search" action="/communities" role="search">
-		<label for="q">Search names, descriptions, games and tags</label>
-		<input
-			id="q"
-			type="search"
-			name="q"
-			value="${filters.q}"
-			maxlength="${maxTextLength}"
-			autocomplete="off"
-			enterkeyhint="search"
-		/>
-		<button class="button" type="submit">Search</button>
+		<div class="search-row">
+			<label class="sr-only" for="q">Search names, descriptions, games and tags</label>
+			<input
+				id="q"
+				type="search"
+				name="q"
+				value="${filters.q}"
+				placeholder="Names, games, tags"
+				maxlength="${maxTextLength}"
+				autocomplete="off"
+				enterkeyhint="search"
+			/>
+			<div class="menus">
+				${choice("Language", "language", filters.language, named(languageNames, options.languages, filters.language))}
+				${choice("Region", "region", filters.region, named(regionNames, options.regions, filters.region))}
+				${choice(
+					"Platform",
+					"platform",
+					filters.platform,
+					platforms
+						.filter(
+							({ platform }) =>
+								options.platforms.includes(platform) || platform === filters.platform,
+						)
+						.map(({ platform, label }) => ({ value: platform, label })),
+				)}
+			</div>
+			<button class="button main-button" type="submit">Search</button>
+		</div>
 		${filters.evidence !== undefined && html`<input type="hidden" name="evidence" value="second-hand" />`}
 		${filters.tags.map((tag) => html`<input type="hidden" name="tag" value="${tag}" />`)}
 		${filters.game !== undefined && html`<input type="hidden" name="game" value="${filters.game}" />`}
@@ -373,9 +369,9 @@ function listPage(
 		hasList: true,
 		content: html`<h1 class="sr-only">Find your gang</h1>
 			<div class="columns">
-				${filterPanel(filters, tags, options)}
+				${tagPanel(filters, tags, options.minorTags)}
 				<div class="results">
-					${searchForm(filters)} ${results}
+					${searchForm(filters, options)} ${results}
 					<p class="panel">Is one missing? <a href="/submit">Suggest a community</a>.</p>
 				</div>
 			</div>`,
@@ -402,14 +398,13 @@ function labels(tags: TagChoices): string {
 
 /** The other filters in words, such as "Language: German". */
 function otherFilters(filters: Filters, tags: TagChoices): Array<string> {
-	const { game, language, region, platform, size } = filters;
+	const { game, language, region, platform } = filters;
 	const named: Array<[string, string | undefined]> = [
 		["Tags", labels(tags) || undefined],
 		["Game", game],
 		["Language", language && nameOf(languageNames, language)],
 		["Region", region && nameOf(regionNames, region)],
 		["Platform", platforms.find((item) => item.platform === platform)?.label],
-		["Size", sizes.find((item) => item.size === size)?.label],
 	];
 	return named.flatMap(([label, value]) => (value === undefined ? [] : [`${label}: ${value}`]));
 }

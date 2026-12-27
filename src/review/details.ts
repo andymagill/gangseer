@@ -1,3 +1,4 @@
+import { multilingual, worldwide } from "../communities/format.ts";
 import { kinds } from "../kinds.ts";
 
 export const longestName = 100;
@@ -34,8 +35,14 @@ export function readDetails(values: URLSearchParams): TypedDetails {
 	};
 }
 
-/** The usual spelling of a language code, such as "pt-BR", or nothing when there is no such one. */
+/**
+ * The usual spelling of a language code, such as "pt-BR", or "mul" for several languages. Nothing
+ * when there is no such one.
+ */
 function languageCode(typed: string): string | undefined {
+	if (typed.toLowerCase() === multilingual) {
+		return multilingual;
+	}
 	try {
 		const [code] = Intl.getCanonicalLocales(typed);
 		const [language = ""] = code?.split("-") ?? [];
@@ -46,9 +53,12 @@ function languageCode(typed: string): string | undefined {
 	}
 }
 
-/** The code in capitals, or nothing when there is no such country or region. */
+/** The code in capitals, or 001 for the whole world. Nothing when there is no such one. */
 export function regionCode(typed: string): string | undefined {
 	const code = typed.toUpperCase();
+	if (code === worldwide) {
+		return code;
+	}
 	return /^[A-Z]{2}$/.test(code) && code !== "ZZ" && regions.of(code) !== undefined
 		? code
 		: undefined;

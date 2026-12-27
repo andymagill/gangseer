@@ -66,6 +66,7 @@ Two tags are about how a community plays. What counts is what it says about itse
 | Co-op | It is about playing together on the same side, such as groups that finish games or run missions as a team |
 | Competitive | It is about playing against others, with things such as tournaments, leagues, ladders or finding opponents |
 
+- When a person or an assistant sets these tags, a site that can't be opened, or whose `robots.txt` turns crawlers away, can still get one. It then goes by what is known from elsewhere, such as search results, posts by the community on other sites, or common knowledge. Its own pages stay closed all the same.
 - Most communities get neither. That means only that there is no clear sign, and no page suggests more than that.
 - A community that is clearly about each gets both. A general forum where some members play one way and some the other gets neither.
 - New finds get these two tags by themselves. The name of a community is enough. Otherwise the title or description of its front page or forum index has to say it, and several of its sections have to agree. How many is private.

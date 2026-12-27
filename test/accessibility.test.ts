@@ -99,7 +99,7 @@ beforeAll(async () => {
 			tags) VALUES (1, 'approved', 'Several games, and a post today.', 'Lamps and games.',
 			'retro', 'de', 'AT', '["retro"]')`,
 		`INSERT INTO looks (candidate_id, looked_at, verdict, reason, pages, latest_day, filtered_at)
-			VALUES (4, unixepoch(), 'drop', 'too-quiet', 2, ${today - 400}, unixepoch())`,
+			VALUES (4, unixepoch(), 'drop', 'quiet', 2, ${today - 400}, unixepoch())`,
 		"INSERT INTO reports (community_id, problem, note) VALUES (3, 'gone', 'It has closed.')",
 		"UPDATE communities SET founded_year = 1990 + id WHERE id < 4",
 		`INSERT INTO board_holds (id, community_id, change, day, was, became, decision, decided_at)
@@ -119,6 +119,21 @@ beforeAll(async () => {
 	// A decision, so that the page of decisions has one to show.
 	const decided = await post("/review/finds/3", { decision: "rejected" }, reviewCookie);
 	expect(decided.status).toBeLessThan(400);
+	// The others straight in the database, so that the page shows each kind.
+	await db.batch(
+		[
+			`INSERT INTO candidates (id, url, url_key, name, source_id, found_at, decision, decided_at)
+				VALUES (5, 'https://fern.example/', 'fern.example', 'Fern Hall', 2, 0, 'approved', 1),
+				(6, 'https://moss.example/', 'moss.example', '苔の間', 2, 0, 'parked', 1),
+				(7, 'https://dusk.example/', 'dusk.example', NULL, 2, 0, 'adult', 1)`,
+			`INSERT INTO looks (candidate_id, looked_at, verdict, reason, pages)
+				VALUES (5, 1, 'drop', 'quiet', 2)`,
+			"INSERT INTO removals (url_key, status) VALUES ('gone.example', 'approved')",
+			`INSERT INTO decisions (candidate_id, removal_key, decision, suggested) VALUES
+				(5, NULL, 'approved', 'multi'), (6, NULL, 'parked', 'single'), (7, NULL, 'adult', NULL),
+				(4, NULL, 'undone', 'unclear'), (NULL, 'gone.example', 'approved', NULL)`,
+		].map((sql) => db.prepare(sql)),
+	);
 });
 
 afterEach(() => {
@@ -204,6 +219,16 @@ describe("accessibility", () => {
 		const response = await send(path, { headers: { Cookie: reviewCookie } });
 		expect(response.status, path).toBe(200);
 		await expectNoProblems(response, path);
+	});
+
+	it("covers every kind of decision", async () => {
+		const response = await send("/review/decisions", { headers: { Cookie: reviewCookie } });
+		const page = await response.text();
+		for (const kind of ["approved", "parked", "rejected", "adult", "undone"]) {
+			expect(page).toContain(`class="made made-${kind}"`);
+		}
+		expect(page).toContain("Taken down after a report");
+		expect(page).toContain("The filter's verdict was");
 	});
 
 	// No page picks a tag with a card yet.

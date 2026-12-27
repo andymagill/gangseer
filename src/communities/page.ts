@@ -31,12 +31,13 @@ import {
 } from "./format.ts";
 import type { FilterOptions } from "./filter-options.ts";
 import { posters, postersNeedMoreFonts, tagChips, wall } from "./posters.ts";
+import { platforms } from "./platforms.ts";
 import type { Community, CommunityList } from "./query.ts";
 import { pageSize } from "./query.ts";
 import { readSearch } from "./search.ts";
 import type { SecondHandList } from "./second-hand.ts";
 import { readingLine, statusLine } from "./signals-page.ts";
-import type { TagChoices } from "./tag-choices.ts";
+import type { TagChoice, TagChoices } from "./tag-choices.ts";
 
 /** Logarithmic, so that small groups still show a bar. 255 posts a day fills it. */
 function barWidth(postsPerDay: number): number {
@@ -145,8 +146,43 @@ function shop(tag: string): Html | false {
 	return name !== undefined && html` data-kind="${name}"`;
 }
 
+/** The tags of one group. The minor ones are behind a button, unless that would save no room. */
+function tagGroup(
+	filters: Filters,
+	group: string,
+	offered: Array<TagChoice>,
+	minorTags: Array<string>,
+): Html {
+	const own = offered.filter((tag) => tag.group === group);
+	const minor = own.filter(({ tag }) => minorTags.includes(tag));
+	const hidden = minor.length > 1 ? minor : [];
+	const list = (tags: Array<TagChoice>): Html | false =>
+		tags.length > 0 &&
+		html`<ul class="tags">
+			${tags.map(
+				({ tag, label, count }) =>
+					html`<li>
+						<a class="tag" href="${withTag(filters, tag)}" ${shop(tag)}
+							>${label} <span class="quiet">${wholeNumber.format(count)}</span></a
+						>
+					</li>`,
+			)}
+		</ul>`;
+	return html`<h3>${group}</h3>
+		${list(own.filter((tag) => !hidden.includes(tag)))}
+		${
+			hidden.length > 0 &&
+			html`<details class="more-tags">
+				<summary>
+					${wholeNumber.format(hidden.length)} more<span class="sr-only"> tags: ${group}</span>
+				</summary>
+				${list(hidden)}
+			</details>`
+		}`;
+}
+
 /** The tags that still find something in the list, and what is chosen already. */
-function tagLinks(filters: Filters, tags: TagChoices): Html {
+function tagLinks(filters: Filters, tags: TagChoices, minorTags: Array<string>): Html {
 	const groups = [...new Set(tags.offered.map(({ group }) => group))];
 	return html`<nav class="tag-links" aria-label="Tags">
 		${
@@ -170,22 +206,7 @@ function tagLinks(filters: Filters, tags: TagChoices): Html {
 					)}
 				</ul>`
 		}
-		${groups.map(
-			(group) =>
-				html`<h3>${group}</h3>
-					<ul class="tags">
-						${tags.offered
-							.filter((tag) => tag.group === group)
-							.map(
-								({ tag, label, count }) =>
-									html`<li>
-										<a class="tag" href="${withTag(filters, tag)}" ${shop(tag)}
-											>${label} <span class="quiet">${wholeNumber.format(count)}</span></a
-										>
-									</li>`,
-							)}
-					</ul>`,
-		)}
+		${groups.map((group) => tagGroup(filters, group, tags.offered, minorTags))}
 		${
 			groups.length === 0 &&
 			html`<p class="quiet">
@@ -204,6 +225,17 @@ function filterMenus(filters: Filters, options: FilterOptions): Html {
 	return html`<div class="filters">
 		${choice("Language", "language", filters.language, named(languageNames, options.languages, filters.language), "Any language")}
 		${choice("Region", "region", filters.region, named(regionNames, options.regions, filters.region), "Any region")}
+		${choice(
+			"Platform",
+			"platform",
+			filters.platform,
+			platforms
+				.filter(
+					({ platform }) => options.platforms.includes(platform) || platform === filters.platform,
+				)
+				.map(({ platform, label }) => ({ value: platform, label })),
+			"Any platform",
+		)}
 		${
 			filters.evidence === undefined &&
 			choice(
@@ -221,12 +253,13 @@ function filterMenus(filters: Filters, options: FilterOptions): Html {
 /** Everything that narrows the list, except for the search. */
 function filterPanel(filters: Filters, tags: TagChoices, options: FilterOptions): Html {
 	const heard = filters.evidence !== undefined;
-	const { game, language, region, size } = filters;
-	const menus = [game, language, region, size].filter((value) => value !== undefined);
+	const { game, language, region, platform, size } = filters;
+	const menus = [game, language, region, platform, size].filter((value) => value !== undefined);
 	return sidePanel(
 		"Filters",
 		filters.tags.length + menus.length,
-		html`<ul class="switch">
+		html`${filterMenus(filters, options)} ${tagLinks(filters, tags, options.minorTags)}
+			<ul class="switch">
 				<li>
 					<a
 						href="${listAddress({ ...filters, evidence: undefined, page: 1 })}"
@@ -242,8 +275,7 @@ function filterPanel(filters: Filters, tags: TagChoices, options: FilterOptions)
 						>${secondHand.label}</a
 					>
 				</li>
-			</ul>
-			${filterMenus(filters, options)} ${tagLinks(filters, tags)}`,
+			</ul>`,
 	);
 }
 
@@ -370,16 +402,19 @@ function labels(tags: TagChoices): string {
 
 /** The other filters in words, such as "Language: German". */
 function otherFilters(filters: Filters, tags: TagChoices): Array<string> {
-	const { game, language, region, size } = filters;
+	const { game, language, region, platform, size } = filters;
 	const named: Array<[string, string | undefined]> = [
 		["Tags", labels(tags) || undefined],
 		["Game", game],
 		["Language", language && nameOf(languageNames, language)],
 		["Region", region && nameOf(regionNames, region)],
+		["Platform", platforms.find((item) => item.platform === platform)?.label],
 		["Size", sizes.find((item) => item.size === size)?.label],
 	];
 	return named.flatMap(([label, value]) => (value === undefined ? [] : [`${label}: ${value}`]));
 }
+
+const belowWords = "Second-hand groups that match are below.";
 
 /** Why a list is empty, and ways out of it. */
 function nothingFound(
@@ -396,6 +431,7 @@ function nothingFound(
 					? nothingListed
 					: "Nobody on this block. Try fewer filters."
 			}
+			${alsoBelow && belowWords}
 		</p>`;
 	}
 	const others = otherFilters(filters, tags);
@@ -405,7 +441,7 @@ function nothingFound(
 					? "Type at least one letter or number to search for."
 					: html`Nothing here matches “<bdi>${q}</bdi>”. Check the spelling, or try fewer words.`
 			}
-			${alsoBelow && "Second-hand groups that match are below."}
+			${alsoBelow && belowWords}
 		</p>
 		${others.length > 0 && html`<p>These filters are still on. ${others.join(", ")}.</p>`}
 		<ul class="ways-out">

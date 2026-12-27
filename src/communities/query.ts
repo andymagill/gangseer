@@ -3,6 +3,7 @@ import type { Credit } from "./credits.ts";
 import { findCredits } from "./credits.ts";
 import type { Filters, Sort } from "./filters.ts";
 import { sizes } from "./filters.ts";
+import { platformOf } from "./platforms.ts";
 import { findReadings } from "./history.ts";
 import { recentAverage, totalHeldUntil } from "./readings.ts";
 import { matches, matchOrder, matchValues, readSearch } from "./search.ts";
@@ -88,6 +89,9 @@ export function conditions(
 		if (code !== undefined) {
 			add(`${column} >= ? AND ${column} < ?`, code, `${code}.`);
 		}
+	}
+	if (filters.platform !== undefined) {
+		add(`${platformOf} = ?`, filters.platform);
 	}
 	if (filters.game !== undefined) {
 		add(

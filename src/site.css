@@ -555,8 +555,20 @@ h2 {
 	font-size: 13px;
 }
 
+.more-tags summary {
+	width: fit-content;
+	min-height: 36px;
+	padding: 6px 0;
+	cursor: pointer;
+}
+
+.more-tags .tags {
+	margin-top: 6px;
+}
+
 .switch {
 	display: grid;
+	margin-top: 8px;
 	grid-template-columns: auto auto;
 	border: 3px solid;
 	border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);

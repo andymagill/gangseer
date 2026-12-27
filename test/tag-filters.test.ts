@@ -224,3 +224,51 @@ describe("the page", () => {
 		}
 	});
 });
+
+/** What a group shows right away and what is behind its button. */
+async function group(path: string, name: string): Promise<{ shown: string; hidden: string }> {
+	const body = await open(path);
+	const own = body.split(`<h3>${name}</h3>`)[1]?.split(/<h3>|<\/nav>/)[0] ?? "";
+	const [shown = "", hidden = ""] = own.split("<details");
+	return { shown, hidden };
+}
+
+describe("tags that few listings have", () => {
+	const setting = "INSERT INTO settings VALUES ('tag_min_listings', 2)";
+
+	it("are behind a button when their group has several", async () => {
+		await run(setting, "INSERT INTO community_tags VALUES (3, 'fighting'), (1, 'mmo')");
+		// Online worlds and Fighting have two listings now, and Racing alone stays visible.
+		const alone = await group("/communities", "Genre");
+		expect(alone.shown).toContain("Racing");
+		expect(alone.hidden).toBe("");
+
+		await run("DELETE FROM community_tags WHERE community_id = 1 AND tag = 'mmo'");
+		const several = await group("/communities", "Genre");
+		expect(several.shown).toContain("Fighting");
+		expect(several.shown).not.toContain("Racing");
+		expect(several.hidden).toContain('2 more<span class="sr-only"> tags: Genre</span>');
+		expect(several.hidden).toContain('href="/communities?tag=racing"');
+		expect(several.hidden).toContain("Online worlds");
+	});
+
+	it("go by the whole site, so that filtering hides no others", async () => {
+		await run(setting);
+		// Both leave one community in German, but have more on the whole site.
+		expect(await group("/communities?language=de", "Played on")).toMatchObject({ hidden: "" });
+		expect((await group("/communities?language=de", "Into")).shown).toContain("Retro");
+	});
+
+	it("are shown when picked", async () => {
+		await run(setting);
+		const { shown } = await group("/communities?tag=racing", "Chosen");
+		expect(shown).toContain('aria-label="Remove Racing"');
+	});
+
+	it("are all shown without the setting", async () => {
+		const { shown, hidden } = await group("/communities", "Genre");
+		expect(shown).toContain("Racing");
+		expect(shown).toContain("Online worlds");
+		expect(hidden).toBe("");
+	});
+});

@@ -78,13 +78,16 @@ Language and region are separate details, not tags. A person approves the tags o
 Visitors narrow the list by picking tags, one after another:
 
 - A list with several tags has only the communities with all of them.
-- Tags are shown by group, each with how many communities it would leave. A tag that would leave none isn't offered, so nobody ends up at an empty list by picking tags. The language, region, size and search count too.
+- Tags are shown by group, each with how many communities it would leave. A tag that would leave none isn't offered, so nobody ends up at an empty list by picking tags. The language, region, platform, size and search count too.
+- Tags that few listings have are behind a button at the end of their group, such as "4 more". The listings on the whole site count for this, so that filtering hides nothing else. A single one stays visible, because a button would save no room. The minimum is a private setting.
 - Each picked tag can be taken off by itself. A switch goes to second-hand groups with the same tags.
 - The tags are in the address, always in the same order, so that each combination has one address. There can be five at most, because combinations must not become a way to copy the whole list.
 - Links to the kinds that the list had before tags go to the tag that fits: retro, browser or in-person events. The others go to the whole list.
 - The whole list points out a few tags. Most places go to the tags with the most communities and recent visits. Some always go to tags that get few visits, a different choice each day. A tag with too few communities is never pointed out. How many places there are and how much each part counts is private.
 - For that, opening the first page of a tag's list adds one to a count for that tag and day. Nothing about the visitor is stored. Programs that say what they are, pages that a browser loads ahead, and anyone who doesn't pass the visitor check aren't counted. Merging two tags adds up their counts, and old counts are deleted.
 - The home page has shortcuts to a few tags, which the storefronts on the street lead to as well.
+
+Visitors can also narrow the list by language, region, platform and size. The platform is worked out from the address and isn't stored: a domain such as Steam's or Reddit's, `/c/name` on any server for Lemmy, and "Its own site" for every other address. A group without an address is on no platform. Like the languages and regions, only platforms with a listing are offered.
 
 Adult-content communities are left out of the first release.
 

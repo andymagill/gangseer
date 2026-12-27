@@ -101,7 +101,9 @@ async function communityList(url: URL, env: Env, ctx: ExecutionContext): Promise
 			? findSecondHandGroups(env.DB, filters, today, pageSize, (filters.page - 1) * pageSize)
 			: findSecondHandGroups(env.DB, filters, today, wallSize),
 		findTagChoices(env.DB, filters, today),
-		ctx.exports.FilterOptions.fetch(new URL("/", url)).then((response) => response.json<Options>()),
+		ctx.exports.FilterOptions.fetch(new URL("/choices", url)).then((response) =>
+			response.json<Options>(),
+		),
 		onlySecondHand ? undefined : readBoardSettings(env.DB),
 	]);
 	if ((list ?? heard).total === 0 && filters.page > 1) {

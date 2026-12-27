@@ -154,6 +154,7 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `highlight_quiet_places` | How many of those places go to tags with few visits, at least 1 |
 | `highlight_min_listings` | The fewest communities a tag must have to be pointed out |
 | `highlight_listings_weight`, `highlight_visits_weight` | How much the number of communities and the visits count for the other places |
+| `tag_min_listings` | The fewest listings a tag needs on the whole site to be shown right away in the filters. The others are behind a button in their group. Without it, all tags are shown. A change can take an hour to show. |
 | `board_places` | How many places a [leaderboard](#the-leaderboards) shows, up to 25. Without it, or at 0, there are no leaderboards. |
 | `board_min_ranked` | The fewest communities, at least 2, that a board needs before it shows a ranking |
 | `board_min_posts` | The fewest posts in the latest four weeks for a place on a board other than Longest running |
@@ -164,7 +165,7 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `board_jump_percent` | How many percent more posts than in a usual week make a week unusual, so that it is held for review |
 | `board_jump_posts` | The fewest posts in a week that can be unusual |
 
-The crawler doesn't need the settings that start with `status_`, `filter_`, `highlight_`, `details_` or `board_`. While `details_per_day` is set and another one of its settings is missing or invalid, no details are filled in, and the log names the setting. While one of the four thresholds among the `filter_` settings is missing or invalid, no find is looked at or filtered.
+The crawler doesn't need `tag_min_listings`, or the settings that start with `status_`, `filter_`, `highlight_`, `details_` or `board_`. While `details_per_day` is set and another one of its settings is missing or invalid, no details are filled in, and the log names the setting. While one of the four thresholds among the `filter_` settings is missing or invalid, no find is looked at or filtered.
 
 While a `status_` setting is missing or invalid, every status shows as not yet known, and the log names the setting. The leaderboards need these as well. While `board_places` is above 0 and another `board_` setting is missing or invalid, there are no leaderboards, and the log names it.
 

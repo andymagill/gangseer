@@ -205,7 +205,7 @@ describe("list page", () => {
 		status: null,
 		reading: "taken",
 	};
-	const options = { languages: [], regions: [] };
+	const options = { languages: [], regions: [], platforms: [], minorTags: [] };
 
 	function page(changes: Partial<Community>, query = ""): string {
 		const communities = [{ ...community, ...changes }];
@@ -284,7 +284,7 @@ describe("list page", () => {
 	it("sends the menus in the panel together with the search", () => {
 		const body = page({}, "language=de&tag=pc&sort=name");
 		expect(body).toContain('id="search" action="/communities"');
-		expect(body.match(/<select name="[a-z]+" form="search">/g)).toHaveLength(3);
+		expect(body.match(/<select name="[a-z]+" form="search">/g)).toHaveLength(4);
 		expect(body).toMatch(/type="submit"\s+form="search"/);
 		expect(body).toContain('<input type="hidden" name="tag" value="pc" />');
 		expect(body).toContain('<input type="hidden" name="sort" value="name" />');

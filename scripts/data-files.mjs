@@ -46,6 +46,10 @@ const allowedHosts = new Set([
 	"discord.com",
 	"t.me",
 	"www.reddit.com",
+	"old.reddit.com",
+	"chat.whatsapp.com",
+	"line.me",
+	"open.kakao.com",
 	"www.facebook.com",
 	"steamcommunity.com",
 	// A public address, to test that the crawler refuses bare numbers.

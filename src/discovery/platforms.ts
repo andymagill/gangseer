@@ -11,6 +11,8 @@ export interface PlatformGroup {
 
 interface Platform {
 	name: string;
+	/** Its domains. Everything on them and below them is on the platform. */
+	domains: Array<string>;
 	kind: PlatformGroup["kind"];
 	/** Matches the host and path of a link to a group. */
 	pattern: RegExp;
@@ -18,9 +20,11 @@ interface Platform {
 	start: string;
 }
 
-const platforms: Array<Platform> = [
+/** Those that groups are on. Anything else in this file goes by the patterns of their groups. */
+export const platforms: Array<Platform> = [
 	{
 		name: "Discord",
+		domains: ["discord.com", "discord.gg", "discordapp.com"],
 		kind: "chat",
 		pattern:
 			/^(?:discord\.gg(?:\/invite)?|(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/invite)\/([\w-]+)$/i,
@@ -28,42 +32,49 @@ const platforms: Array<Platform> = [
 	},
 	{
 		name: "Telegram",
+		domains: ["t.me", "telegram.me"],
 		kind: "chat",
 		pattern: /^(?:t|telegram)\.me\/(?:s\/)?((?:joinchat\/)?\+?(?!share$|joinchat$)[\w-]+)$/i,
 		start: "https://t.me/",
 	},
 	{
 		name: "WhatsApp",
+		domains: ["whatsapp.com"],
 		kind: "chat",
 		pattern: /^chat\.whatsapp\.com\/(?:invite\/)?(\w+)$/i,
 		start: "https://chat.whatsapp.com/",
 	},
 	{
 		name: "LINE",
+		domains: ["line.me"],
 		kind: "chat",
 		pattern: /^line\.me\/(?:r\/)?(ti\/g2?\/[\w-]+)$/i,
 		start: "https://line.me/",
 	},
 	{
 		name: "KakaoTalk",
+		domains: ["kakao.com"],
 		kind: "chat",
 		pattern: /^open\.kakao\.com\/(o\/\w+)$/i,
 		start: "https://open.kakao.com/",
 	},
 	{
 		name: "Reddit",
+		domains: ["reddit.com"],
 		kind: "other",
 		pattern: /^(?:[\w-]+\.)?reddit\.com\/(r\/\w+)$/i,
 		start: "https://www.reddit.com/",
 	},
 	{
 		name: "Steam",
+		domains: ["steamcommunity.com"],
 		kind: "other",
 		pattern: /^steamcommunity\.com\/(groups\/[\w-]+)$/i,
 		start: "https://steamcommunity.com/",
 	},
 	{
 		name: "Facebook",
+		domains: ["facebook.com"],
 		kind: "other",
 		pattern: /^(?:[\w-]+\.)?facebook\.com\/(groups\/[\w.-]+)$/i,
 		start: "https://www.facebook.com/",

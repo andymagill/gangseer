@@ -1,3 +1,5 @@
+import { platforms } from "./platforms.ts";
+
 /** Member counts, from `min` up to but not including `below`. */
 export const sizes = [
 	{ size: "small", label: "Under 100 members", min: 0, below: 100 },
@@ -29,6 +31,7 @@ export interface Filters {
 	game?: string;
 	language?: string;
 	region?: string;
+	platform?: string;
 	size?: string;
 	sort: Sort;
 	page: number;
@@ -87,6 +90,7 @@ function readTags(params: URLSearchParams): Array<string> {
 export function readFilters(params: URLSearchParams): Filters {
 	const secondHand = params.get("evidence") === "second-hand";
 	const size = params.get("size");
+	const platform = params.get("platform")?.trim().toLowerCase();
 	const q = searchText(params.get("q"));
 	const sort = sorts.find((item) => item.sort === params.get("sort"))?.sort;
 	// Second-hand groups have no numbers to sort by, and only a search has a best match.
@@ -98,6 +102,7 @@ export function readFilters(params: URLSearchParams): Filters {
 		game: text(params.get("game")),
 		language: matching(text(params.get("language"))?.toLowerCase(), /^[a-z]{2,3}$/),
 		region: matching(text(params.get("region"))?.toUpperCase(), /^[A-Z]{2}$/),
+		platform: platforms.find((item) => item.platform === platform)?.platform,
 		// Second-hand groups have no numbers to filter by either.
 		size: secondHand ? undefined : sizes.find((item) => item.size === size)?.size,
 		sort: (canSort ? sort : undefined) ?? defaultSort({ q }),
@@ -111,7 +116,7 @@ export function readFilters(params: URLSearchParams): Filters {
  */
 export function listAddress(filters: Filters): string {
 	const params = new URLSearchParams();
-	for (const name of ["evidence", "q", "game", "language", "region", "size"] as const) {
+	for (const name of ["evidence", "q", "game", "language", "region", "platform", "size"] as const) {
 		const value = filters[name];
 		if (value !== undefined) {
 			params.set(name, value);

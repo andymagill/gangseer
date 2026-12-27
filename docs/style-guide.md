@@ -94,7 +94,7 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 
 **Poster.** Second-hand groups appear as paper posters on a brick wall, under the heading "Word on the street". The section always says "Second-hand: we have not seen these groups ourselves." A poster names who mentioned the group and when. It never has a bar, a number or a status.
 
-**Tag.** A flat box in the sunken color with the tag's name, and in the list how many communities it would leave. A picked tag has the selected color and a cross, and pressing it takes the tag off. On a listing the tags are smaller, and each starts a list of everything that has it, without the other filters.
+**Tag.** A flat box in the sunken color with the tag's name, and in the list how many communities it would leave. A picked tag has the selected color and a cross, and pressing it takes the tag off. Tags that few listings have are folded away under a line such as "4 more" at the end of their group. On a listing the tags are smaller, and each starts a list of everything that has it, without the other filters.
 
 **Tag card.** A tag as a game cartridge: a flat shell with a ridged grip on top, a sunken plate with the name, and a row of contacts at the bottom. The facts about the tag sit below the plate, one line each, with the number larger and before its word. Cards in a group have the same lines, zero included, so that they line up. The whole card is one link, and it reads the name first, then the facts. Cards in a row are equally tall, and long names wrap on the plate.
 

@@ -102,7 +102,7 @@ export class Crawler extends DurableObject<Env> {
 	}
 
 	/**
-	 * Called every hour. Plans the day's checks once, and restarts the timer if it was lost. It also
+	 * Called twice an hour. Plans the day's checks once, and restarts the timer if it was lost. It also
 	 * works out the leaderboards, which visits no site.
 	 */
 	async wake(): Promise<void> {
@@ -131,7 +131,7 @@ export class Crawler extends DurableObject<Env> {
 			settings = await readCrawlerSettings(this.env.DB);
 		} catch (error) {
 			if (error instanceof SettingsError) {
-				// Trying again won't help. The hourly call starts the timer again.
+				// Trying again won't help. The next call starts the timer again.
 				console.error(error.message);
 				return;
 			}

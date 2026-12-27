@@ -177,7 +177,7 @@ INSERT INTO settings VALUES ('setting_name', 1) ON CONFLICT DO UPDATE SET value 
 
 ### The crawler
 
-Cloudflare wakes the crawler every hour. While it is switched on, it plans the day's checks once and works through them. To stop it at any moment, set `crawler_enabled` to 0. It sends no new requests after that.
+Cloudflare wakes the crawler twice an hour. While it is switched on, it plans the day's checks once and works through them. To stop it at any moment, set `crawler_enabled` to 0. It sends no new requests after that.
 
 For readings, it only visits communities that have a row in the `checks` table, so that row is what approves a site for them. Approving a find in [the review queue](#the-review-queue) adds it. With `looks_per_day`, it also opens pages of [new finds](#filtering-finds). The same table shows what went wrong when a check failed. Each row of `crawl_days` shows how one day went, including how many of the checks that were due were finished.
 
@@ -417,7 +417,7 @@ What each decision does:
 
 ### The leaderboards
 
-The crawler works out the ranks once a day, a few hundred communities in each of its hourly calls. So the leaderboards need the crawler to be on, all `status_` settings and all `board_` settings. To switch them on:
+The crawler works out the ranks once a day, a few hundred communities in each of its calls. So the leaderboards need the crawler to be on, all `status_` settings and all `board_` settings. To switch them on:
 
 1. Wait until enough communities have about nine weeks of readings. Before that, only Longest running can have a ranking, and the other boards say that there are too few to rank.
 2. Set all `board_` settings, with `board_places` last.

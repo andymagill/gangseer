@@ -62,6 +62,7 @@ const platforms: Record<string, string> = {
 const interests: Record<string, string> = {
 	"co-op": "co-op play",
 	competitive: "competitive play",
+	emulation: "emulation",
 	"game-making": "making games",
 	"game-music": "game music",
 	"in-person": "in-person events",

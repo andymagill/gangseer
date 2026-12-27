@@ -188,7 +188,7 @@ Crawler rules:
 - Check lively communities more often than quiet ones.
 - Store counts and dates, never usernames.
 - Try again later when a site is down or busy, and leave a site that refuses alone for much longer.
-- Never follow a community to another site. Record the new address for a person to look at.
+- Never follow a community to another site. Record the new address for a person to look at. A subdomain of its own site is not another site, as long as the rest of the address stays the same or was the front page.
 
 Visiting the Gangseer website never triggers a request to a listed community. Submitting a link doesn't either: it only asks Cloudflare's name service whether the domain exists. Later, the crawler will fill in the details of a submitted link under the same rules.
 

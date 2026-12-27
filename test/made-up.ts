@@ -100,6 +100,19 @@ export const xenforoPage = (statistics: string): string => `<!DOCTYPE html>
 <link rel="alternate" type="application/rss+xml" href="/forums/-/index.rss"></head>
 <body><time class="u-dt" datetime="2027-05-03T10:00:00+0200">Montag</time>${statistics}</body></html>`;
 
+/** The front page of a XenForo site that shows articles in place of its forums. */
+export const xenforoPortal = `<!DOCTYPE html>
+<html id="XF" lang="de-DE" data-xf="2.3"><head><title>Marmor Parade</title></head>
+<body><a href="/forums/">Foren</a><a href="/forums/marmor.5/">Marmor</a>
+<article><time datetime="2027-05-09T10:00:00+0200">Ein Artikel</time></article></body></html>`;
+
+export const ipBoardPage = (statistics: string): string => `<!DOCTYPE html>
+<html xml:lang="en" lang="en"><head><title>Plaster Moat Forums</title>
+<script>ipb.vars['board_url'] = 'https://plaster.example';</script></head><body>
+<abbr class="published" title="2027-05-03T08:00:00+00:00">May 03 2027 08:00 AM</abbr>
+<abbr class="published" title="2027-05-01T08:00:00+00:00">May 01 2027 08:00 AM</abbr>
+<div id='board_statistics' class='statistics'><div id='stats'><dl>${statistics}</dl></div></div></body></html>`;
+
 export const discoursePage = `<!DOCTYPE html><html lang="en"><head><title>Foggy Compass</title>
 <meta name="generator" content="Discourse 3.9.0 - https://github.com/discourse/discourse version 0f0f">
 </head><body></body></html>`;

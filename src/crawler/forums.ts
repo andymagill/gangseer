@@ -4,7 +4,14 @@ import { decodeSpaces, readCount } from "./numbers.ts";
 // How each forum package shows its totals is described in docs/forum-totals.md. Every page also
 // shows names. Only numbers and dates may leave the functions in this file.
 
-export type Software = "Discourse" | "phpBB" | "SMF" | "XenForo" | "Invision Community";
+export type Software =
+	| "Discourse"
+	| "phpBB"
+	| "SMF"
+	| "XenForo"
+	| "Invision Community"
+	// What Invision Community was called up to version 3. Its pages are built differently.
+	| "IP.Board";
 
 /** A count that isn't shown or can't be read is missing. It is never zero. */
 export interface Counts {
@@ -19,6 +26,8 @@ export interface FrontPage extends Counts {
 	software?: Software;
 	/** The page with a Discourse site's totals. Other packages show them on the front page. */
 	totalsUrl?: URL;
+	/** The list of forums, when the front page of a XenForo site is something else. */
+	indexUrl?: URL;
 	/** The list of recent topics, to read when the front page doesn't say enough. */
 	recentUrl?: URL;
 }
@@ -38,6 +47,9 @@ function findSoftware(text: string): Software | undefined {
 	}
 	if (/\bsmf_scripturl\b/.test(text)) {
 		return "SMF";
+	}
+	if (/\bipb\.vars\[/.test(text)) {
+		return "IP.Board";
 	}
 	if (/\bview(forum|topic)\.php\b/.test(text) && /phpbb/i.test(text)) {
 		return "phpBB";
@@ -115,6 +127,15 @@ function readPhpbbTotals(statistics: Array<string>, online: Array<string>): Coun
 	};
 }
 
+/** IP.Board shows posts, members and then the newest member's name, in that order. */
+function readIpBoardTotals(statistics: Array<string>): Counts {
+	const [posts, members, newest] = statistics.slice(0, 3).map((text) => readCount(text));
+	// If the order was changed, the name isn't in its place.
+	return posts !== undefined && members !== undefined && newest === undefined
+		? { posts, members }
+		: {};
+}
+
 function sameSite(address: string | null | undefined, page: URL): URL | undefined {
 	const url = address === null || address === undefined ? null : URL.parse(address, page);
 	return url !== null && url.host === page.host ? url : undefined;
@@ -140,6 +161,9 @@ export async function readFrontPage(page: Page, now: number): Promise<FrontPage>
 	const smfParagraphs = new TextOf();
 	const messages = new TextOf();
 	const users = new TextOf();
+	const boardStatistics = new TextOf();
+	const list = new URL("forums/", page.url).href;
+	let indexUrl: URL | undefined;
 	const dates: Array<number | undefined> = [];
 	const feeds: Array<string> = [];
 	await new HTMLRewriter()
@@ -148,6 +172,20 @@ export async function readFrontPage(page: Page, now: number): Promise<FrontPage>
 		.on("#info_center p, #upshrinkHeaderIC p", smfParagraphs)
 		.on("dl.count--messages dd", messages)
 		.on("dl.count--users dd", users)
+		.on("#board_statistics dd", boardStatistics)
+		.on("abbr.published[title]", {
+			element(element) {
+				dates.push(readDate(element.getAttribute("title") ?? undefined, now));
+			},
+		})
+		.on("a[href]", {
+			element(element) {
+				const url = sameSite(element.getAttribute("href"), page.url);
+				if (url?.href === list && list !== page.url.href) {
+					indexUrl = url;
+				}
+			},
+		})
 		.on("time[datetime]", {
 			element(element) {
 				dates.push(readDate(element.getAttribute("datetime") ?? undefined, now));
@@ -190,8 +228,11 @@ export async function readFrontPage(page: Page, now: number): Promise<FrontPage>
 				posts: readCount(messages.texts[0] ?? ""),
 				members: readCount(users.texts[0] ?? ""),
 				lastPostAt,
+				indexUrl,
 				recentUrl: sameSite(feeds[0], page.url),
 			};
+		case "IP.Board":
+			return { software, ...readIpBoardTotals(boardStatistics.texts), lastPostAt };
 		default:
 			// Invision rounds its totals, such as "12.3k", so they count as missing.
 			return { software, lastPostAt };

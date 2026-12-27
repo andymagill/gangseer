@@ -297,7 +297,7 @@ Leaderboards rank activity, not raw size, so small, lively groups can do well. T
 - A board can be limited to one language or one tag, but not both.
 - The method page explains each board, and each rank links there. It holds no community data. The exact weights stay private to make the boards harder to game, so the boards show the numbers behind a rank but never the score.
 - A board with too few communities to rank says so, and names none of them. A limit that leaves too few isn't offered.
-- Ranks are worked out once a day, during the crawler's hourly calls, and visit no site. Working them out for each page would read most of the history every time. Ranks that are more than two days old are not shown.
+- Ranks are worked out once a day, during the crawler's regular calls, and visit no site. Working them out for each page would read most of the history every time. Ranks that are more than two days old are not shown.
 
 Unusual changes are held for review:
 

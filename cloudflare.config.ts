@@ -40,7 +40,7 @@ export default defineConfig(({ isPreview, mode }) => ({
 		},
 		// Wakes the crawler, which does nothing until it is switched on in the settings.
 		// Previews share the live database, so they must never crawl.
-		triggers: isPreview ? [] : [triggers.scheduled({ schedule: "17 * * * *" })],
+		triggers: isPreview ? [] : [triggers.scheduled({ schedule: "17,30 * * * *" })],
 		env: {
 			// No name here. Cloudflare doesn't report one back, so after any change in the dashboard,
 			// cf would see a conflict and refuse to deploy.

@@ -20,7 +20,7 @@ import {
 	wholeNumber,
 } from "./format.ts";
 import { activityBar } from "./page.ts";
-import { posters, postersNeedMoreFonts, wall } from "./posters.ts";
+import { posters, postersNeedMoreFonts, tagChips, wall } from "./posters.ts";
 import type { Week } from "./readings.ts";
 import { reachPanel, readingLine, signalsPanel, statusLine } from "./signals-page.ts";
 import type { Topics } from "./topics.ts";
@@ -173,15 +173,17 @@ function links(community: CommunityDetails): Html | false {
 	);
 }
 
-function topicList(label: string, items: Array<{ label: string; address: string }>): Html | false {
+function gameLinks(games: Array<string>): Html | false {
 	return (
-		items.length > 0 &&
-		html`<h3>${label}</h3>
+		games.length > 0 &&
+		html`<h3>Games</h3>
 			<ul class="topics">
-				${items.map(
-					(item) =>
+				${games.map(
+					(game) =>
 						html`<li>
-							<a href="${item.address}"><bdi>${item.label}</bdi></a>
+							<a href="${listAddress({ game, tags: [], sort: "latest", page: 1 })}"
+								><bdi>${game}</bdi></a
+							>
 						</li>`,
 				)}
 			</ul>`
@@ -189,19 +191,11 @@ function topicList(label: string, items: Array<{ label: string; address: string 
 }
 
 export function topics({ games, tags }: Topics): Html | false {
-	const list = { sort: "latest", page: 1 } as const;
 	return (
 		games.length + tags.length > 0 &&
 		html`<section class="panel" aria-labelledby="topics">
 			<h2 id="topics">What they're into</h2>
-			${topicList(
-				"Games",
-				games.map((game) => ({ label: game, address: listAddress({ ...list, game, tags: [] }) })),
-			)}
-			${topicList(
-				"Tags",
-				tags.map(({ tag, label }) => ({ label, address: listAddress({ ...list, tags: [tag] }) })),
-			)}
+			${gameLinks(games)} ${tags.length > 0 && html`<h3>Tags</h3>`} ${tagChips({ tags })}
 		</section>`
 	);
 }

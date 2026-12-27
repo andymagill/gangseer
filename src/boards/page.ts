@@ -14,6 +14,7 @@ import { change, monthly } from "../communities/signals-page.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { layout } from "../layout.ts";
+import { sidePanel } from "../side.ts";
 import type { BoardName, BoardView } from "./boards.ts";
 import { boardAddress, boards, explanation } from "./boards.ts";
 import type { Board, Ranked } from "./query.ts";
@@ -123,8 +124,7 @@ function boardLinks(view: BoardView, board: Board, limit: string | undefined): H
 		.toSorted((a, b) => a.label.localeCompare(b.label, "en"));
 	const tags = board.tags.filter(({ tag }) => tag !== board.tag?.tag);
 	const groups = [...new Set(tags.map(({ group }) => group))];
-	return html`<nav class="panel tag-links" aria-labelledby="boards">
-		<h2 id="boards">Leaderboards</h2>
+	const links = html`<nav class="tag-links" aria-label="Leaderboards">
 		<ul class="switch">
 			${boards.map(
 				({ board: name, label }) =>
@@ -163,6 +163,7 @@ function boardLinks(view: BoardView, board: Board, limit: string | undefined): H
 					)}`,
 		)}
 	</nav>`;
+	return sidePanel("Leaderboards", limit === undefined ? 0 : 1, links);
 }
 
 export function boardPage(view: BoardView, board: Board, today: number): string {
@@ -172,6 +173,7 @@ export function boardPage(view: BoardView, board: Board, today: number): string 
 	return layout({
 		title: `${limit === undefined ? "" : `${limit} - `}${title} - Gangseer`,
 		moreFonts: ranked.some(({ name, summary }) => needsMoreFonts(name + (summary ?? ""))),
+		hasList: true,
 		content: html`<div class="columns">
 			${boardLinks(view, board, limit)}
 			<div class="results">

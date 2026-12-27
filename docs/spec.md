@@ -292,7 +292,7 @@ Boards must not become a way to copy the list. Their ranks are behind the [visit
 | Badge | It shows one word and no numbers, links to the community's page, and does not follow the visitors of the site it is on |
 | Leaderboards | Each rank links to an explanation of what the board measures, and an unusual change is held until a person decides |
 
-Pages are built on the server and meet WCAG 2.2 AA. The tests check every kind of page with axe-core and the contrast of both themes, and after a big change to a page, the tasks on it are tried in a browser with the keyboard only and at the size of a phone. The list is at `/communities` and each community has a page at `/communities/` and its number, apart from the home page, because the home page is open to crawlers and those are not. Cloudflare caches each community page and each combination of filters for ten minutes, behind the visitor check.
+Pages are built on the server and meet WCAG 2.2 AA. The tests check every kind of page with axe-core and the contrast of both themes, and after a big change to a page, the tasks on it are tried in a browser with the keyboard only and at the size of a phone. The list is shown as rows or as cards, and each visitor's choice stays on their device. The filters beside it stay on the screen and can be closed. The list is at `/communities` and each community has a page at `/communities/` and its number, apart from the home page, because the home page is open to crawlers and those are not. Cloudflare caches each community page and each combination of filters for ten minutes, behind the visitor check.
 
 ## Architecture
 

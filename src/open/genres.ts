@@ -1,4 +1,4 @@
-import { listAddress } from "../communities/filters.ts";
+import { tagAddress } from "../communities/filters.ts";
 import { html } from "../html.ts";
 import { layout } from "../layout.ts";
 
@@ -87,9 +87,7 @@ export function genresPage(): string {
 							<h2 id="${tag}">${name}</h2>
 							<p>${text}</p>
 							<p>
-								<a href="${listAddress({ tags: [tag], sort: "latest", page: 1 })}"
-									>Filter the list by "${tag}"</a
-								>
+								<a href="${tagAddress(tag)}">Filter the list by "${tag}"</a>
 							</p>
 						</section>`,
 				)}

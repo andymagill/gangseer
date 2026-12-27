@@ -229,7 +229,7 @@ describe("list page", () => {
 		expect(body).toContain("Members unknown");
 		expect(body).toContain("Posts a day: <strong>Unknown</strong>");
 		expect(body).toContain("Last post: Unknown");
-		expect(body).not.toContain("<svg");
+		expect(body).not.toContain('<svg class="bar"');
 	});
 
 	it.each([
@@ -268,6 +268,33 @@ describe("list page", () => {
 		expect(page({}, "language=de&sort=name&page=3")).toContain(
 			'href="/communities?language=de&amp;tag=pc&amp;sort=name"',
 		);
+	});
+
+	it("sorts with links that keep the filters", () => {
+		const body = page({}, "language=de&page=3");
+		const menu = /<details class="sort"[^]*?<\/details>/.exec(body)?.[0] ?? "";
+		expect(menu).toContain("Sort: Latest post");
+		expect(menu).toContain('href="/communities?language=de&amp;sort=members"');
+		expect(menu).toMatch(/href="\/communities\?language=de"\s+aria-current="true"/);
+		// Only a search has a best match.
+		expect(menu).not.toContain("Best match");
+		expect(page({}, "q=lantern")).toContain("Sort: Best match");
+	});
+
+	it("sends the menus in the panel together with the search", () => {
+		const body = page({}, "language=de&tag=pc&sort=name");
+		expect(body).toContain('id="search" action="/communities"');
+		expect(body.match(/<select name="[a-z]+" form="search">/g)).toHaveLength(3);
+		expect(body).toMatch(/type="submit"\s+form="search"/);
+		expect(body).toContain('<input type="hidden" name="tag" value="pc" />');
+		expect(body).toContain('<input type="hidden" name="sort" value="name" />');
+		// The usual order isn't sent, so that a new search starts with the best match.
+		expect(page({})).not.toContain('name="sort"');
+	});
+
+	it("says how many filters are in use, also while the panel is closed", () => {
+		expect(page({}, "language=de&tag=pc&tag=retro")).toMatch(/Filters\s*<span>\(3</);
+		expect(page({})).not.toContain("in use");
 	});
 
 	it("describes days in words", () => {

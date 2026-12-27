@@ -190,8 +190,25 @@ describe("the page", () => {
 
 	it("shows the tags of each listing, measured or not", async () => {
 		const body = await open("/communities");
-		expect(body).toContain('<p class="tag-line">PC, Racing, Retro</p>');
-		expect(body).toContain('<p class="tag-line">Fighting, Retro</p>');
+		const chips = [...body.matchAll(/<ul class="chips"[^>]*>(.*?)<\/ul>/gs)].map(([, list = ""]) =>
+			[...list.matchAll(/href="([^"]*)"\s*><bdi>([^<]*)</g)].map(([, href, label]) => [
+				label,
+				href,
+			]),
+		);
+		// Each starts a list of its own, whatever this one is limited to.
+		expect(chips).toContainEqual([
+			["PC", "/communities?tag=pc"],
+			["Racing", "/communities?tag=racing"],
+			["Retro", "/communities?tag=retro"],
+		]);
+		expect(chips).toContainEqual([
+			["Fighting", "/communities?tag=fighting"],
+			["Retro", "/communities?tag=retro"],
+		]);
+		expect(await open("/communities?q=zebra&language=en&tag=retro")).not.toMatch(
+			/<ul class="chips"[^>]*>(?:(?!<\/ul>).)*(?:language|q)=/s,
+		);
 		expect(body).not.toContain("Kind unknown");
 	});
 

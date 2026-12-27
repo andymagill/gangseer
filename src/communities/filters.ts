@@ -139,6 +139,11 @@ export function withoutTag(filters: Filters, tag: string): string {
 	return listAddress({ ...filters, tags: filters.tags.filter((own) => own !== tag), page: 1 });
 }
 
+/** Everything that has a tag. */
+export function tagAddress(tag: string): string {
+	return listAddress({ tags: [tag], sort: "latest", page: 1 });
+}
+
 /** What stands for a listing in an address: its slug, or its number for as long as it has none. */
 export type Handle = string | number;
 

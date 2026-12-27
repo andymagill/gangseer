@@ -59,8 +59,8 @@ export function termsPage(): string {
 					copying a large part of it by hand, even when it is spread over many visits.
 				</li>
 				<li>
-					Get around the visitor check or its limits, or open pages that our
-					<a href="/robots.txt">robots.txt</a> closes to crawlers with a program.
+					Get around the visitor check or its limits, or open what is behind it with a program. That
+					goes for what our <a href="/robots.txt">robots.txt</a> closes to crawlers too.
 				</li>
 				<li>
 					Publish, sell or pass on a copy of the list or a large part of it, or use it to build

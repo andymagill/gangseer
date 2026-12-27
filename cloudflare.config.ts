@@ -31,6 +31,7 @@ export default defineConfig(({ isPreview, mode }) => ({
 			// Caches follow the Cache-Control header of each response. The default entrypoint has none,
 			// because it checks visitors, and a cached page would skip the check.
 			default: exports.worker({ cache: { enabled: false } }),
+			CommunityNames: exports.worker({ cache: { enabled: true } }),
 			CommunityPages: exports.worker({ cache: { enabled: true } }),
 			FilterOptions: exports.worker({ cache: { enabled: true } }),
 			BadgeWords: exports.worker({ cache: { enabled: true } }),

@@ -42,7 +42,7 @@ export function privacyPage(): string {
 			</ul>
 			<h2>The visitor check</h2>
 			<p>
-				Before the list or the page of a community opens, a short check by Cloudflare Turnstile
+				Before the list or the details of a community open, a short check by Cloudflare Turnstile
 				tells people from bots. It looks at your browser, and
 				<a href="https://www.cloudflare.com/turnstile-privacy-policy/"
 					>Cloudflare's privacy addendum for Turnstile</a

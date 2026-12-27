@@ -3,7 +3,6 @@ import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, inject, it, vi } from "vite-plus/test";
 import { communityAddress, readHandle } from "../src/communities/filters.ts";
 import { giveSlugs, slugOf } from "../src/communities/slugs.ts";
-import { madeUpVisitorSettings, saveSettings } from "./made-up.ts";
 
 const db = env.DB;
 const site = "https://gangseer.example";
@@ -150,24 +149,11 @@ describe("the page of a community", () => {
 		expect((await open("/communities/somebody-else")).status).toBe(404);
 	});
 
-	it("can still be found by its number, but only behind the visitor check", async () => {
+	it("can still be found by its number", async () => {
 		const row = await db.prepare("SELECT id FROM communities").first<{ id: number }>();
 		const old = `/communities/${row?.id}`;
 		const response = await open(old);
 		expect(response.status).toBe(302);
 		expect(response.headers.get("Location")).toBe(communityAddress("клуб-tin"));
-
-		await saveSettings(madeUpVisitorSettings);
-		vi.spyOn(Date, "now").mockReturnValue(Date.now() + 120_000);
-		const answers = await Promise.all(
-			[old, communityAddress("клуб-tin"), "/communities/somebody-else"].map(async (path) => {
-				const answer = await open(path);
-				return [answer.status, answer.headers.get("Location"), await answer.text()];
-			}),
-		);
-		expect(answers[0]?.slice(0, 2)).toEqual([403, null]);
-		// The same for a name that we don't have, so that trying names tells nothing.
-		expect(answers[1]).toEqual(answers[0]);
-		expect(answers[2]).toEqual(answers[0]);
 	});
 });

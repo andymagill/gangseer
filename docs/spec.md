@@ -274,7 +274,7 @@ Unusual changes are held for review:
 - A change that nobody decided about is dropped once the numbers no longer include it. Decisions are kept with their date, and can be undone while they still matter.
 - Being held changes nothing else on the site, and no public page says that a certain community is held.
 
-Boards must not become a way to copy the list. They are closed to crawlers, go through the [visitor check](#visitor-check) and use as much of a pass as a page of the list. A board never shows more than one page of the list would, has no further pages, and never combines a language with a tag.
+Boards must not become a way to copy the list. Their ranks are behind the [visitor check](#visitor-check), and use as much of a pass as a page of the list. A board never shows more than one page of the list would, has no further pages, and never combines a language with a tag.
 
 ## Product requirements
 
@@ -374,24 +374,26 @@ Safeguards:
 
 Scraping can be slowed but not fully prevented, so the site limits what is open to automated visitors.
 
-| Open to crawlers | Closed to crawlers |
+| Open to everyone, crawlers included | Behind the visitor check |
 | --- | --- |
-| Home, about, method and crawler pages, the data terms and the privacy notice | Community pages |
-| Introductions to each genre, type and language | The list, filters and search results |
-| Pages to suggest a community or report a listing | Leaderboards |
-| | [Badges](#badges) |
+| Home, about, method and crawler pages, the data terms and the privacy notice | What the list, its filters and search show |
+| Introductions to each genre, type and language | What the page of a community says: its summary, link, language, tags, numbers and signals |
+| Pages to suggest a community or report a listing | The ranks on the leaderboards |
+| The address of every page, and the name of each community | |
 
-- The same rule applies to every crawler, search engines included.
-- `robots.txt` states the rule, and the site map lists only open pages. Both come from the table in `src/open/pages.ts`.
-- A search engine can still show the bare address of a closed page that others link to, but none of its contents. That address holds the name of the community.
-- Open pages never read the database.
-- Open pages hold no community names, counts or rankings. People and crawlers see the same page at the same address.
-- Every closed page is at or below `/communities`. The visitor check covers those addresses, so community data must never be served anywhere else. There are two exceptions: the review queue, which needs its key, and the one word on a [badge](#badges).
+- Pages and addresses are open, and data is not. Search engines can find the page of every community, but see only its name there.
+- A page with community data has a front, which everyone gets before the visitor check: what the page is, for a community its name, and the check. `src/fronts.ts` decides what is on it. Where the source of a name asks for credit, the front has that too.
+- The same page comes to every visitor without a pass. Crawlers get nothing that people don't see, search engines included.
+- The site map lists every open page and the page of each community. So the names of all listings can be copied. The rest of the data can't be, except as slowly as the check allows.
+- `robots.txt` closes only badges and the review area, which hold nothing to find.
+- While the visitor check is off, the pages of communities show their data to everyone. They then ask search engines not to list them, and the site map leaves them out.
+- The pages in `src/open/` never read the database, and hold no community names, counts or rankings.
+- Every page with community data is at or below `/communities`. The visitor check covers those addresses, so that data must never be served anywhere else. There are two exceptions: the review queue, which needs its key, and the one word on a [badge](#badges).
 - There is no public data file and no open data API.
 
 ### Visitor check
 
-1. A visitor without a pass sees a short check by [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) in place of the page. Most people don't have to do anything.
+1. A visitor without a pass sees the front of the page, with a short check by [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) in place of the data. Most people don't have to do anything.
 2. Passing it gives them a pass in a signed cookie, and the page opens. A pass is good for a number of pages and hours. A list or a leaderboard uses more of it than a community page, because it shows many communities at once.
 3. When the pass is used up or over, the check appears again.
 4. Each address has a daily allowance, which is handed out in passes. After that its passes are smaller, so checks come more often. Nobody is locked out, because a school or a phone network can share one address.
@@ -406,8 +408,8 @@ Addresses are counted under a scrambled name that changes every day, and each co
 A badge is a small picture that links to the page of a measured, listed community. Anyone can copy its code from that page, because communities can't be claimed. A picture on another site can't pass the visitor check, so it is served at `/badge/` without it, and shows as little as possible:
 
 - It says "Gangseer" and one word: "Growing", "Active" for the status steady, or "Listed" for everything else. Quiet, dormant, archived and not yet known all look the same, so it never calls a place inactive. It never has a name or a number.
-- Its address holds the community's name, as in the address of its page, and a code that can't be guessed. The code is signed with the secret key of the visitor check, so nothing new is stored. Without the code, anyone could try one name after another. Badges copied when addresses still held numbers keep working.
-- A wrong code gets a picture with only "Gangseer", without reading the database. A right one gets the same picture, with the same headers, once the community is hidden, removed or second-hand. Trying addresses therefore shows neither which communities are listed nor how any community is doing.
+- Its address holds the community's name, as in the address of its page, and a code that can't be guessed. The code is signed with the secret key of the visitor check, so nothing new is stored. Without the code, anyone could go through the names in the site map. Badges copied when addresses still held numbers keep working.
+- A wrong code gets a picture with only "Gangseer", without reading the database. A right one gets the same picture, with the same headers, once the community is hidden, removed or second-hand. Trying addresses therefore never shows how a community is doing.
 - Someone who opened a community's page can keep asking for its badge without the check, and so follow that one word. That is what the badge is for.
 - The link goes to the community's page, which has the visitor check as usual.
 - Our cache keeps the word for 12 hours and a browser keeps the picture for 12 more. A badge can therefore be up to a day behind, also after a listing was taken down.

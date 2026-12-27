@@ -436,7 +436,7 @@ describe("the queue", () => {
 		expect(await (await get("/review/decisions")).text()).toContain("No find that was sorted");
 		await approve(1, { decision: "parked" });
 		const body = await (await get("/review/decisions")).text();
-		expect(body).toContain("Suggested: single-game");
+		expect(body).toMatch(/Suggested: <\/span>single-game/);
 		expect(body).toMatch(/Multi-game:<\/strong> 0\s+suggested, you agreed with 0/);
 		expect(body).toMatch(/Single-game:<\/strong> 1\s+suggested, you agreed with 1/);
 	});
@@ -874,7 +874,7 @@ describe("turning a find down", () => {
 		expect(await row("candidates", "id = 1")).toMatchObject({ decision, community_id: null });
 		expect(await count("communities")).toBe(1);
 		const body = await (await get("/review/decisions")).text();
-		expect(body).toContain(`<strong>${text}</strong>`);
+		expect(body).toMatch(new RegExp(`class="made made-${decision}"[^>]*>${text}</span`));
 		expect(body).toMatch(/<time datetime="\d{4}-/);
 		expect(await (await get("/review")).text()).not.toContain("Tin Lantern");
 	});

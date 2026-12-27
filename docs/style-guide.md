@@ -104,6 +104,8 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 - The waiting finds on the page of a tag are cartridges too. Below the plate are the address, as plain text, and the recommendation. A cartridge that is one link has room for a few short lines and no buttons.
 - `tagCard` in `src/tag-card.ts` makes one for a tag, and `cartridge` one with other lines, for a list with the class `cartridges`. The shape is our own and drawn with CSS. Don't make it look like the cartridge of a real console, and don't add a logo.
 
+**Table.** For many short entries that people compare, such as the decisions in the review area. The columns line up, a row is about 70 pixels tall at most, and its button is at the right end. A sign in a dark box tells kinds apart together with the word beside it. On a phone each row becomes a few lines, with the button beside the name.
+
 **Text page.** One panel with lines of at most 42 rem, for pages that people read from top to bottom, such as the one about the crawler.
 
 **Footer.** Plain links in white, directly on the page background, on every page.

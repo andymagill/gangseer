@@ -824,6 +824,66 @@ function madeText({ decision, is_removal: isRemoval }: Made): string {
 	}[decision];
 }
 
+/** The sign before a decision, so that the kinds can be told apart at a glance. */
+const signs: Record<Made["decision"], string> = {
+	approved: "✓",
+	parked: "1",
+	rejected: "×",
+	adult: "!",
+	undone: "↶",
+};
+
+/** A cell of the table, marked when there is nothing in it. */
+function cell(content: Html | false): Html {
+	return html`<td role="cell" ${content === false && html` class="nothing"`}>${content}</td>`;
+}
+
+function madeRow(item: Made): Html {
+	const { id, name, language, address, decision, suggested } = item;
+	const called = name ?? address ?? "No name given";
+	// Taking a listing down is saved as approving the request for it.
+	const kind = item.is_removal === 1 && decision !== "undone" ? "rejected" : decision;
+	const byFilter = madeByFilter(item);
+	return html`<tr role="row">
+		<th role="rowheader" scope="row">
+			<div class="made-name${needsMoreFonts(called) && " other-script"}">
+				<bdi ${name !== null && language !== null && html` lang="${language}"`}>${called}</bdi>
+			</div>
+			${name !== null && address !== null && html`<div class="quiet">${address}</div>`}
+		</th>
+		${cell(html`<span class="made made-${kind}" data-sign="${signs[kind]}">${madeText(item)}</span>`)}
+		${cell(date(item.decided_at))}
+		${cell(
+			(suggested !== null || byFilter !== false) &&
+				html`${suggested !== null && html`<span class="narrow-only">Suggested: </span>${scopeNames[suggested]}`}
+				${byFilter}`,
+		)}
+		${cell(
+			item.can_undo === 1 &&
+				decision !== "undone" &&
+				html`<form method="post" action="/review/undo">
+					<button class="button" name="decision" value="${id}">
+						Undo${forWhat(name, address)}
+					</button>
+				</form>`,
+		)}
+	</tr>`;
+}
+
+/** The roles repeat what the elements mean, because they get lost where a phone shows no table. */
+function madeTable(made: Array<Made>): Html {
+	return html`<table class="decisions" role="table" aria-labelledby="decisions">
+		<thead role="rowgroup">
+			<tr role="row">
+				${["Community", "Decision", "Date", "Suggested", "Undo"].map((heading) => html`<th role="columnheader" scope="col">${heading}</th>`)}
+			</tr>
+		</thead>
+		<tbody role="rowgroup">
+			${made.map((item) => madeRow(item))}
+		</tbody>
+	</table>`;
+}
+
 export function decisionsPage(
 	made: Array<Made>,
 	agreement: Array<Agreement>,
@@ -844,33 +904,7 @@ export function decisionsPage(
 			<section class="panel" aria-labelledby="decisions">
 				<h2 id="decisions">Latest first</h2>
 				${shown.length === 0 && html`<p>Nothing has been decided here yet.</p>`}
-				<ul>
-					${shown.map(
-						(item) =>
-							html`<li class="review-item">
-								${title(item.name ?? item.address, item.language)}
-								<p>
-									<strong>${madeText(item)}</strong> on
-									${date(item.decided_at)}${item.suggested !== null && `. Suggested: ${scopeNames[item.suggested]}`}
-								</p>
-								${madeByFilter(item)}
-								${
-									item.name !== null &&
-									item.address !== null &&
-									html`<p class="quiet address">${item.address}</p>`
-								}
-								${
-									item.can_undo === 1 &&
-									item.decision !== "undone" &&
-									html`<form class="review-actions" method="post" action="/review/undo">
-										<button class="button" name="decision" value="${item.id}">
-											Undo${forWhat(item.name, item.address)}
-										</button>
-									</form>`
-								}
-							</li>`,
-					)}
-				</ul>
+				${shown.length > 0 && madeTable(shown)}
 			</section>
 			${pages("/review/decisions", page, made.length > pageSize)}`,
 	});

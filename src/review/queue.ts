@@ -286,32 +286,40 @@ async function withDetails(db: D1Database, finds: Array<PlainFind>): Promise<Arr
 /**
  * The finds that wait for a decision. Those to approve come first, then others that are prepared,
  * and then the rest. Among each, those that several communities mention lead, then the oldest.
- * With a tag, only the finds that have it.
+ * With a tag, only the finds that have it, and never those in `without`.
  */
 export async function waitingFinds(
 	db: D1Database,
 	page: number,
-	tag: string | null = null,
+	{ tag = null, without = [] }: { tag?: string | null; without?: Array<number> } = {},
 ): Promise<Array<Find>> {
 	const { results } = await db
 		.prepare(
 			`${findColumns} WHERE find.decision = 'pending' AND NOT ${isFilteredFind("find.id")}
+			AND find.id NOT IN (SELECT value FROM json_each(?4))
 			AND (?3 IS NULL OR find.id IN (SELECT find FROM (${tagsOfFinds}) WHERE tag = ?3))
 			ORDER BY (
 				SELECT iif(advice = 'approved', 2, 1) FROM prepared_finds WHERE candidate_id = find.id
 			) DESC, ${mentionedBySeveral} DESC, find.found_at, find.id LIMIT ?1 OFFSET ?2`,
 		)
-		.bind(pageSize, (page - 1) * pageSize, tag)
+		.bind(pageSize, (page - 1) * pageSize, tag, JSON.stringify(without))
+		.all<PlainFind>();
+	return withDetails(db, results);
+}
+
+/** These finds, in the same order. */
+export async function theseFinds(db: D1Database, ids: Array<number>): Promise<Array<Find>> {
+	const { results } = await db
+		.prepare(
+			`${findColumns} JOIN json_each(?) AS wanted ON wanted.value = find.id ORDER BY wanted.key`,
+		)
+		.bind(JSON.stringify(ids))
 		.all<PlainFind>();
 	return withDetails(db, results);
 }
 
 export async function oneFind(db: D1Database, id: number): Promise<Find | undefined> {
-	const { results } = await db
-		.prepare(`${findColumns} WHERE find.id = ?`)
-		.bind(id)
-		.all<PlainFind>();
-	const [find] = await withDetails(db, results);
+	const [find] = await theseFinds(db, [id]);
 	return find;
 }
 

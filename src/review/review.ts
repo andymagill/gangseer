@@ -24,6 +24,7 @@ import {
 	decisionsMade,
 	oneFind,
 	pageSize,
+	theseFinds,
 	waitingFinds,
 	waitingReports,
 } from "./queue.ts";
@@ -233,13 +234,21 @@ async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promis
 		}
 		case "/review/recommended": {
 			const until = wholeNumber(values.get("until"));
+			const finds = [...new Set(values.getAll("find").flatMap((id) => wholeNumber(id) ?? []))];
 			if (until === undefined) {
 				return invalid();
 			}
-			const { items } = await findRecommended(env.DB, until);
-			return items.length > 0 && (await list(env.DB, items, "approved"))
-				? goToNotice("/review", "recommended")
-				: tooLate();
+			if (finds.length === 0) {
+				return answer(422, messagePage("Nothing was changed", "Tick at least one find."));
+			}
+			const { items } = await findRecommended(env.DB, { finds, until });
+			if (items.length === 0 || !(await list(env.DB, items, "approved"))) {
+				return tooLate();
+			}
+			return goToNotice(
+				"/review",
+				items.length < finds.length ? "recommended-in-part" : "recommended",
+			);
 		}
 		case "/review/reports": {
 			const report = wholeNumber(values.get("report"));
@@ -319,7 +328,7 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 		const [tags, tagged, finds] = await Promise.all([
 			findTags(env.DB),
 			findTagged(env.DB, word, page),
-			waitingFinds(env.DB, findsPage, word),
+			waitingFinds(env.DB, findsPage, { tag: word }),
 		]);
 		const tag = tags.find((known) => known.tag === word);
 		if (tag === undefined) {
@@ -346,12 +355,16 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 		items.length === 0 && page > 1 ? goTo(url.pathname) : answer(200, body());
 	switch (url.pathname) {
 		case "/review": {
-			const [finds, recommended, tags] = await Promise.all([
-				waitingFinds(env.DB, page),
-				findRecommended(env.DB),
+			const { items, until } = await findRecommended(env.DB);
+			const together = items.map(({ id }) => id);
+			const [recommended, finds, tags] = await Promise.all([
+				theseFinds(env.DB, together),
+				waitingFinds(env.DB, page, { without: together }),
 				findTags(env.DB),
 			]);
-			return listPage(finds, () => findsPage(finds, recommended, tags, waiting, page, notice));
+			return listPage(finds, () =>
+				findsPage({ finds: recommended, until }, finds, tags, waiting, page, notice),
+			);
 		}
 		case "/review/reports": {
 			const reports = await waitingReports(env.DB, page);

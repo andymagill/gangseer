@@ -957,6 +957,35 @@ async function tagsOf(find: number): Promise<Array<unknown>> {
 	return results.map(({ tag }) => tag);
 }
 
+/** Approves these finds together, as if the page was opened at `until`. */
+function approveTicked(finds: Array<number>, until = 1000): Promise<Response> {
+	const fields = new URLSearchParams({ until: String(until) });
+	for (const find of finds) {
+		fields.append("find", String(find));
+	}
+	return exports.default.fetch(
+		new Request(`${site}/review/recommended`, {
+			method: "POST",
+			body: fields,
+			headers: { Origin: site, Cookie: cookie },
+			redirect: "manual",
+		}),
+	);
+}
+
+/** The finds that start with a tick on the review page. */
+const tickedOn = (body: string): Array<number> =>
+	[...body.matchAll(/name="find" value="(\d+)" checked/g)].map(([, id]) => Number(id));
+
+/** The finds with buttons of their own. */
+const inQueue = (body: string): Array<number> => [
+	...new Set(
+		[...body.matchAll(/method="post" action="\/review\/finds\/(\d+)"/g)].map(([, id]) =>
+			Number(id),
+		),
+	),
+];
+
 /** Presses a button of a find in the queue, with nothing but what the page put in its form. */
 async function press(id: number, decision: string): Promise<Response> {
 	const body = await (await get("/review")).text();
@@ -988,12 +1017,14 @@ describe("a prepared find", () => {
 	it("shows its details, a recommendation and the reason, and is approved with one press", async () => {
 		await prepare(1);
 		const body = (await (await get("/review")).text()).replaceAll(/\s+/g, " ");
-		expect(body).toContain("Recommended: approve.</strong>");
+		expect(tickedOn(body)).toEqual([1]);
 		expect(body).toContain("Several games, and a post today.");
 		for (const text of ["Retro", "German", "Austria", "Lamps &amp; games."]) {
 			expect(body).toContain(text);
 		}
-		expect((await press(1, "approved")).headers.get("Location")).toBe("/review?done=approved#main");
+		expect((await approveTicked([1])).headers.get("Location")).toBe(
+			"/review?done=recommended#main",
+		);
 		expect(await listingOf(1)).toMatchObject({
 			name: "Tin Lantern",
 			summary: "Lamps & games.",
@@ -1009,7 +1040,7 @@ describe("a prepared find", () => {
 		await prepare(1, { tags: '["retro","role-playing"]' });
 		const body = (await (await get("/review")).text()).replaceAll(/\s+/g, " ");
 		expect(body).toContain("Tags:</span> Retro, Role-playing (RPG)<");
-		await press(1, "approved");
+		await approveTicked([1]);
 		expect(await tagsOf(1)).toEqual(["retro", "role-playing"]);
 	});
 
@@ -1044,7 +1075,7 @@ describe("a prepared find", () => {
 		const body = await (await get("/review")).text();
 		expect(body).not.toContain("review-facts");
 		expect(body).not.toContain("Unknown");
-		expect((await press(1, "approved")).status).toBe(303);
+		expect((await approveTicked([1])).status).toBe(303);
 		expect(await listingOf(1)).toMatchObject({ name: "tin.example", summary: null, type: null });
 	});
 
@@ -1061,7 +1092,7 @@ describe("a prepared find", () => {
 		await prepare(1);
 		await approve(1, { region: "" });
 		await undoLatest();
-		await press(1, "approved");
+		await approveTicked([1]);
 		expect(await listingOf(1)).toMatchObject({ language: "pt-BR", region: null });
 	});
 
@@ -1098,8 +1129,6 @@ describe("a prepared find", () => {
 	});
 });
 
-const approveAll = (until = "1000"): Promise<Response> => post("/review/recommended", { until });
-
 describe("approving all that is recommended", () => {
 	beforeEach(async () => {
 		await run(`INSERT INTO candidates (id, url, url_key, name, source_id) VALUES
@@ -1114,8 +1143,13 @@ describe("approving all that is recommended", () => {
 	it("takes one press, and leaves the others", async () => {
 		const body = (await (await get("/review")).text()).replaceAll(/\s+/g, " ");
 		expect(body).toContain("2 finds are recommended for approval");
-		expect(body).toContain("Approve all 2 <");
-		expect((await approveAll()).headers.get("Location")).toBe("/review?done=recommended#main");
+		expect(tickedOn(body)).toEqual([1, 11]);
+		// Each find is on the page once.
+		expect(body).not.toContain('action="/review/finds/1"');
+		expect(body).toContain('action="/review/finds/12"');
+		expect((await approveTicked([1, 11])).headers.get("Location")).toBe(
+			"/review?done=recommended#main",
+		);
 		expect(await listingOf(1)).toMatchObject({ name: "Tin Lantern", language: "de", region: "AT" });
 		expect(await listingOf(11)).toMatchObject({
 			url: "https://copper.example/",
@@ -1139,22 +1173,24 @@ describe("approving all that is recommended", () => {
 	it("lets the crawler visit only those that it can open, and says how many", async () => {
 		await run("UPDATE candidates SET unopened = 'login' WHERE id = 11");
 		const body = (await (await get("/review")).text()).replaceAll(/\s+/g, " ");
-		expect(body).toContain("lets the crawler visit 1 of them");
-		await approveAll();
+		expect(
+			body.match(/The crawler won&#39;t visit it\.|The crawler won't visit it\./g),
+		).toHaveLength(1);
+		await approveTicked([1, 11]);
 		const listing = await listingOf(1);
 		const { results } = await db.prepare("SELECT community_id FROM checks").all<Row>();
 		expect(results).toEqual([{ community_id: listing?.["id"] }]);
 	});
 
 	it("can be undone one by one", async () => {
-		await approveAll();
+		await approveTicked([1, 11]);
 		await undoLatest();
 		expect(await listingOf(11)).toMatchObject({ status: "hidden" });
 		expect(await listingOf(1)).toMatchObject({ status: "listed" });
 		// It can be approved again, among others that are new.
 		await run("UPDATE candidates SET name = 'Changed' WHERE id = 11");
 		await prepare(13);
-		await approveAll();
+		await approveTicked([11, 13]);
 		expect(await listingOf(11)).toMatchObject({ name: "Copper Kettle", status: "listed" });
 		expect(await listingOf(13)).toMatchObject({ name: "Brass Band" });
 		expect(await count("communities")).toBe(4);
@@ -1162,7 +1198,9 @@ describe("approving all that is recommended", () => {
 
 	it("leaves out what was prepared after the page was opened", async () => {
 		await run("UPDATE prepared_finds SET prepared_at = 1001 WHERE candidate_id = 11");
-		await approveAll();
+		expect((await approveTicked([1, 11])).headers.get("Location")).toBe(
+			"/review?done=recommended-in-part#main",
+		);
 		expect(await listingOf(1)).not.toBeNull();
 		expect(await listingOf(11)).toBeNull();
 	});
@@ -1176,15 +1214,68 @@ describe("approving all that is recommended", () => {
 		);
 		await prepare(2);
 		expect(await (await get("/review")).text()).not.toContain("recommended for approval");
-		expect((await approveAll()).status).toBe(409);
+		expect((await approveTicked([1, 2, 11, 12, 13])).status).toBe(409);
 		expect(await count("communities")).toBe(1);
 	});
 
 	it("happens once after a double click", async () => {
-		const responses = await Promise.all([approveAll(), approveAll()]);
+		const responses = await Promise.all([approveTicked([1, 11]), approveTicked([1, 11])]);
 		expect(responses.map(({ status }) => status).toSorted((a, b) => a - b)).toEqual([303, 409]);
 		expect(await count("decisions")).toBe(2);
 		expect(await count("communities")).toBe(3);
+	});
+
+	it("leaves the ones without a tick, and asks for at least one", async () => {
+		expect((await approveTicked([11])).headers.get("Location")).toBe(
+			"/review?done=recommended#main",
+		);
+		expect(await listingOf(1)).toBeNull();
+		expect(await listingOf(11)).not.toBeNull();
+		const none = await approveTicked([]);
+		expect(none.status).toBe(422);
+		expect(await none.text()).toContain("Tick at least one find.");
+		expect(await count("decisions")).toBe(1);
+	});
+
+	it("shows what each listing would say, and what speaks against it", async () => {
+		await run("UPDATE candidates SET name = 'Tin Lantern' WHERE id = 13");
+		const body = (await (await get("/review")).text()).replaceAll(/\s+/g, " ");
+		const own = body.split('name="find" value="1"')[1]?.split("</li> <li>")[0] ?? "";
+		for (const text of [
+			'<a href="/review/finds/1">',
+			"https://tin.example/",
+			"Lamps &amp; games.",
+			"German",
+			"Several games, and a post today.",
+			"Possible duplicate:</strong> <bdi>Tin Lantern</bdi> (find, same name)",
+		]) {
+			expect(own).toContain(text);
+		}
+	});
+
+	it("takes at most 50, and keeps the others in the queue, each find once", async () => {
+		await db.batch(
+			Array.from({ length: 80 }, (_, index) => 100 + index).map((id) =>
+				db
+					.prepare(
+						"INSERT INTO candidates (id, url, url_key, source_id, found_at) VALUES (?, ?, ?, 1, ?)",
+					)
+					.bind(id, `https://n${id}.example/`, `n${id}.example`, id),
+			),
+		);
+		await run(`INSERT INTO prepared_finds (candidate_id, advice, reason, prepared_at)
+			SELECT id, 'approved', 'Busy.', 1000 FROM candidates WHERE id >= 100`);
+		const seen: Array<number> = [];
+		for (const page of [1, 2]) {
+			const body = await (await get(`/review?page=${page}`)).text();
+			expect(tickedOn(body)).toHaveLength(page === 1 ? 50 : 0);
+			expect(body.includes(`page=${page + 1}"`)).toBe(page === 1);
+			seen.push(...inQueue(body));
+		}
+		// 80 new ones and the 6 from before, without the 50 in the panel.
+		expect(seen).toHaveLength(36);
+		expect(new Set(seen).size).toBe(36);
+		expect(Math.min(...seen.filter((id) => id >= 100))).toBe(150);
 	});
 
 	it("needs to know what was on the page", async () => {

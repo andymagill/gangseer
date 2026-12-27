@@ -95,7 +95,7 @@ const names = (body: string): Array<string | undefined> =>
 
 /** The names in the queue, in order. */
 const queue = (body: string): Array<string | undefined> =>
-	[...body.matchAll(/<h3 ?> <bdi>(.*?)<\/bdi>/g)].map(([, name]) => name);
+	[...body.matchAll(/<h3 ?> (?:<a [^>]*>)?<bdi>(.*?)<\/bdi>/g)].map(([, name]) => name);
 
 /** Decides about a find that was opened from the second page of finds with the tag "racing". */
 const decide = (id: number, decision: string): Promise<string> =>

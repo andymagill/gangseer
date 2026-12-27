@@ -1,12 +1,19 @@
-import { needsMoreFonts } from "./communities/format.ts";
+import { needsMoreFonts, wholeNumber } from "./communities/format.ts";
 import type { Html } from "./html.ts";
 import { html } from "./html.ts";
+
+/** How many of something the tag has, zero included, with the word for one and for more. */
+export interface Fact {
+	count: number;
+	one: string;
+	many: string;
+}
 
 interface TagCard {
 	href: string;
 	label: string;
-	/** What to say about the tag, one line for each. */
-	facts: Array<string>;
+	/** One line for each. Cards in a group say the same things, so that their lines match. */
+	facts: Array<Fact>;
 	picked?: boolean;
 }
 
@@ -19,7 +26,12 @@ export function tagCard({ href, label, facts, picked = false }: TagCard): Html {
 		<span class="cartridge-label${needsMoreFonts(label) && " other-script"}"
 			><bdi>${label}</bdi></span
 		>
-		${facts.map((fact) => html` <span class="cartridge-fact">${fact}</span>`)}
+		${facts.map(
+			({ count, one, many }) =>
+				html` <span class="cartridge-fact"
+					><strong>${wholeNumber.format(count)}</strong> ${count === 1 ? one : many}</span
+				>`,
+		)}
 		${picked && html`<span class="cartridge-slot">Picked</span>`}
 	</a>`;
 }

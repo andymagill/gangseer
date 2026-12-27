@@ -197,6 +197,8 @@ describe("accessibility", () => {
 		"/review/filtered",
 		"/review/tags",
 		"/review/tags/co-op",
+		"/review/tags/retro",
+		"/review/finds/1?tag=retro",
 		"/review/boards",
 	])("of the review page %s", async (path) => {
 		const response = await send(path, { headers: { Cookie: reviewCookie } });
@@ -206,7 +208,12 @@ describe("accessibility", () => {
 
 	// No page picks a tag with a card yet.
 	it("of a picked tag card", async () => {
-		const card = tagCard({ href: "/", label: "Retro", facts: ["2 listings"], picked: true });
+		const card = tagCard({
+			href: "/",
+			label: "Retro",
+			facts: [{ count: 2, one: "listing", many: "listings" }],
+			picked: true,
+		});
 		const page = layout({
 			title: "Cards",
 			content: html`<h1>Cards</h1>

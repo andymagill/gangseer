@@ -62,6 +62,45 @@ const merge = (from: string, into: string): Promise<string> =>
 const split = (label: string, ...more: Array<[string, string]>): Promise<string> =>
 	send("/review/tags/simulation", ["action", "split"], ["label", label], ...more);
 
+/** Adds finds that wait with the tag "racing", the oldest first. */
+async function addFinds(first: number, last: number): Promise<void> {
+	for (let id = first; id <= last; id++) {
+		await run(
+			`INSERT INTO candidates (id, url, url_key, name, source_id, found_at)
+			VALUES (?1, 'https://' || ?3, ?3, ?2, 1, ?1)`,
+			id,
+			`Find ${id}`,
+			`f${id}.example`,
+		);
+		await run(
+			`INSERT INTO prepared_finds (candidate_id, advice, reason, tags)
+			VALUES (?, 'rejected', 'Quiet.', '["racing"]')`,
+			id,
+		);
+	}
+}
+
+const filterOut = (id: number): Promise<D1Result> =>
+	run(
+		`INSERT INTO looks (candidate_id, looked_at, verdict, reason, pages, filtered_at)
+		VALUES (?, 1, 'drop', 'too-quiet', 2, 1)`,
+		id,
+	);
+
+/** The names in the section, in order. */
+const names = (body: string): Array<string | undefined> =>
+	[
+		...(body.split('id="waiting"')[1]?.split("</section>")[0] ?? "").matchAll(/<bdi>(.*?)<\/bdi>/g),
+	].map(([, name]) => name);
+
+/** The names in the queue, in order. */
+const queue = (body: string): Array<string | undefined> =>
+	[...body.matchAll(/<h3 ?> <bdi>(.*?)<\/bdi>/g)].map(([, name]) => name);
+
+/** Decides about a find that was opened from the second page of finds with the tag "racing". */
+const decide = (id: number, decision: string): Promise<string> =>
+	send(`/review/finds/${id}?tag=racing&finds=2`, ["decision", decision], ["name", `Find ${id}`]);
+
 beforeAll(async () => {
 	await applyD1Migrations(db, inject("migrations"));
 	cookie = `__Host-review=${(await sessionCookie(key, Math.floor(Date.now() / 1000))).split(";")[0]?.split("=")[1]}`;
@@ -69,8 +108,12 @@ beforeAll(async () => {
 
 beforeEach(async () => {
 	const tables = [
+		"looks",
+		"lead_mentions",
+		"decisions",
 		"prepared_finds",
 		"candidates",
+		"checks",
 		"community_tags",
 		"old_tags",
 		"tag_visits",
@@ -101,8 +144,10 @@ describe("the list of tags", () => {
 		expect(body).toMatch(/<h2>Genre<\/h2>.*Racing.*Simulation.*<h2>Into<\/h2>.*Retro/);
 		expect(body).toContain('<a class="cartridge" href="/review/tags/simulation">');
 		expect(body.replaceAll(/<[^>]*>/g, "").replaceAll(/\s+/g, " ")).toContain(
-			"Simulation 3 listings and 1 waiting find",
+			"Simulation 3 listings 1 waiting find",
 		);
+		expect(body).toContain("<strong>0</strong> waiting finds");
+		expect(body).not.toContain("recent visit");
 		expect(body.match(/<summary>Rename this group/g)).toHaveLength(2);
 	});
 
@@ -110,8 +155,8 @@ describe("the list of tags", () => {
 		await run("INSERT INTO settings VALUES ('highlight_days', 9)");
 		await run("INSERT INTO tag_visits VALUES (unixepoch() / 86400, 'racing', 4)");
 		const body = await read("/review/tags");
-		expect(body).toContain("1 listing and 1 waiting find, 4 recent visits</span>");
-		expect(body).toContain("1 listing, 0 recent visits</span>");
+		expect(body).toContain("<strong>4</strong> recent visits</span");
+		expect(body).toContain("<strong>0</strong> recent visits</span");
 		expect(await read("/review/tags/racing")).toContain("1 waiting find, 4 recent visits.");
 		await run("DELETE FROM settings WHERE name = 'highlight_days'");
 	});
@@ -246,5 +291,91 @@ describe("a tag", () => {
 		expect(await rows("SELECT summary FROM communities WHERE id = 1")).toEqual([
 			"Trains and planes.",
 		]);
+	});
+});
+
+describe("the waiting finds of a tag", () => {
+	it("are listed in the order of the queue, each with a link to its page", async () => {
+		await addFinds(2, 4);
+		const body = await read("/review/tags/racing");
+		expect(names(body)).toEqual(["Drum", "Find 2", "Find 3", "Find 4"]);
+		expect(names(body)).toEqual(queue(await read("/review")));
+		expect(body).toContain('<a href="/review/finds/2?tag=racing"><bdi>Find 2</bdi></a>');
+		expect(body).toContain("1 listing and 4 waiting finds.");
+		expect(names(await read("/review/tags/simulation"))).toEqual(["Drum"]);
+	});
+
+	it("are said to be none when there are none", async () => {
+		const body = await read("/review/tags/retro");
+		expect(body).toContain("<p>No find with this tag is waiting.</p>");
+		expect(body).not.toContain("The filter keeps");
+	});
+
+	it("leave out those that the filter kept out, and counts them apart", async () => {
+		await addFinds(2, 3);
+		await filterOut(2);
+		const body = await read("/review/tags/racing");
+		expect(names(body)).toEqual(["Drum", "Find 3"]);
+		expect(body).toContain("1 listing, 2 waiting finds and 1 filtered find.");
+		expect(body).toContain("The filter keeps 1 find with this tag out of the queue.");
+		expect(await read("/review/tags")).toMatch(/Racing.*?<strong>2<\/strong> waiting finds/);
+
+		await run("UPDATE looks SET restored_at = 2");
+		expect(names(await read("/review/tags/racing"))).toEqual(["Drum", "Find 2", "Find 3"]);
+	});
+
+	it("go by the tags of the listing for one whose approval was undone", async () => {
+		await run("UPDATE candidates SET community_id = 1");
+		expect(names(await read("/review/tags/racing"))).toEqual([]);
+		// The page of a find shows the name of its listing.
+		expect(names(await read("/review/tags/retro"))).toEqual(["Anvil"]);
+		expect(await read("/review/tags")).toMatch(/Retro.*?<strong>1<\/strong> waiting find</);
+	});
+
+	it("have pages apart from those of the listings", async () => {
+		await addFinds(2, 27);
+		await run(`WITH RECURSIVE more(id) AS (SELECT 10 UNION ALL SELECT id + 1 FROM more WHERE id < 120)
+			INSERT INTO communities (id, name, evidence, status)
+			SELECT id, 'More ' || id, 'second-hand', 'hidden' FROM more`);
+		await run(`INSERT INTO community_tags (community_id, tag)
+			SELECT id, 'racing' FROM communities WHERE id >= 10`);
+		const first = await read("/review/tags/racing");
+		expect(first).toContain('href="/review/tags/racing?finds=2#waiting"');
+		expect(first).toContain('href="/review/tags/racing?page=2#split"');
+		const second = await read("/review/tags/racing?finds=2&page=2");
+		expect(names(second)).toEqual(["Find 26", "Find 27"]);
+		expect(second).toContain('href="/review/tags/racing?page=2&amp;finds=1#waiting"');
+		expect(second).toContain('href="/review/tags/racing?finds=2&amp;page=1#split"');
+		expect(second).toContain('href="/review/finds/26?tag=racing&amp;finds=2"');
+	});
+
+	it("lead back to the page of the tag once decided", async () => {
+		await addFinds(2, 27);
+		const page = await read("/review/finds/26?tag=racing&finds=2");
+		expect(page).toContain('<a href="/review/tags/racing?finds=2">Back to the tag Racing</a>');
+		expect(page.match(/action="\/review\/finds\/26\?tag=racing&amp;finds=2/g)).toHaveLength(2);
+
+		const back = "/review/tags/racing?finds=2&done=";
+		expect(await decide(26, "approved")).toBe(`${back}approved#main`);
+		expect(await decide(27, "rejected")).toBe(`${back}rejected#main`);
+		// Both were the last on their page, so the first one says what happened.
+		const response = await exports.default.fetch(
+			new Request(`${site}${back}rejected`, { headers: { Cookie: cookie }, redirect: "manual" }),
+		);
+		expect(response.headers.get("Location")).toBe("/review/tags/racing?done=rejected#main");
+		// A second press changes nothing, and leads back too.
+		const late = await decide(27, "rejected");
+		expect(late).toContain("409");
+		expect(late).toContain('href="/review/tags/racing?finds=2">Back');
+	});
+
+	it("lead to the queue when the tag is gone or was never there", async () => {
+		await addFinds(2, 3);
+		expect(await send("/review/finds/2?tag=gone", ["decision", "rejected"])).toBe(
+			"/review?done=rejected#main",
+		);
+		expect(await send("/review/finds/3?tag=//evil.example", ["decision", "rejected"])).toBe(
+			"/review?done=rejected#main",
+		);
 	});
 });

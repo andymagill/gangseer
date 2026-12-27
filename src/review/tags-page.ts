@@ -1,19 +1,43 @@
 import { plural } from "../communities/format.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
+import type { Fact } from "../tag-card.ts";
 import { tagCard } from "../tag-card.ts";
-import { anyNeedMoreFonts, delay, pages, shell } from "./pages.ts";
-import type { Waiting } from "./queue.ts";
+import {
+	adviceLine,
+	anyNeedMoreFonts,
+	delay,
+	findAddress,
+	findTexts,
+	outside,
+	pages,
+	shell,
+	tagAddress,
+	title,
+} from "./pages.ts";
+import type { Find, Waiting } from "./queue.ts";
+import { pageSize } from "./queue.ts";
 import type { Tag, Tagged } from "./tags.ts";
 import { byGroup, listingsShown, longestLabel } from "./tags.ts";
 
-function tagAddress(tag: string): string {
-	return `/review/tags/${tag}`;
+/** Everything that has the tag, which a merge or a deletion changes. */
+function uses({ listings, finds, filtered }: Tag): string {
+	const parts = [
+		finds > 0 && plural(finds, "waiting find", "waiting finds"),
+		filtered > 0 && plural(filtered, "filtered find", "filtered finds"),
+	].filter((part) => part !== false);
+	const last = parts.pop();
+	const rest = [plural(listings, "listing", "listings"), ...parts].join(", ");
+	return last === undefined ? rest : `${rest} and ${last}`;
 }
 
-function uses({ listings, finds }: Tag): string {
-	const waiting = finds > 0 ? ` and ${plural(finds, "waiting find", "waiting finds")}` : "";
-	return plural(listings, "listing", "listings") + waiting;
+/** The lines on its card. Every card has the same ones, so zero is said too. */
+function facts({ listings, finds, visits }: Tag): Array<Fact> {
+	return [
+		{ count: listings, one: "listing", many: "listings" },
+		{ count: finds, one: "waiting find", many: "waiting finds" },
+		...(visits === null ? [] : [{ count: visits, one: "recent visit", many: "recent visits" }]),
+	];
 }
 
 /** How often its list was opened, over the days that count for pointing it out. */
@@ -65,7 +89,7 @@ export function tagsPage(tags: Array<Tag>, waiting: Waiting, notice?: string): s
 											${tagCard({
 												href: tagAddress(tag.tag),
 												label: tag.label,
-												facts: [uses(tag) + visitsOf(tag)],
+												facts: facts(tag),
 											})}
 										</li>`,
 								)}
@@ -110,13 +134,55 @@ function tickListing({ id, name, summary, language, status }: Tagged): Html {
 	</li>`;
 }
 
+/** The finds in the queue that have the tag, each with a link to decide about it. */
+function findsPanel(tag: Tag, finds: Array<Find>, page: number, listingsPage: number): Html {
+	return html`<section class="panel" aria-labelledby="waiting">
+		<h2 id="waiting">Waiting finds</h2>
+		${
+			finds.length === 0
+				? html`<p>No find with this tag is waiting.</p>`
+				: html`<ul class="short-finds">
+						${finds.map(
+							(find) =>
+								html`<li class="review-item">
+									${title(
+										find.details.name || find.name,
+										find.details.language || null,
+										findAddress(find.id, { ...tag, page }),
+									)}
+									${
+										find.url === null
+											? html`<p>No address, known only by name</p>`
+											: html`<p>${outside(find.url)}</p>`
+									}
+									${adviceLine(find)}
+								</li>`,
+						)}
+					</ul>`
+		}
+		${
+			tag.filtered > 0 &&
+			html`<p class="quiet">
+				The filter keeps ${plural(tag.filtered, "find", "finds")} with this tag out of the queue.
+				See
+				<a href="/review/filtered">Filtered finds</a>.
+			</p>`
+		}
+		${pages(tagAddress(tag.tag, 1, listingsPage), page, page * pageSize < tag.finds, {
+			word: "finds",
+			label: "Pages of waiting finds",
+			at: "#waiting",
+		})}
+	</section>`;
+}
+
 /** One tag, with everything that can be done to it. */
 export function tagPage(
 	tag: Tag,
 	tags: Array<Tag>,
-	tagged: Array<Tagged>,
+	{ tagged, page }: { tagged: Array<Tagged>; page: number },
+	{ finds, page: findsPage }: { finds: Array<Find>; page: number },
 	waiting: Waiting,
-	page: number,
 	notice?: string,
 ): string {
 	const others = tags.filter((other) => other.tag !== tag.tag);
@@ -130,6 +196,7 @@ export function tagPage(
 		moreFonts: anyNeedMoreFonts([
 			...tags.flatMap(({ label, group }) => [label, group]),
 			...tagged.flatMap(({ name, summary }) => [name, summary]),
+			...finds.flatMap((find) => findTexts(find)),
 		]),
 		content: html`<section class="panel intro" aria-labelledby="tag">
 				<h2 id="tag">Name and group</h2>
@@ -146,62 +213,73 @@ export function tagPage(
 					byGroup(tags).map(({ group }) => group),
 				)}
 			</section>
-			${
-				others.length > 0 &&
-				html`<section class="panel intro" aria-labelledby="merge">
-					<h2 id="merge">Merge into another tag</h2>
-					<p>
-						${uses(tag)} will have the other tag instead, and links to this one lead there. You
-						can't undo this, only split the tag again by hand.
-					</p>
-					<form class="form" method="post" action="${address}">
-						<div class="field">
-							<label for="into">Other tag</label>
-							<select id="into" name="into" required>
-								<option value="">Choose one</option>
-								${byGroup(others).map(
-									({ group, tags: own }) =>
-										html`<optgroup label="${group}">
-											${own.map((other) => html`<option value="${other.tag}">${other.label}</option>`)}
-										</optgroup>`,
-								)}
-							</select>
-						</div>
-						<button class="button" name="action" value="merge">Merge</button>
-					</form>
-				</section>`
-			}
-			<section class="panel" aria-labelledby="split">
-				<h2 id="split">Split, or add another tag</h2>
+			${findsPanel(tag, finds, findsPage, page)}
+			<div class="side-by-side">
 				${
-					tagged.length === 0
-						? html`<p>No listing has this tag yet.</p>`
-						: html`<p>
-									Tick the listings that another tag fits too. They keep this one unless you take it
-									off. Waiting finds don't change here.
-								</p>
-								<form class="form" method="post" action="${address}">
-									<ul class="ticks">
-										${tagged.map((listing) => tickListing(listing))}
-									</ul>
-									${textField("other", "label", "Other tag. A new name makes a new tag.", "", "labels")}
-									<div class="ticks">
-										<label>
-											<input type="checkbox" name="move" value="yes" />
-											<span>Take "${tag.label}" off them</span>
-										</label>
-									</div>
-									<button class="button" name="action" value="split">
-										Give them the other tag
-									</button>
-								</form>
-								${suggestions(
-									"labels",
-									others.map(({ label }) => label),
-								)}
-								${pages(address, page, page * listingsShown < tag.listings)}`
+					others.length > 0 &&
+					html`<section class="panel intro" aria-labelledby="merge">
+						<h2 id="merge">Merge into another tag</h2>
+						<p>
+							${uses(tag)} will have the other tag instead, and links to this one lead there. You
+							can't undo this, only split the tag again by hand.
+						</p>
+						<form class="form" method="post" action="${address}">
+							<div class="field">
+								<label for="into">Other tag</label>
+								<select id="into" name="into" required>
+									<option value="">Choose one</option>
+									${byGroup(others).map(
+										({ group, tags: own }) =>
+											html`<optgroup label="${group}">
+												${own.map((other) => html`<option value="${other.tag}">${other.label}</option>`)}
+											</optgroup>`,
+									)}
+								</select>
+							</div>
+							<button class="button" name="action" value="merge">Merge</button>
+						</form>
+					</section>`
 				}
-			</section>
+				<section class="panel intro" aria-labelledby="split">
+					<h2 id="split">Split, or add another tag</h2>
+					${
+						tagged.length === 0
+							? html`<p>No listing has this tag yet.</p>`
+							: html`<p>
+										Tick the listings that another tag fits too. They keep this one unless you take
+										it off. Waiting finds don't change here.
+									</p>
+									<form class="form" method="post" action="${address}">
+										<ul class="ticks">
+											${tagged.map((listing) => tickListing(listing))}
+										</ul>
+										${textField("other", "label", "Other tag. A new name makes a new tag.", "", "labels")}
+										<div class="ticks">
+											<label>
+												<input type="checkbox" name="move" value="yes" />
+												<span>Take "${tag.label}" off them</span>
+											</label>
+										</div>
+										<button class="button" name="action" value="split">
+											Give them the other tag
+										</button>
+									</form>
+									${suggestions(
+										"labels",
+										others.map(({ label }) => label),
+									)}
+									${pages(
+										tagAddress(tag.tag, findsPage),
+										page,
+										page * listingsShown < tag.listings,
+										{
+											label: "Pages of listings",
+											at: "#split",
+										},
+									)}`
+					}
+				</section>
+			</div>
 			<section class="panel intro" aria-labelledby="delete">
 				<h2 id="delete">Delete</h2>
 				<p>This takes the tag off ${uses(tag)}. You can't undo it.</p>

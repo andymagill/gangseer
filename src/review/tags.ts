@@ -1,3 +1,4 @@
+import { isFilteredFind } from "../discovery/looks.ts";
 import { addReviewer, reviewer } from "./sources.ts";
 
 export const longestLabel = 40;
@@ -13,8 +14,10 @@ export interface Tag {
 	group: string;
 	/** How many listings have it, hidden and parked ones included. */
 	listings: number;
-	/** How many finds that wait for a decision were prepared with it. */
+	/** How many finds in the queue have it. */
 	finds: number;
+	/** How many more the filter keeps out of the queue. */
+	filtered: number;
 	/** How often its list was opened lately. Empty while nothing is counted. */
 	visits: number | null;
 }
@@ -28,17 +31,28 @@ export interface Tagged {
 	status: string;
 }
 
+/**
+ * The tags of the finds without a decision, as `find` and `tag`: those of the listing it had
+ * before, or else the ones that were worked out.
+ */
+export const tagsOfFinds = `SELECT candidates.id AS find, item.value AS tag
+	FROM candidates JOIN prepared_finds ON candidate_id = candidates.id
+	JOIN json_each(prepared_finds.tags) AS item
+	WHERE decision = 'pending' AND candidates.community_id IS NULL
+	UNION SELECT candidates.id, tag
+	FROM candidates JOIN community_tags ON community_tags.community_id = candidates.community_id
+	WHERE decision = 'pending'`;
+
 /** Every tag, by group. */
 export async function findTags(db: D1Database): Promise<Array<Tag>> {
 	const { results } = await db
 		.prepare(
 			`WITH waiting AS (
-				SELECT item.value AS tag, count(*) AS finds
-				FROM prepared_finds JOIN candidates ON candidates.id = candidate_id
-				JOIN json_each(prepared_finds.tags) AS item
-				WHERE decision = 'pending' GROUP BY item.value
+				SELECT tag, count(*) AS everything, sum(${isFilteredFind("find")}) AS filtered
+				FROM (${tagsOfFinds}) GROUP BY tag
 			)
-			SELECT tags.tag, label, group_name AS "group", coalesce(finds, 0) AS finds,
+			SELECT tags.tag, label, group_name AS "group", coalesce(everything - filtered, 0) AS finds,
+				coalesce(filtered, 0) AS filtered,
 				(SELECT count(*) FROM community_tags WHERE community_tags.tag = tags.tag) AS listings,
 				(SELECT coalesce((
 					SELECT sum(visits) FROM tag_visits

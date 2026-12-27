@@ -57,6 +57,8 @@ A listing can have any number of tags. Tags overlap on purpose, so that a retro 
 - **Split.** Some listings with a tag get another one, new or not. They keep the first too, unless the owner takes it off.
 - **Delete.** The tag is taken off everything.
 
+The page of a tag also lists the finds in the review queue that have it, in the same order. Deciding about one that was opened there leads back to the page. Finds that the filter left out are only counted.
+
 Language and region are separate details, not tags. A person approves the tags of each listing.
 
 Visitors narrow the list by picking tags, one after another:

@@ -16,10 +16,12 @@ function text(value: Json | undefined, path: string): string | undefined {
  * - `items`: where the list is. Without it, the whole answer is the list.
  * - `url` and `name`: where each item has these. Without them, an item has a "url" and a "name".
  * - `notice` and `terms`: where each item has a credit to show and special terms, if it does.
+ * - `number` and `least`: where each item has a number, such as how many people were active, and the
+ *   lowest one to take. An item with less, or without one, is left out.
  * - `next`: where the address of the next page is. Without it, there is only one page.
  */
 export const jsonReader: Reader = {
-	options: ["items", "url", "name", "notice", "terms", "next"],
+	options: ["items", "url", "name", "notice", "terms", "number", "least", "next"],
 	firstPage: fillAddress,
 	async read(page, { options }) {
 		// An address that starts with a slash belongs to this site. "forum.example" is complete.
@@ -32,7 +34,15 @@ export const jsonReader: Reader = {
 		if (!Array.isArray(items)) {
 			return undefined;
 		}
+		const least = Number(options["least"]);
+		const isEnough = (item: Json): boolean => {
+			const number = at(item, ...(options["number"] ?? "").split("."));
+			return typeof number === "number" && number >= least;
+		};
 		const leads = items.flatMap((item) => {
+			if (options["least"] !== undefined && !isEnough(item)) {
+				return [];
+			}
 			const optional = (option: "notice" | "terms"): string | undefined =>
 				options[option] === undefined ? undefined : text(item, options[option]);
 			const url = complete(text(item, options["url"] ?? "url") ?? "");

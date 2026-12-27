@@ -13,6 +13,7 @@ import {
 	readResults,
 	varyLanes,
 } from "./loop.ts";
+import { sharedFolder } from "./platforms.ts";
 import type { FoundLead } from "./reader.ts";
 import type { SourceLane } from "./sources.ts";
 import {
@@ -58,7 +59,10 @@ function cleanName(name: string): string {
 		.toWellFormed();
 }
 
-/** The groups on a page, each once. A site's links to itself lead to more of the site. */
+/**
+ * The groups on a page, each once. A site's links to itself lead to more of the site, unless it is a
+ * site that many groups share, such as a server of Lemmy, and the link leads to one of them.
+ */
 function pickLeads(found: Array<FoundLead>, site: string): Map<string, FoundLead> {
 	const leads = new Map<string, FoundLead>();
 	for (const { url: address, name = "", notice, terms } of found) {
@@ -69,7 +73,7 @@ function pickLeads(found: Array<FoundLead>, site: string): Map<string, FoundLead
 			url !== undefined &&
 			key !== undefined &&
 			url.href.length <= longestAddress &&
-			siteOf(url) !== site
+			(siteOf(url) !== site || sharedFolder(key) !== undefined)
 		) {
 			// A picture often links to the same place, without a name.
 			const known = leads.get(key);

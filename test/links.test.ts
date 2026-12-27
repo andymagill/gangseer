@@ -166,6 +166,19 @@ describe("sorting links", () => {
 		expect(groups).toMatchObject([{ url: "https://discord.gg/other" }]);
 	});
 
+	it("takes only what names the community from a page on a site that many share", async () => {
+		const { own, groups } = await sorted(
+			page(
+				'<a href="https://discord.gg/server">Discord</a>',
+				'<a href="https://t.me/lantern">The Tin Lantern Telegram</a>',
+				'<a href="https://news.example/">What a member posted</a>',
+			),
+			"https://lemmy.example/c/lantern",
+		);
+		expect(own).toEqual([{ url: "https://t.me/lantern", kind: "chat" }]);
+		expect(groups).toEqual([]);
+	});
+
 	it.each([
 		["https://tin.example/", "https://wiki.tin.example/Start", true],
 		["https://forum.tin.example/", "https://wiki.tin.example/", true],

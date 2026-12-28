@@ -311,7 +311,7 @@ describe("a find that is part of a listing", () => {
 async function fill(): Promise<void> {
 	await run(`INSERT INTO community_links (community_id, url, kind, source_id) VALUES
 		(1, 'https://t.me/tin', 'chat', 4),
-		(2, 'https://www.t.me/tin/', 'chat', 1),
+		(2, 'https://t.me/tin/', 'chat', 1),
 		(2, 'https://discord.gg/tin', 'chat', 2),
 		(2, 'https://board.lantern.example/', 'forum', NULL),
 		(2, 'https://wiki.lantern.example/', 'wiki', 1),

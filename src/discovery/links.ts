@@ -3,7 +3,7 @@ import { isPlaceOfRemoved } from "../communities/places.ts";
 import type { ErrandKind } from "../crawler/errands.ts";
 import { ownSource } from "../details/listings.ts";
 import { readDailyLimit } from "../settings.ts";
-import { longestName, saveLeads } from "./leads.ts";
+import { leadName, saveLeads } from "./leads.ts";
 import { countMentionsOfPlaces, isApproved, saveMentions } from "./mentions.ts";
 import type { LinkedGroup, OwnPlace, SortedLinks } from "./page-links.ts";
 import { hasWholeSite, sortLinks } from "./page-links.ts";
@@ -198,9 +198,10 @@ async function renameLeads(
 	source: number,
 	groups: Array<LinkedGroup & { key: string }>,
 ): Promise<void> {
-	const named = groups.flatMap(({ key, name }) =>
-		name === undefined ? [] : { key, name: name.slice(0, longestName) },
-	);
+	const named = groups.flatMap(({ key, name }) => {
+		const called = leadName(name);
+		return called === null ? [] : { key, name: called };
+	});
 	await db
 		.prepare(
 			`UPDATE candidates SET name = lead.value ->> 'name' FROM json_each(?3) AS lead

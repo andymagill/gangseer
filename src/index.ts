@@ -31,6 +31,7 @@ import { findFilterOptions } from "./communities/filter-options.ts";
 import { findCommunities, pageSize } from "./communities/query.ts";
 import { countVisit, isAutomatic } from "./communities/highlights.ts";
 import { findSecondHandGroup, findSecondHandGroups, wallSize } from "./communities/second-hand.ts";
+import { nameAfterGroups } from "./communities/group-names.ts";
 import { giveSlugs } from "./communities/slugs.ts";
 import { findTagChoices } from "./communities/tag-choices.ts";
 import { secondHandPage } from "./communities/second-hand-page.ts";
@@ -450,6 +451,8 @@ export default {
 	},
 
 	async scheduled(_controller, env, ctx): Promise<void> {
+		// First, so that a new listing gets its slug from the shorter name.
+		await nameAfterGroups(env.DB);
 		await giveSlugs(env.DB);
 		// The crawler still wakes when this fails. The home page then shows the tags of an earlier day.
 		await refreshStartTags(env.DB, Math.floor(Date.now() / 86_400_000)).catch((error: unknown) => {

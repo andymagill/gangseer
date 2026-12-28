@@ -114,6 +114,8 @@ Finds come from open directories, repeated searches, suggestions and links from 
 
 Discovery is automated and improves with use. One loop looks for new groups and favors the kinds of search that have led to approved finds, while keeping some effort for untried ones. A second loop fills in missing or outdated details, guided by a completeness score. A person approves every find that passes the filters at first. Clear cases may be approved automatically later, once the sorting has proved accurate. The filters are off until they have been checked against leads reviewed by hand.
 
+A find is named after the group, not after one of its places. A word at the end that only says it is a forum is left out, such as "Forums" in "Tin Lantern Forums", from every source and from suggestions too. The owner can write it again in the review queue, where the forum of a studio or a magazine needs it. Listings and waiting finds that came in before are renamed the same way, unless the owner typed the name. The address of a listing's page stays.
+
 ### The second look
 
 One page is not enough to judge a lead, because it often points to an old thread or to a front page with no dates. The first look opens the lead's own page. If that doesn't show enough recent activity, at most two more pages are opened: the forum index, a list of the latest posts or comments, a page with events, or the front page. The crawler rules apply to each, including the wait between requests to one site.

@@ -3,6 +3,7 @@ import { communityAddress } from "../communities/filters.ts";
 import { attachedTo, isPlaceOfRemoved } from "../communities/places.ts";
 import { shown } from "../communities/query.ts";
 import { tagByName } from "../discovery/find-tags.ts";
+import { leadName } from "../discovery/leads.ts";
 import { sendToPerson } from "../discovery/looks.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
@@ -209,7 +210,7 @@ export async function submit(db: D1Database, values: URLSearchParams): Promise<A
 				SELECT ?1, ?2, ?3, id FROM sources WHERE name = ?4
 				ON CONFLICT DO NOTHING RETURNING id`,
 			)
-			.bind(url.href, key, suggestion.name || null, sourceName),
+			.bind(url.href, key, leadName(suggestion.name), sourceName),
 	]);
 	await tagByName(
 		db,

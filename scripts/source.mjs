@@ -79,7 +79,13 @@ async function runCf(args) {
 	} catch (error) {
 		// The message of the error itself would repeat the whole command, with the data in it.
 		const said = `${error.stdout ?? ""}${error.stderr ?? ""}`.trim().slice(-1500);
-		throw new Error(said || "The Cloudflare command line tool failed.", { cause: error });
+		const [, message] = /"message":("(?:[^"\\]|\\.)*")/.exec(said) ?? [];
+		throw new Error(
+			message === undefined
+				? said || "The Cloudflare command line tool failed."
+				: JSON.parse(message),
+			{ cause: error },
+		);
 	}
 }
 
@@ -174,6 +180,8 @@ async function makeCopy(live, copy, options) {
 		),
 		// Whoever starts a run wants more finds, also when many are waiting.
 		"DELETE FROM settings WHERE name = 'discovery_most_waiting';",
+		// Sites say that to an address that sends a lot. The live crawler shares its own with others.
+		"UPDATE discovery_sources SET failures = 0, problem = NULL, retry_day = NULL WHERE problem = 'busy';",
 	]);
 	if (options.source.length > 0) {
 		await chooseSources(copy, options.source);

@@ -372,7 +372,7 @@ npm run source -- --save-last   # Add those finds to the live review queue
 | `--again` | Also repeats lanes that aren't due yet |
 | `--from` | A folder with a local database to copy instead of the live one, such as `.cloudflare/state`. For trying this out. |
 
-- The crawler works as it does live: it follows `robots.txt`, waits between requests to a site, says who it is, and keeps to the daily limit of each source. A source that is left alone after a problem stays alone.
+- The crawler works as it does live: it follows `robots.txt`, waits between requests to a site, says who it is, and keeps to the daily limit of each source. A source that is left alone after a problem stays alone, unless it was `busy`. Sites say that to an address that sends too much, and the live crawler shares its addresses with others on Cloudflare, so a source that is always busy there can still work from your computer.
 - It ignores `discovery_most_waiting`, because you decide how many finds you want.
 - Upkeep stays with the timer: readings, links from communities and missing details.
 - Control and C stops a run early. What it found until then can still be saved.

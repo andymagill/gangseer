@@ -37,11 +37,12 @@ export function tagChips({ tags }: { tags: Array<TagName> }): Html | false {
 
 function poster(group: SecondHandGroup, today: number): Html {
 	const { heard } = group;
+	const facts = describe(group);
 	return html`<li class="poster">
 		<div class="about">
 			<h3 ${needsMoreFonts(group.name) && html` class="other-script"`}>${nameLink(group)}</h3>
 			${group.summary !== null && html`<p dir="auto">${group.summary}</p>`} ${tagChips(group)}
-			<p>${describe(group).join(", ")}</p>
+			${facts.length > 0 && html`<p>${facts.join(", ")}</p>`}
 		</div>
 		<p class="heard">
 			Heard from ${nameLink(heard)}${group.heardFromOthers && " and others"},

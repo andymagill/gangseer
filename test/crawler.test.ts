@@ -364,11 +364,19 @@ describe("other pages", () => {
 		answers["https://foggy.example/"] = htmlPage(discoursePage);
 		answers["https://foggy.example/about.json"] = () =>
 			Response.json({
-				about: { stats: { posts_count: 900, users_count: 80, posts_last_day: 3 } },
+				about: {
+					stats: { posts_count: 900, users_count: 80, posts_last_day: 3, posts_30_days: 44 },
+				},
 			});
 		await crawl();
 		expect(sent).toHaveLength(3);
-		expect(await community(1)).toMatchObject({ posts_total: 900, last_post_day: today });
+		expect(await community(1)).toMatchObject({
+			posts_total: 900,
+			last_post_day: today,
+			lately_days: 30,
+			lately_posts: 44,
+			lately_people: null,
+		});
 	});
 
 	it("are opened for a community on Lemmy", async () => {
@@ -420,6 +428,18 @@ describe("other pages", () => {
 		answers["https://brass.example/api/v1/instance"] = serverTotals(8105);
 		await crawl();
 		expect(await community(1)).toMatchObject({ posts_total: 8105, last_post_day: today + 1 });
+
+		await run("UPDATE checks SET every_days = 1");
+		goToDay(today + 2);
+		answers["https://brass.example/api/v1/instance/activity"] = () =>
+			Response.json(
+				[1, 8, 15, 22, 29].map((ago) => ({
+					week: String((today + 2 - ago) * 86_400),
+					statuses: "20",
+				})),
+			);
+		await crawl();
+		expect(await community(1)).toMatchObject({ lately_days: 28, lately_posts: 80 });
 	});
 
 	it("give the number of new topics when there are no totals", async () => {

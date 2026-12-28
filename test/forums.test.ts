@@ -3,6 +3,7 @@ import type { Page } from "../src/crawler/fetch.ts";
 import {
 	readDiscourseTotals,
 	readFrontPage,
+	readMastodonWeeks,
 	readRecentTopics,
 	readTotals,
 } from "../src/crawler/forums.ts";
@@ -216,12 +217,24 @@ describe("Discourse", () => {
 		expect(found.totalsUrl?.href).toBe("https://foggy.example/about.json");
 		const about = {
 			about: {
-				stats: { posts_count: 4321, users_count: 210, posts_last_day: 0 },
+				stats: {
+					posts_count: 4321,
+					users_count: 210,
+					posts_last_day: 0,
+					posts_30_days: 201,
+					active_users_30_days: 27,
+					participating_users_30_days: 21,
+				},
 				admins: [{ username: "TidalAnvil" }],
 			},
 		};
 		const totals = await readDiscourseTotals(page(JSON.stringify(about)), now);
-		expect(totals).toEqual({ posts: 4321, members: 210, lastPostAt: undefined });
+		expect(totals).toEqual({
+			posts: 4321,
+			members: 210,
+			lastPostAt: undefined,
+			lately: { days: 30, posts: 201, people: 21 },
+		});
 	});
 
 	it("has missing totals when they are hidden", async () => {
@@ -313,12 +326,13 @@ describe("Lemmy", () => {
 		const answer = {
 			community_view: {
 				community: { name: "teapots" },
-				counts: { subscribers: 90, subscribers_local: 7, posts: 40, comments: 300 },
+				counts: { subscribers: 90, users_active_month: 12, posts: 40, comments: 300 },
 			},
 		};
 		expect(await readTotals("Lemmy", page(JSON.stringify(answer)), now)).toEqual({
 			posts: 340,
 			members: 90,
+			lately: { days: 30, people: 12 },
 		});
 	});
 
@@ -339,6 +353,10 @@ describe("Lemmy", () => {
 	});
 });
 
+function readWeeks(answer: object): ReturnType<typeof readMastodonWeeks> {
+	return readMastodonWeeks(page(JSON.stringify(answer)), now);
+}
+
 describe("Mastodon", () => {
 	it("answers about the whole server", async () => {
 		const found = await readFrontPage(page(mastodonPage, "https://brass.example/"), now);
@@ -352,6 +370,21 @@ describe("Mastodon", () => {
 			posts: 8100,
 			members: 70,
 		});
+	});
+
+	it("adds up its last four full weeks", async () => {
+		const week = 7 * 86_400;
+		const answer = Array.from({ length: 12 }, (_, index) => ({
+			week: String(now - 1000 - index * week),
+			statuses: String(index === 0 ? 3 : 100 + index),
+			logins: "9",
+		}));
+		expect(await readWeeks(answer)).toEqual({ days: 28, posts: 101 + 102 + 103 + 104 });
+		expect(await readWeeks(answer.toReversed())).toMatchObject({ posts: 410 });
+		// A new server, one that stopped counting, and one that says no.
+		expect(await readWeeks(answer.slice(0, 4))).toBeUndefined();
+		expect(await readWeeks(answer.slice(3))).toBeUndefined();
+		expect(await readWeeks({ error: "no" })).toBeUndefined();
 	});
 
 	it.each(["@TidalAnvil", "@TidalAnvil/12", "tags/teapots"])(

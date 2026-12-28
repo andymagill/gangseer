@@ -21,11 +21,11 @@ export function nameOf(names: Intl.DisplayNames, code: string): string {
 	}
 }
 
-/** The language and region of a group, in words. */
+/** The language and region of a group, in words, as far as they are known. */
 export function describe(group: { language: string | null; region: string | null }): Array<string> {
 	return [
-		group.language === null ? "Language unknown" : nameOf(languageNames, group.language),
-		group.region === null ? "Region unknown" : nameOf(regionNames, group.region),
+		...(group.language === null ? [] : [nameOf(languageNames, group.language)]),
+		...(group.region === null ? [] : [nameOf(regionNames, group.region)]),
 	];
 }
 

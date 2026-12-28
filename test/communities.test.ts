@@ -134,7 +134,7 @@ describe("sorting", () => {
 	});
 });
 
-describe("posts a day", () => {
+describe("recent posts", () => {
 	it("compares readings from the last 30 days", async () => {
 		const { communities } = await find("");
 		const history = await db
@@ -143,8 +143,8 @@ describe("posts a day", () => {
 			)
 			.first<number>("posts");
 		const community = communities.find(({ id }) => id === 10_009);
-		expect(community?.postsPerDay).toBeCloseTo((history ?? 0) / 30);
-		expect(community?.postsPerDay).toBeGreaterThan(0);
+		expect(community?.average?.postsPerDay).toBeCloseTo((history ?? 0) / 30);
+		expect(community?.average?.postsPerDay).toBeGreaterThan(0);
 	});
 
 	it("counts the days on which nothing changed, which have no reading", async () => {
@@ -152,7 +152,7 @@ describe("posts a day", () => {
 		const postsPerDay = async (
 			checkedDay: number,
 			readings: Array<[number, number]>,
-		): Promise<number | null | undefined> => {
+		): Promise<number | undefined> => {
 			await db.batch([
 				db.prepare("DELETE FROM history WHERE community_id = 10009"),
 				db
@@ -161,9 +161,9 @@ describe("posts a day", () => {
 				...readings.map(([day, posts]) => db.prepare(add).bind(10_009, day, posts)),
 			]);
 			const { communities } = await find("");
-			return communities.find(({ id }) => id === 10_009)?.postsPerDay;
+			return communities.find(({ id }) => id === 10_009)?.average?.postsPerDay;
 		};
-		expect(await postsPerDay(today, [[today, 100]])).toBeNull();
+		expect(await postsPerDay(today, [[today, 100]])).toBeUndefined();
 		expect(await postsPerDay(today, [[today - 9, 100]])).toBe(0);
 		expect(
 			await postsPerDay(today, [
@@ -183,7 +183,23 @@ describe("posts a day", () => {
 
 	it("is unknown without totals", async () => {
 		const { communities } = await find("");
-		expect(communities.find(({ id }) => id === 10_008)?.postsPerDay).toBeNull();
+		expect(communities.find(({ id }) => id === 10_008)?.average).toBeNull();
+	});
+
+	it("are the site's own count when it has one", async () => {
+		const set = `UPDATE communities SET lately_days = 30, lately_posts = 60, lately_people = 9,
+			last_checked_at = unixepoch() - ? * 86400 WHERE id = 10009`;
+		await db.prepare(set).bind(0).run();
+		const fresh = await find("");
+		expect(fresh.communities.find(({ id }) => id === 10_009)).toMatchObject({
+			average: { posts: 60, postsPerDay: 2, first: today - 30, last: today, bySite: true },
+			people: { count: 9, days: 30 },
+		});
+		// The month that it counted is over by now.
+		await db.prepare(set).bind(31).run();
+		const old = (await find("")).communities.find(({ id }) => id === 10_009);
+		expect(old?.people).toBeNull();
+		expect(old?.average?.bySite).not.toBe(true);
 	});
 });
 
@@ -199,7 +215,8 @@ describe("list page", () => {
 		region: "BR",
 		members: null,
 		last_post_day: null,
-		postsPerDay: null,
+		average: null,
+		people: null,
 		status: null,
 		reading: "taken",
 	};
@@ -222,17 +239,32 @@ describe("list page", () => {
 		);
 	}
 
+	function words(changes: Partial<Community>): string {
+		return page(changes)
+			.replaceAll(/<[^>]+>/g, " ")
+			.replaceAll(/\s+/g, " ");
+	}
+
 	it("shows a status only when one is known", () => {
 		expect(page({})).not.toMatch(/class="status|Status:|Not yet known/);
 		expect(page({ status: "steady" })).toContain('<p class="status status-steady">');
 	});
 
-	it("says when a number is unknown", () => {
-		const body = page({});
-		expect(body).toContain("Members unknown");
-		expect(body).toContain("Posts a day: <strong>Unknown</strong>");
-		expect(body).toContain("Last post: Unknown");
+	it("leaves out what is unknown", () => {
+		const body = page({ language: null, region: null });
+		expect(body).not.toMatch(/unknown/i);
+		expect(body).not.toContain("Last post");
 		expect(body).not.toContain('<svg class="bar"');
+		expect(body).toContain("We can't see how busy it is yet.");
+	});
+
+	it("says how many posts there were in how many days", () => {
+		const average = { posts: 201, postsPerDay: 6.7, first: 70, last: 100, bySite: true };
+		expect(words({ average, people: { count: 21, days: 30 } })).toContain("201 posts in 30 days");
+		expect(words({ average: { ...average, posts: 1, first: 99 } })).toContain("1 post in 1 day");
+		const people = words({ people: { count: 1, days: 30 } });
+		expect(people).toContain("1 person took part in 30 days");
+		expect(people).not.toContain("We can't see");
 	});
 
 	it.each([
@@ -243,9 +275,7 @@ describe("list page", () => {
 		(reading, line) => {
 			const body = page({ reading });
 			expect(body).toContain(line);
-			expect(body).not.toContain("Members unknown");
-			expect(body).not.toContain("<strong>Unknown</strong>");
-			expect(body).not.toContain("Not yet known");
+			expect(body).not.toMatch(/unknown|not yet known|We can't see/i);
 		},
 	);
 

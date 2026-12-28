@@ -10,7 +10,7 @@ import { errandKinds } from "./errands.ts";
 import type { FetchResult, Problem } from "./fetch.ts";
 import { fetchPage, isLoginAddress } from "./fetch.ts";
 import type { Counts, Software } from "./forums.ts";
-import { readFrontPage, readRecentTopics, readTotals } from "./forums.ts";
+import { readFrontPage, readMastodonWeeks, readRecentTopics, readTotals } from "./forums.ts";
 import type { Robots } from "./robots.ts";
 import { isAllowed, parseRobots } from "./robots.ts";
 
@@ -599,6 +599,11 @@ export class Crawler extends DurableObject<Env> {
 				job.counts = known(await readTotals(job.software, result.page, now));
 				break;
 			default: {
+				if (job.software === "Mastodon") {
+					const lately = await readMastodonWeeks(result.page, now);
+					await this.#finish(site, job, { ...job.counts, lately }, settings);
+					return;
+				}
 				const { newTopics, lastPostAt } = await readRecentTopics(result.page, job.checkedAt, now);
 				await this.#finish(
 					site,
@@ -665,8 +670,10 @@ export class Crawler extends DurableObject<Env> {
 		counts: Omit<Reading, "software">,
 		settings: Settings,
 	): Promise<void> {
-		const { posts, members, lastPostAt, newTopics } = counts;
-		const empty = [posts, members, lastPostAt, newTopics].every((value) => value === undefined);
+		const { posts, members, lastPostAt, newTopics, lately } = counts;
+		const empty = [posts, members, lastPostAt, newTopics, lately].every(
+			(value) => value === undefined,
+		);
 		if (empty || job.software === undefined) {
 			await this.#fail(site, job, "no-numbers", settings);
 			return;

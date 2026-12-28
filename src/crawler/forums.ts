@@ -17,6 +17,14 @@ export type Software =
 	// A whole server.
 	| "Mastodon";
 
+/** What a site itself counts for the last days. At least one of the counts is there. */
+export interface Lately {
+	days: number;
+	posts?: number;
+	/** Who took part, as the software sees it. */
+	people?: number;
+}
+
 /** A count that isn't shown or can't be read is missing. It is never zero. */
 export interface Counts {
 	posts?: number;
@@ -24,6 +32,7 @@ export interface Counts {
 	online?: number;
 	/** Unix seconds. */
 	lastPostAt?: number;
+	lately?: Lately;
 }
 
 export interface FrontPage extends Counts {
@@ -171,7 +180,11 @@ function readLemmyPage({ url }: Page): FrontPage {
 /** Where a Mastodon server answers about itself. Its other pages are of one person or subject. */
 function readMastodonPage({ url }: Page): FrontPage {
 	return /^\/(about|explore|home|public(\/local)?)?\/?$/.test(url.pathname)
-		? { software: "Mastodon", totalsUrl: new URL("/api/v1/instance", url) }
+		? {
+				software: "Mastodon",
+				totalsUrl: new URL("/api/v1/instance", url),
+				recentUrl: new URL("/api/v1/instance/activity", url),
+			}
 		: {};
 }
 
@@ -310,6 +323,10 @@ function dateAt(value: Json, key: string, now: number): number | undefined {
 	return readDate(typeof date === "string" ? date : undefined, now);
 }
 
+function lately(days: number, posts: number | undefined, people?: number): Lately | undefined {
+	return posts === undefined && people === undefined ? undefined : { days, posts, people };
+}
+
 /** Reads the totals from a Discourse site's /about.json. */
 export async function readDiscourseTotals(page: Page, now: number): Promise<Counts> {
 	const stats = at(await parseJson(page.text), "about", "stats");
@@ -317,6 +334,12 @@ export async function readDiscourseTotals(page: Page, now: number): Promise<Coun
 		posts: count(at(stats, "posts_count")),
 		members: count(at(stats, "users_count")),
 		lastPostAt: (count(at(stats, "posts_last_day")) ?? 0) > 0 ? now : undefined,
+		// Older versions don't count who took part. Their "active" users only had to sign in.
+		lately: lately(
+			30,
+			count(at(stats, "posts_30_days")),
+			count(at(stats, "participating_users_30_days")),
+		),
 	};
 }
 
@@ -328,6 +351,7 @@ async function readLemmyTotals(page: Page): Promise<Counts> {
 	return {
 		posts: posts === undefined || comments === undefined ? undefined : posts + comments,
 		members: count(at(counts, "subscribers")),
+		lately: lately(30, undefined, count(at(counts, "users_active_month"))),
 	};
 }
 
@@ -335,6 +359,32 @@ async function readLemmyTotals(page: Page): Promise<Counts> {
 async function readMastodonTotals(page: Page): Promise<Counts> {
 	const stats = at(await parseJson(page.text), "stats");
 	return { posts: count(at(stats, "status_count")), members: count(at(stats, "user_count")) };
+}
+
+const weekSeconds = 7 * 86_400;
+
+/** A whole number that is written as text. */
+function written(value: Json | undefined): number | undefined {
+	return typeof value === "string" && /^\d{1,15}$/.test(value) ? Number(value) : undefined;
+}
+
+/**
+ * Reads the posts of the last four full weeks from a Mastodon server, which counts them by the
+ * week. The week that is still going on comes first and would make the server look quiet.
+ */
+export async function readMastodonWeeks(page: Page, now: number): Promise<Lately | undefined> {
+	const json = await parseJson(page.text);
+	const weeks = (Array.isArray(json) ? json : [])
+		.flatMap((item) => {
+			const start = written(at(item, "week"));
+			const posts = written(at(item, "statuses"));
+			return start === undefined || posts === undefined ? [] : [{ start, posts }];
+		})
+		// Five weeks ago, the oldest of the last four full weeks can just have begun.
+		.filter(({ start }) => start + weekSeconds <= now && start > now - 5 * weekSeconds);
+	return weeks.length === 4
+		? { days: 28, posts: weeks.reduce((sum, { posts }) => sum + posts, 0) }
+		: undefined;
 }
 
 /** Reads the page at `totalsUrl`. */

@@ -28,11 +28,11 @@ export function readingLine(reading: Exclude<Reading, "taken">): Html {
 		: html`<p>No readings yet.</p>`;
 }
 
-function signal(label: string, value: string | null, note: string): Html {
+function signal(label: string, value: string, note: string): Html {
 	return html`<div class="stat">
 		<dt>${label}</dt>
 		<dd>
-			<strong class="number">${value ?? "Not yet known"}</strong>
+			<strong class="number">${value}</strong>
 			<p class="quiet">${note}</p>
 		</dd>
 	</div>`;
@@ -80,35 +80,52 @@ export function reachPanel(reach: number): Html | false {
 	);
 }
 
-/** The signals that the other panels don't show. Posts a day and the last post are in the stats. */
+/** The signals that the other panels don't show. Recent posts and the last post are in the stats. */
 export function signalsPanel(signals: Signals, reach: number): Html {
 	const { trend, steadiness, intensity } = signals;
+	const isWaiting = trend === null || steadiness === null;
 	return html`<section class="panel" aria-labelledby="signals">
 		<h2 id="signals">Signals</h2>
 		<p>Worked out from our readings. <a href="/method#signals">What they mean</a></p>
 		<dl class="stats signals">
-			${signal(
-				"Trend",
-				trend === null ? null : change(trend),
-				trend === null
-					? "Our readings can't compare the last two months yet"
-					: `Four weeks compared with the four before, ${dayRange(trend.first, trend.last)}`,
-			)}
-			${signal(
-				"Steadiness",
-				steadiness === null ? null : weeksWithPosts(steadiness),
-				steadiness === null
-					? "Our readings don't cover eight full weeks yet"
-					: `Weeks with new posts, ${dayRange(steadiness.first, steadiness.last)}`,
-			)}
-			${signal(
-				"Intensity",
-				intensity === null ? null : monthly(intensity),
-				intensity === null
-					? "It needs both posts a day and members"
-					: "A month for every 100 members, at the current pace",
-			)}
+			${
+				trend !== null &&
+				signal(
+					"Trend",
+					change(trend),
+					`Four weeks compared with the four before, ${dayRange(trend.first, trend.last)}`,
+				)
+			}
+			${
+				steadiness !== null &&
+				signal(
+					"Steadiness",
+					weeksWithPosts(steadiness),
+					`Weeks with new posts, ${dayRange(steadiness.first, steadiness.last)}`,
+				)
+			}
+			${
+				intensity !== null &&
+				signal(
+					"Intensity",
+					monthly(intensity),
+					"A month for every 100 members, at the current pace",
+				)
+			}
 			${reachSignal(reach)}
 		</dl>
+		${
+			isWaiting &&
+			html`<p class="quiet">
+				${
+					trend === null && steadiness === null
+						? "Trend and steadiness need"
+						: trend === null
+							? "Trend needs"
+							: "Steadiness needs"
+				}
+				post totals from about eight weeks.
+			</p>`
+		}
 	</section>`;
 }

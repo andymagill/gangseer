@@ -15,6 +15,7 @@ import {
 	daysAgo,
 	describe,
 	needsMoreFonts,
+	plural,
 	rate,
 	timeAgo,
 	webHost,
@@ -42,11 +43,11 @@ function capitalized(text: string): string {
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function stat(label: string, value: string | null, note: string, extra?: Html | false): Html {
+function stat(label: string, value: string, note: string, extra?: Html | false): Html {
 	return html`<div class="stat">
 		<dt>${label}</dt>
 		<dd>
-			<strong class="number">${value ?? "Unknown"}</strong>${extra}
+			<strong class="number">${value}</strong>${extra}
 			<p class="quiet">${note}</p>
 		</dd>
 	</div>`;
@@ -59,42 +60,53 @@ function stats(community: CommunityDetails, now: number, charted: boolean): Html
 			${readingLine(community.reading)}
 		</section>`;
 	}
-	const { average, last_post_day: lastPostDay } = community;
+	const { average, people, last_post_day: lastPostDay } = community;
 	const checkedAt = community.last_checked_at;
-	/** Where a number came from and how old it is, or why it is missing. */
-	const note = (value: number | null): string => {
-		if (value === null) {
-			return checkedAt === null
-				? "We haven't read its site yet"
-				: `Not found on its site, checked ${timeAgo(checkedAt, now)}`;
-		}
-		return checkedAt === null
-			? "Its own site, date unknown"
-			: `Its own site, read ${timeAgo(checkedAt, now)}`;
-	};
-	const count = (label: string, value: number | null): Html =>
-		stat(label, value === null ? null : wholeNumber.format(value), note(value));
+	const read = checkedAt === null ? "date unknown" : `read ${timeAgo(checkedAt, now)}`;
+	const count = (label: string, value: number | null): Html | false =>
+		value !== null && stat(label, wholeNumber.format(value), `Its own site, ${read}`);
+	const missing = [
+		...(lastPostDay === null ? ["last post"] : []),
+		...(community.members === null ? ["members"] : []),
+		...(community.posts_total === null ? ["posts in total"] : []),
+		...(community.online === null ? ["members online"] : []),
+	];
 
 	return html`<section class="panel" aria-labelledby="stats">
 		<h2 id="stats">Stats</h2>
 		${!charted && html`<p>There aren't enough readings for a weekly chart yet.</p>`}
 		<dl class="stats">
-			${stat(
-				"Posts a day",
-				average === null ? null : rate(average.postsPerDay),
-				average === null
-					? "Our readings can't show this yet"
-					: `Our average from its post totals, ${dayRange(average.first, average.last)}`,
-				average !== null && activityBar(average.postsPerDay),
-			)}
-			${stat(
-				"Last post",
-				lastPostDay === null ? null : capitalized(daysAgo(Math.floor(now / 86_400) - lastPostDay)),
-				note(lastPostDay),
-			)}
+			${
+				average !== null &&
+				stat(
+					"Recent posts",
+					`${wholeNumber.format(average.posts)} in ${plural(average.last - average.first, "day", "days")}`,
+					average.bySite
+						? `Counted by its own site, ${read}`
+						: `How much its post total grew, ${dayRange(average.first, average.last)}`,
+					activityBar(average.postsPerDay),
+				)
+			}
+			${
+				people !== null &&
+				stat(
+					"People taking part",
+					`${wholeNumber.format(people.count)} in ${plural(people.days, "day", "days")}`,
+					`Counted by its own site, ${read}`,
+				)
+			}
+			${
+				lastPostDay !== null &&
+				stat(
+					"Last post",
+					capitalized(daysAgo(Math.floor(now / 86_400) - lastPostDay)),
+					`Its own site, ${read}`,
+				)
+			}
 			${count("Members", community.members)} ${count("Posts in total", community.posts_total)}
 			${count("Members online", community.online)}
 		</dl>
+		${checkedAt !== null && missing.length > 0 && html`<p class="quiet">Not found on its site: ${missing.join(", ")}.</p>`}
 	</section>`;
 }
 
@@ -234,7 +246,7 @@ export function communityPage(community: CommunityDetails, now: number, badge?: 
 						<bdi>${name}</bdi>
 					</h1>
 					${summary !== null && html`<p class="summary" dir="auto">${summary}</p>`}
-					<p class="quiet">${facts.join(", ")}</p>
+					${facts.length > 0 && html`<p class="quiet">${facts.join(", ")}</p>`}
 					${community.reading === "taken" && statusLine(community.status)}
 				</div>
 				${

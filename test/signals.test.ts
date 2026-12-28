@@ -5,7 +5,7 @@ import { findCommunity } from "../src/communities/community.ts";
 import { readFilters } from "../src/communities/filters.ts";
 import { findCommunities } from "../src/communities/query.ts";
 import type { Reading } from "../src/communities/readings.ts";
-import { recentAverage, totalHeldUntil } from "../src/communities/readings.ts";
+import { recentPosts } from "../src/communities/readings.ts";
 import type { Counted, Signals, Status } from "../src/communities/signals.ts";
 import { calculateSignals, findStatus } from "../src/communities/signals.ts";
 import { signalsPanel, statusLine } from "../src/communities/signals-page.ts";
@@ -39,7 +39,11 @@ function counted(totals: Array<Total>, changes: Partial<Counted> = {}): Counted 
 function signalsOf(totals: Array<Total>, changes: Partial<Counted> = {}): Signals {
 	const community = counted(totals, changes);
 	const found = readings(totals);
-	return calculateSignals(community, found, recentAverage(found, totalHeldUntil(community), today));
+	return calculateSignals(
+		community,
+		found,
+		recentPosts({ ...community, lately_days: null, lately_posts: null }, found, today),
+	);
 }
 
 function statusOf(totals: Array<Total>, changes: Partial<Counted> = {}): Status | null {
@@ -385,8 +389,11 @@ describe("status", () => {
 });
 
 describe("signals on the page", () => {
-	it("say in words that they are not yet known", () => {
-		expect(text(nothing).match(/Not yet known/g)).toHaveLength(3);
+	it("are left out until they are known, with what they wait for", () => {
+		expect(text(nothing)).not.toMatch(/known|Intensity/);
+		expect(text(nothing)).toContain(
+			"Trend and steadiness need post totals from about eight weeks.",
+		);
 		expect(text(nothing)).toContain("Reach None found");
 	});
 

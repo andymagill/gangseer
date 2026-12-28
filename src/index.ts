@@ -19,6 +19,7 @@ import { communityPage } from "./communities/community-page.ts";
 import type { Handle } from "./communities/filters.ts";
 import {
 	canonicalAddress,
+	communityAddress,
 	communityHandle,
 	listAddress,
 	readFilters,
@@ -30,11 +31,11 @@ import { findFilterOptions } from "./communities/filter-options.ts";
 import { findCommunities, pageSize } from "./communities/query.ts";
 import { countVisit, isAutomatic } from "./communities/highlights.ts";
 import { findSecondHandGroup, findSecondHandGroups, wallSize } from "./communities/second-hand.ts";
-import { findId, giveSlugs } from "./communities/slugs.ts";
+import { giveSlugs } from "./communities/slugs.ts";
 import { findTagChoices } from "./communities/tag-choices.ts";
 import { secondHandPage } from "./communities/second-hand-page.ts";
 import type { Front, Named } from "./fronts.ts";
-import { findFront, findFrontAddresses, findNamed } from "./fronts.ts";
+import { findCurrent, findFront, findFrontAddresses, findNamed } from "./fronts.ts";
 import { readReport, report, reportPage } from "./forms/report.ts";
 import { submit, submitPage } from "./forms/submit.ts";
 import { notFoundPage } from "./open/not-found.ts";
@@ -87,6 +88,19 @@ function redirect(address: string): Response {
 	return new Response(null, { status: 302, headers: { ...securityHeaders, Location: address } });
 }
 
+/**
+ * For the page of a listing that was merged into another. It says that the move is for good, so that
+ * search engines go by the new page. A browser would then remember it for as long as it likes, so it
+ * is told to ask each time. Otherwise, whoever opened the old page would never see it again after the
+ * merge is undone.
+ */
+function redirectMerged(address: string): Response {
+	return new Response(null, {
+		status: 301,
+		headers: { ...securityHeaders, Location: address, "Cache-Control": "no-cache" },
+	});
+}
+
 async function communityList(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
 	const filters = readFilters(url.searchParams);
 	const lastPage = (await currentVisitorSettings(env.DB))?.visitor_pages_per_list ?? Infinity;
@@ -137,10 +151,11 @@ async function leaderboard(view: BoardView, env: Env): Promise<Response> {
 }
 
 async function community(handle: Handle, origin: string, env: Env): Promise<Response> {
-	const id = await findId(env.DB, handle);
-	if (id === undefined) {
+	const current = await findCurrent(env.DB, handle);
+	if (current === undefined) {
 		return notFound();
 	}
+	const { id, isMerged } = current;
 	const now = Math.floor(Date.now() / 1000);
 	const today = Math.floor(now / 86_400);
 	const measured = await findCommunity(env.DB, id, today);
@@ -148,6 +163,10 @@ async function community(handle: Handle, origin: string, env: Env): Promise<Resp
 	const shown = measured ?? secondHand;
 	if (shown === null) {
 		return notFound();
+	}
+	if (isMerged) {
+		// Only right after merging, while the front of the old page is still in the cache.
+		return redirectMerged(communityAddress(shown.slug ?? id));
 	}
 	if (measured !== null) {
 		const key = readBadgeKey(env);
@@ -224,11 +243,13 @@ export class FilterOptions extends WorkerEntrypoint<Env> {
 export class BadgeWords extends WorkerEntrypoint<Env> {
 	override async fetch(request: Request): Promise<Response> {
 		const handle = readHandle(new URL(request.url).pathname.slice(1));
-		const id = handle === undefined ? undefined : await findId(this.env.DB, handle);
+		// The badge of a merged listing is on other sites already, so it goes on with the word of the
+		// listing that it is part of now.
+		const current = handle === undefined ? undefined : await findCurrent(this.env.DB, handle);
 		const word =
-			id === undefined
+			current === undefined
 				? null
-				: await findBadgeWord(this.env.DB, id, Math.floor(Date.now() / 86_400_000));
+				: await findBadgeWord(this.env.DB, current.id, Math.floor(Date.now() / 86_400_000));
 		return Response.json(word, { headers: { "Cache-Control": badgeCache } });
 	}
 }
@@ -312,6 +333,9 @@ async function guardedPage(
 		return notFound();
 	}
 	if (communityHandle(url) !== undefined && front.address !== url.pathname) {
+		if (front.isMerged === true) {
+			return redirectMerged(front.address);
+		}
 		return redirect(front.address); // A link from before it had a name.
 	}
 	const refusal = withoutCheck ? undefined : await guard(request, url, front, env, ctx);

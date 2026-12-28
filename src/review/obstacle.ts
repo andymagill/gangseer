@@ -25,7 +25,7 @@ export function obstacle(obstacles: Obstacles): string | undefined {
 		return "We took this community down, so it can't be listed again. To allow it, undo that under Decisions first.";
 	}
 	if (obstacles.placeOf !== null) {
-		return "It belongs to a community that is listed already, because that community's own page links to it. So there is nothing to decide.";
+		return "It belongs to a community that is listed already, because that community's own page links to it or because you joined the two. So there is nothing to decide. You can undo a join under Decisions.";
 	}
 	return listing === null
 		? undefined

@@ -7,6 +7,18 @@ import { compareFilter, filteredFinds } from "./filter.ts";
 import { filteredPage } from "./filter-page.ts";
 import { decideHold, findHolds, undoHold } from "./holds.ts";
 import { holdsPage } from "./holds-page.ts";
+import {
+	joinFind,
+	joinsMade,
+	likelyListings,
+	mergeListing,
+	mergeObstacle,
+	oneListing,
+	searchListings,
+	undoJoin,
+} from "./join.ts";
+import type { Search } from "./join-page.ts";
+import { joinPage, listingsPage, longestSearch } from "./join-page.ts";
 import { canVisit, hasEvidence, obstacle } from "./obstacle.ts";
 import type { Notice, Origin } from "./pages.ts";
 import {
@@ -20,6 +32,7 @@ import {
 	tagAddress,
 } from "./pages.ts";
 import { findRecommended } from "./prepared.ts";
+import type { Waiting } from "./queue.ts";
 import {
 	countWaiting,
 	decisionsMade,
@@ -225,6 +238,63 @@ async function changeTag(env: ReviewEnv, tag: string, values: URLSearchParams): 
 	}
 }
 
+/** What the address of a search asks for, and what that finds. */
+async function readSearch(url: URL, env: ReviewEnv, without?: number): Promise<Search> {
+	const words = (url.searchParams.get("q") ?? "")
+		.replaceAll(/\s+/g, " ")
+		.trim()
+		.slice(0, longestSearch);
+	return { words, found: words === "" ? [] : await searchListings(env.DB, words, without) };
+}
+
+/** Shows which listings a find, or another listing, can become part of. */
+async function showJoin(url: URL, env: ReviewEnv, waiting: Waiting): Promise<Response> {
+	const id = wholeNumber(url.searchParams.get("find"));
+	if (id !== undefined) {
+		const [find, likely, search] = await Promise.all([
+			oneFind(env.DB, id),
+			likelyListings(env.DB, { find: id }),
+			readSearch(url, env),
+		]);
+		return find === undefined
+			? notFound()
+			: answer(200, joinPage({ find }, likely, search, waiting));
+	}
+	const from = wholeNumber(url.searchParams.get("listing"));
+	if (from === undefined) {
+		return notFound();
+	}
+	const [listing, problem, likely, search] = await Promise.all([
+		oneListing(env.DB, from),
+		mergeObstacle(env.DB, from),
+		likelyListings(env.DB, { listing: from }),
+		readSearch(url, env, from),
+	]);
+	return answer(
+		problem === "gone" ? 404 : 200,
+		joinPage({ id: from, listing, problem }, likely, search, waiting),
+	);
+}
+
+/** Makes a find, or a listing, part of the listing that was chosen. */
+async function join(env: ReviewEnv, values: URLSearchParams): Promise<Response> {
+	const find = wholeNumber(values.get("find"));
+	const listing = wholeNumber(values.get("listing"));
+	const into = wholeNumber(values.get("into"));
+	if (into === undefined || (find === undefined) === (listing === undefined) || into === listing) {
+		return invalid();
+	}
+	// The way back after a refusal is the page that says what is in the way.
+	if (find !== undefined) {
+		return (await joinFind(env.DB, find, into))
+			? goToNotice("/review", "joined")
+			: tooLate(`/review/join?find=${find}`);
+	}
+	return listing !== undefined && (await mergeListing(env.DB, listing, into))
+		? goToNotice("/review/listings", "merged")
+		: tooLate(`/review/join?listing=${listing}`);
+}
+
 /** Takes in a form from someone who is signed in. */
 async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promise<Response> {
 	const handle = readFindPath(url);
@@ -280,7 +350,15 @@ async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promis
 				? goToNotice(url.pathname, isDown ? "taken-down" : "closed")
 				: tooLate(url.pathname);
 		}
+		case "/review/join":
+			return join(env, values);
 		case "/review/undo": {
+			const joined = wholeNumber(values.get("join"));
+			if (joined !== undefined) {
+				return (await undoJoin(env.DB, joined))
+					? goToNotice("/review/decisions", "undone")
+					: tooLate("/review/decisions");
+			}
 			const made = wholeNumber(values.get("decision"));
 			if (made === undefined) {
 				return invalid();
@@ -396,6 +474,10 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 			]);
 			return listPage(finds, () => filteredPage(finds, comparison, waiting, page, notice));
 		}
+		case "/review/join":
+			return showJoin(url, env, waiting);
+		case "/review/listings":
+			return answer(200, listingsPage(await readSearch(url, env), waiting, notice));
 		case "/review/tags":
 			return answer(200, tagsPage(await findTags(env.DB), waiting, notice));
 		case "/review/boards": {
@@ -409,11 +491,18 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 			return listPage(held, () => holdsPage(held, decided, waiting, page, notice));
 		}
 		case "/review/decisions": {
-			const [made, agreement] = await Promise.all([
+			const joinsPage = wholeNumber(url.searchParams.get("joins")) ?? 1;
+			const [made, joins, agreement] = await Promise.all([
 				decisionsMade(env.DB, page),
+				joinsMade(env.DB, joinsPage),
 				countAgreement(env.DB),
 			]);
-			return listPage(made, () => decisionsPage(made, agreement, waiting, page, notice));
+			if (joins.length === 0 && joinsPage > 1) {
+				return goTo(url.pathname);
+			}
+			return listPage(made, () =>
+				decisionsPage({ made, page }, { joins, page: joinsPage }, agreement, waiting, notice),
+			);
 		}
 		default:
 			return notFound();

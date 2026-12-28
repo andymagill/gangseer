@@ -97,6 +97,7 @@ describe("migrations", () => {
 			"find_tags",
 			"games",
 			"history",
+			"joins",
 			"lane_weeks",
 			"lanes",
 			"lead_mentions",

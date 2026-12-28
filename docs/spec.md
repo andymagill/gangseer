@@ -175,11 +175,12 @@ On a slow schedule, the crawler opens the front pages of approved communities to
 
 Many groups are in more than one place, such as a forum with a Discord and a Telegram chat. They get one listing with several addresses.
 
-- Places are joined only when a page of the group itself links to the other place as its own. The crawler checks that, and no person has to. A matching name proves nothing.
+- The crawler joins places only when a page of the group itself links to the other place as its own. No person has to check that. A matching name proves nothing.
+- What the crawler didn't recognize, the owner can [join by hand](#review-queue). The crawler never undoes that.
 - It has to be clear that a link leads to a place of theirs. It counts when it names the community and nobody else, when it is the only invitation on its platform and doesn't say whose it is, or when it leads to a wiki on their own domain. The name counts without words such as "Forums" too, and so do its initials, if there are at least three. On a site that many share, and for a community on a Lemmy server, only a link with the full name of the community counts.
 - Closed platforms are never opened, so the link has to be on another page of the group.
 - A find with the address of such a place leaves the review queue by itself. Discovery and the suggestion form don't add one either. Communities that linked to it count as linking to the listing.
-- When the page no longer says that a place is theirs, the listing lets go of it, and the find waits again. A page without any link changes nothing, because it may just need scripts.
+- When the page no longer says that a place is theirs, the listing lets go of it, and the find waits again. A place that the owner joined stays. A page without any link changes nothing, because it may just need scripts.
 - A place belongs to one listing only. Those of a community that was taken down stay away with it.
 - Links that a person corrected are never changed.
 - The numbers of a listing come from one place. Members of several places are never added up.
@@ -235,6 +236,7 @@ Anyone can suggest a community at `/submit` and report a listing at `/report`. T
 - A suggestion goes to the review queue. One that is already known, was turned down or taken down before, or has a domain that doesn't exist is refused with the reason.
 - The address is enough. A suggestion by itself never makes the crawler visit. After a person has approved it, the crawler reads the site and [fills in the details](#missing-details).
 - A report says what is wrong with a listing: it is wrong, gone, harmful, shows personal details, uses copied text, or something else. A note is optional.
+- A report about a listing that was merged into another counts for that other one.
 - A report changes nothing by itself. A person reads it, then corrects the listing, takes it down or leaves it. The site makes no promise about which or when.
 - Listings are about public communities, so there is no right to be left out. A site can keep the crawler away with its `robots.txt`.
 - A report is deleted with its note as soon as it is handled. When a listing is taken down, only its address is kept, so that nothing adds it again.
@@ -255,6 +257,9 @@ The owner decides about finds and reports at `/review`. There are no accounts: o
 - A find with an address becomes a measured listing. One that the crawler can't open can become a second-hand listing instead, if an approved community links to it. One known only by name is always second-hand, and needs a mention by another community.
 - Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
 - The page with decisions counts how often the reviewer agreed with the suggestions, so that their accuracy is known. Undone decisions, rejected finds and adult content don't count.
+- When the owner sees that a find belongs to a community that is listed already, it can become part of that listing. Its address becomes one of the listing's places, and the find leaves the queue.
+- When two listings are the same community, one can be merged into the other. The other keeps its own details and numbers, and gains the address, links, tags and mentions of the first. The first leaves the site. Its page leads to the other one, for visitors and search engines alike, also when that one is merged again later.
+- Both can be undone, which takes out only what the listing gained by it. A listing with a waiting report can't be merged until the report is handled.
 - Finds that the filter left out are on a page of their own, with the reason and a button to restore each. The same page compares the filter with the decisions.
 - Approving a find as a measured listing also lets the crawler visit it, and the button says so. The exceptions are sites that refused the crawler before and platforms that are never opened, such as chat servers. Parking or approving as second-hand never lets it visit. Undoing the approval stops the visits.
 
@@ -361,6 +366,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `looks` | What the filter made of each find that was looked at: the verdict, the reason, and whether it left the queue or came back |
 | `find_tags` | The tags that a find got by itself, and which signs each goes by. Never text from a page. |
 | `prepared_finds` | What was worked out about a find before the owner sees it: the details of its listing, a recommendation and why |
+| `joins` | Which finds and listings the owner made part of another listing and when, with what that listing gained, so that undoing takes out only that. Undone ones included. |
 | `decisions` | What was decided in the review queue and when, undone decisions included, and what the sorting had suggested |
 | `discovery_sources` | How discovery reads a source: the reader, the address, the limits, whether its results may be kept, and the latest problem |
 | `lanes` | Each combination of source, search phrase and language that discovery can use, the tag it is meant for, the lane it is a variation of, and how far it has got |
@@ -449,6 +455,7 @@ A badge is a small picture that links to the page of a measured, listed communit
 - Its address holds the community's name, as in the address of its page, and a code that can't be guessed. The code is signed with the secret key of the visitor check, so nothing new is stored. Without the code, anyone could go through the names in the site map. Badges copied when addresses still held numbers keep working.
 - A wrong code gets a picture with only "Gangseer", without reading the database. A right one gets the same picture, with the same headers, once the community is hidden, removed or second-hand. Trying addresses therefore never shows how a community is doing.
 - Someone who opened a community's page can keep asking for its badge without the check, and so follow that one word. That is what the badge is for.
+- The badge of a listing that was merged into another keeps its address, and shows the word of that other one.
 - The link goes to the community's page, which has the visitor check as usual.
 - Our cache keeps the word for 12 hours and a browser keeps the picture for 12 more. A badge can therefore be up to a day behind, also after a listing was taken down.
 - It has no cookies and no scripts, and nobody counts who loads it. The code asks browsers not to send the address of the page around it. Cloudflare's ordinary request log covers it like any other address, and the privacy notice says so.

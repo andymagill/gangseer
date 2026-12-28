@@ -165,7 +165,7 @@ const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.sco
  * Spellings of a name to look for. The database ignores case in A to Z only, so other alphabets
  * need the usual ones spelled out.
  */
-function spellings(name: string): Array<string> {
+export function spellings(name: string): Array<string> {
 	const lower = name.toLowerCase();
 	return [
 		...new Set([

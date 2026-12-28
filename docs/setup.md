@@ -429,10 +429,17 @@ What each decision does:
 | Approve as second-hand | The same, but labeled as second-hand, with the communities that link to it. Offered for a find that the crawler can't open and that an approved community links to. |
 | Park as single-game | Saved, but not shown |
 | Reject, or adult content | Not listed, and not suggested again |
+| Part of a listing, for a find | The address of the find becomes one of the listing's places, and the find leaves the queue |
+| Merge into another listing | The listing leaves the site, and its page leads to the other one. That one keeps its own details and gains the address, links, tags and mentions of the first. |
 | Take down, for a report | The listing is off the site and isn't added again. This deletes every report about it. |
 | Close report | The report is deleted, and the listing stays as it is |
 
 - Every decision can be undone under **Decisions**. Undoing an approval hides the listing but keeps its row, so approving it again brings back the same page and history.
+- The crawler joins a community's places by itself, but only when one of the community's own pages links to them. When you see that it missed one, join it by hand. The crawler never undoes that.
+- To join a find, choose **Part of a listing** on it. To merge a listing, find it under **Listings** and choose **Merge into another listing**. Start with the one that should leave the site. When one of the two is second-hand, that should be the one, because a second-hand listing only shows while another community mentions it.
+- A listing with a waiting report can't be merged. Decide about the report first. A later report about the old page counts for the listing that it leads to.
+- What you joined is in a table of its own under **Decisions**, where you can undo it. The find then waits again, or the listing comes back with its own page and history, and the other one loses only what it gained. If that other one was merged later on, undo that first.
+- The badge of a merged listing keeps working on other sites, and shows the word of the other one within a day.
 - Reports are deleted when you handle them, and undoing can't bring them back.
 - To correct a listing after a report, undo its approval, approve it again with the right details, then close the report.
 - **Approve and crawl** also adds the listing to [`checks`](#the-crawler), so the crawler takes its first reading when it next plans a day. A plain **Approve** means that the crawler can't open the find, because its site refused before or it is on a platform that is never opened. Undoing an approval deletes the row.
@@ -442,7 +449,7 @@ What each decision does:
   INSERT INTO checks (community_id) VALUES (123);
   ```
 
-- Public pages can take ten minutes to follow.
+- Public pages can take ten minutes to follow, also when a merge is made or undone.
 - Decisions made with SQL in the console are not in the list and can't be undone there.
 
 ### The leaderboards

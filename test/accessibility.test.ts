@@ -134,6 +134,13 @@ beforeAll(async () => {
 			`INSERT INTO decisions (candidate_id, removal_key, decision, suggested) VALUES
 				(5, NULL, 'approved', 'multi'), (6, NULL, 'parked', 'single'), (7, NULL, 'adult', NULL),
 				(4, NULL, 'undone', 'unclear'), (NULL, 'gone.example', 'approved', NULL)`,
+			// One join that can be undone, one that can't while the first holds, and one that was.
+			`INSERT INTO communities (id, url, url_key, name, language, evidence, status) VALUES
+				(21, 'https://attic.example/', 'attic.example', '屋根裏', 'ja', 'measured', 'hidden')`,
+			`INSERT INTO joins (into_id, candidate_id, community_id, status_was, added, joined_at,
+				undone_at) VALUES (21, 7, NULL, NULL, '[]', 1700000000, NULL),
+				(1, NULL, 21, 'listed', '[]', 1700100000, NULL),
+				(2, 6, NULL, NULL, '[]', 1700200000, 1700300000)`,
 		].map((sql) => db.prepare(sql)),
 	);
 });
@@ -217,6 +224,15 @@ describe("accessibility", () => {
 		"/review/tags/retro",
 		"/review/finds/1?tag=retro",
 		"/review/boards",
+		"/review/join?find=1",
+		"/review/join?find=1&q=harbor",
+		"/review/join?find=1&q=nothing+like+this",
+		"/review/join?find=2",
+		"/review/join?listing=1&q=a",
+		"/review/join?listing=3",
+		"/review/join?listing=21",
+		"/review/listings",
+		"/review/listings?q=a",
 	])("of the review page %s", async (path) => {
 		const response = await send(path, { headers: { Cookie: reviewCookie } });
 		expect(response.status, path).toBe(200);
@@ -231,6 +247,14 @@ describe("accessibility", () => {
 		}
 		expect(page).toContain("Taken down after a report");
 		expect(page).toContain("The filter's verdict was");
+	});
+
+	it("covers every kind of join", async () => {
+		const response = await send("/review/decisions", { headers: { Cookie: reviewCookie } });
+		const page = await response.text();
+		expect(page).toContain('name="join"');
+		expect(page).toContain("Undone on");
+		expect(page).toContain("The other listing was merged or taken down later");
 	});
 
 	// No page picks a tag with a card yet.

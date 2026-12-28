@@ -1,7 +1,7 @@
 import { addressKey } from "../address.ts";
 import type { Handle } from "../communities/filters.ts";
 import { communityAddress, communityHandle } from "../communities/filters.ts";
-import { findId } from "../communities/slugs.ts";
+import { findCurrent } from "../fronts.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { layout } from "../layout.ts";
@@ -149,6 +149,15 @@ function readPage(address: string, site: string): Handle | undefined {
 	return url?.origin === site ? communityHandle(url) : undefined;
 }
 
+/** The listing at the address of a community itself, whatever its status. */
+async function findAt(db: D1Database, address: string): Promise<number | undefined> {
+	const row = await db
+		.prepare("SELECT id FROM communities WHERE url_key = ?")
+		.bind(addressKey(address) ?? null)
+		.first<{ id: number }>();
+	return row?.id;
+}
+
 /** Takes in a report. `site` is the origin that the form was sent from, which is our own. */
 export async function report(
 	db: D1Database,
@@ -164,13 +173,15 @@ export async function report(
 	if (isTrapped(values)) {
 		return refuse(422, { address: trappedProblem });
 	}
-	const page = readPage(sent.address, site);
+	const about = readPage(sent.address, site) ?? (await findAt(db, sent.address));
+	// A merged listing isn't shown any more, so the report is about the one that it is part of now.
+	const current = about === undefined ? undefined : await findCurrent(db, about);
 	const listing = await db
 		.prepare(
 			`SELECT id, (SELECT count(*) FROM reports) AS waiting FROM communities
-			WHERE status = 'listed' AND (id = ?1 OR url_key = ?2)`,
+			WHERE status = 'listed' AND id = ?`,
 		)
-		.bind((page && (await findId(db, page))) ?? null, addressKey(sent.address) ?? null)
+		.bind(current?.id ?? null)
 		.first<{ id: number; waiting: number }>();
 	const mistakes: Mistakes = {};
 	if (listing === null) {

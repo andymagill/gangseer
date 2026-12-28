@@ -296,7 +296,7 @@ describe("a tag", () => {
 		expect(await tagsOf(1)).toEqual(["flight-sims", "retro"]);
 		expect(await tagsOf(2)).toEqual(["racing", "simulation"]);
 		expect(await tagsOf(3)).toEqual(["flight-sims"]);
-		// What the owner decides is the owner's.
+		// What the reviewer decides is the reviewer's.
 		expect(
 			await rows(`SELECT name FROM detail_sources JOIN sources ON sources.id = source_id
 				WHERE detail = 'tags' ORDER BY community_id`),

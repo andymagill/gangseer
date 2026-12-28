@@ -1,5 +1,5 @@
 /**
- * Signing in to the review queue. There is one key, REVIEW_KEY, which only the owner knows. It is
+ * Signing in to the review queue. There is one key, REVIEW_KEY, which only the reviewer knows. It is
  * a secret in Cloudflare. It isn't declared in cloudflare.config.ts, because a declared secret has
  * to exist before every deployment. Without it, nobody can sign in.
  */

@@ -1,4 +1,4 @@
-/** The row in `sources` for everything that the owner types or confirms. */
+/** The row in `sources` for everything that the reviewer types or confirms. */
 const reviewerName = "Reviewer";
 
 export const reviewer = `(SELECT id FROM sources WHERE name = '${reviewerName}')`;
@@ -14,10 +14,10 @@ export function addReviewer(db: D1Database): D1PreparedStatement {
  * Records where the details of the listings of some finds came from. `items` is a JSON list of
  * details, each with the find's `id` and an empty `address`.
  * The address and name keep the source of
- * the find, and what the owner typed or confirmed is the owner's.
+ * the find, and what the reviewer typed or confirmed is the reviewer's.
  *
  * When the source of the find may not be displayed, its name isn't offered. The address and name
- * are then the owner's too, even when they turn out to be the same. The find keeps its own source
+ * are then the reviewer's too, even when they turn out to be the same. The find keeps its own source
  * either way.
  *
  * A detail that stays the same keeps the source it has. If none was recorded, none is made up.

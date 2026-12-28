@@ -50,11 +50,11 @@ The type helps with sorting finds and with finding new groups. Visitors don't se
 
 ### Tags
 
-A listing can have any number of tags. Tags overlap on purpose, so that a retro forum for role-playing games can be found as both. The tags are data, not code. The owner edits them at `/review/tags`, as the collection grows:
+A listing can have any number of tags. Tags overlap on purpose, so that a retro forum for role-playing games can be found as both. The tags are data, not code. The reviewer edits them at `/review/tags`, as the collection grows:
 
 - **Add, rename and group.** A group exists as long as a tag is in it. Renaming a tag changes what people read, never the word in addresses.
 - **Merge.** Listings and waiting finds with one tag get the other, and links to the first find the second.
-- **Split.** Some listings with a tag get another one, new or not. They keep the first too, unless the owner takes it off.
+- **Split.** Some listings with a tag get another one, new or not. They keep the first too, unless the reviewer takes it off.
 - **Delete.** The tag is taken off everything.
 
 The page of a tag also lists the finds in the review queue that have it, in the same order. Deciding about one that was opened there leads back to the page. Finds that the filter left out are only counted.
@@ -85,7 +85,7 @@ Visitors narrow the list by picking tags, one after another:
 - Links to the kinds that the list had before tags go to the tag that fits: retro, browser or in-person events. The others go to the whole list.
 - The whole list points out a few tags. Most places go to the tags with the most communities and recent visits. Some always go to tags that get few visits, a different choice each day. A tag with too few communities is never pointed out. How many places there are and how much each part counts is private.
 - For that, opening the first page of a tag's list adds one to a count for that tag and day. Nothing about the visitor is stored. Programs that say what they are, pages that a browser loads ahead, and anyone who doesn't pass the visitor check aren't counted. Merging two tags adds up their counts, and old counts are deleted.
-- The home page has shortcuts to the ten tags with the most listings, the biggest first, and to the languages and the second-hand groups. Every listing that a list can show counts, measured or second-hand, and ties go by name. The order is worked out once a day and stored, so the home page never counts listings. A tag that is renamed, merged or deleted changes there within minutes, and new or removed listings count from the next day. Each tag shows the icon of its group, which the owner picks at `/review/tags` from the icons of the kinds of group. A group without one has the icon for everything.
+- The home page has shortcuts to the ten tags with the most listings, the biggest first, and to the languages and the second-hand groups. Every listing that a list can show counts, measured or second-hand, and ties go by name. The order is worked out once a day and stored, so the home page never counts listings. A tag that is renamed, merged or deleted changes there within minutes, and new or removed listings count from the next day. Each tag shows the icon of its group, which the reviewer picks at `/review/tags` from the icons of the kinds of group. A group without one has the icon for everything.
 - Each storefront on the street stands for a tag of its own, the languages or the second-hand groups. It leads to the same list as a link on the page, or from the home page to that list even when its tag isn't among the ten.
 
 Visitors can also narrow the list by language, region and platform, in menus beside the search. A listing can also be marked as international or as multilingual. International means that the community isn't about specific countries, whatever language it uses. The menus offer that as "All regions" and "All languages", which find only those listings. That isn't the same as an unknown region or language, which no choice finds. There is no filter for size, because few communities say how many members they have. The list can be sorted by members instead. The platform is worked out from the address and isn't stored: a domain such as Steam's or Reddit's, `/c/name` on any server for Lemmy, and "Its own site" for every other address. A listing with [several places](#groups-in-several-places) is found under each of them, apart from its wiki. A group without any address is on no platform. Like the languages and regions, only platforms with a listing are offered.
@@ -110,11 +110,11 @@ Search covers the name, summary, games and tags, by the names of tags and by the
 
 ## Finding communities
 
-Finds come from open directories, repeated searches, suggestions and links from approved communities. Every find is saved with where it came from and checked for duplicates. Filters then drop leads that are clearly inactive or are not communities, and a person reviews the rest. Owner submissions skip the filters and go straight to a person.
+Finds come from open directories, repeated searches, suggestions and links from approved communities. Every find is saved with where it came from and checked for duplicates. Filters then drop leads that are clearly inactive or are not communities, and a person reviews the rest. Submissions by the reviewer skip the filters and go straight to a person.
 
 Discovery is automated and improves with use. One loop looks for new groups and favors the kinds of search that have led to approved finds, while keeping some effort for untried ones. A second loop fills in missing or outdated details, guided by a completeness score. A person approves every find that passes the filters at first. Clear cases may be approved automatically later, once the sorting has proved accurate. The filters are off until they have been checked against leads reviewed by hand.
 
-A find is named after the group, not after one of its places. A word at the end that only says it is a forum is left out, such as "Forums" in "Tin Lantern Forums", from every source and from suggestions too. The owner can write it again in the review queue, where the forum of a studio or a magazine needs it. Listings and waiting finds that came in before are renamed the same way, unless the owner typed the name. The address of a listing's page stays.
+A find is named after the group, not after one of its places. A word at the end that only says it is a forum is left out, such as "Forums" in "Tin Lantern Forums", from every source and from suggestions too. The reviewer can write it again in the review queue, where the forum of a studio or a magazine needs it. Listings and waiting finds that came in before are renamed the same way, unless the reviewer typed the name. The address of a listing's page stays.
 
 ### The second look
 
@@ -147,7 +147,7 @@ The crawler reads directories and repeated searches under the same rules as any 
 - Each source has a daily limit. It covers every request, whichever lane or page it is for, and is checked before each one.
 - From each page, only the addresses and names of possible communities are kept, with the lane and the date. Links to the source's own site are left out, unless they lead to a group on a site that many share. So is anything already listed, waiting, rejected, parked or taken down.
 - A source that fails is left alone for a while, and one that refuses for much longer. Nothing is opened on another site that it leads to, because nobody has read the terms there.
-- The owner can also start a search on their own computer. It uses the same crawler, rules and limits on a copy of the data, and its finds are added to the review queue only when the owner says so.
+- The reviewer can also start a search on their own computer. It uses the same crawler, rules and limits on a copy of the data, and its finds are added to the review queue only when the reviewer says so.
 - No general web search provider is chosen. One can be added only if its terms allow the results to be kept.
 
 ### The loop
@@ -181,11 +181,11 @@ On a slow schedule, the crawler opens the front pages of approved communities to
 Many groups are in more than one place, such as a forum with a Discord and a Telegram chat. They get one listing with several addresses.
 
 - The crawler joins places only when a page of the group itself links to the other place as its own. No person has to check that. A matching name proves nothing.
-- What the crawler didn't recognize, the owner can [join by hand](#review-queue). The crawler never undoes that.
+- What the crawler didn't recognize, the reviewer can [join by hand](#review-queue). The crawler never undoes that.
 - It has to be clear that a link leads to a place of theirs. It counts when it names the community and nobody else, when it is the only invitation on its platform and doesn't say whose it is, or when it leads to a wiki on their own domain. The name counts without words such as "Forums" too, and so do its initials, if there are at least three. On a site that many share, and for a community on a Lemmy server, only a link with the full name of the community counts.
 - Closed platforms are never opened, so the link has to be on another page of the group.
 - A find with the address of such a place leaves the review queue by itself. Discovery and the suggestion form don't add one either. Communities that linked to it count as linking to the listing.
-- When the page no longer says that a place is theirs, the listing lets go of it, and the find waits again. A place that the owner joined stays. A page without any link changes nothing, because it may just need scripts.
+- When the page no longer says that a place is theirs, the listing lets go of it, and the find waits again. A place that the reviewer joined stays. A page without any link changes nothing, because it may just need scripts.
 - A place belongs to one listing only. Those of a community that was taken down stay away with it.
 - Links that a person corrected are never changed.
 - The numbers of a listing come from one place. Members of several places are never added up.
@@ -207,14 +207,14 @@ The standard details are address, type, language, region, activity, summary, gam
 Every fact can be traced to its source, and each source has rules that pages follow by themselves.
 
 - A name, address, summary, type, language, region, list of games or list of tags has its source recorded beside it. Links, mentions and the founding year have theirs too. Numbers have none, because the crawler reads them from the community's own site.
-- What came with a find keeps the find's source. What the owner types in the review queue is the owner's.
+- What came with a find keeps the find's source. What the reviewer types in the review queue is the reviewer's.
 - A detail from before sources were recorded counts as "source not recorded". It is shown without a credit.
 - A page or list shows the credit that a source asks for, once for each source, below the facts.
 - A single find can ask for more than its source does. Its notice, such as a credit or a legal line, is shown wherever the listing is, also on the front that everyone sees. Its special terms are private, for the reviewer.
 - Readers take both over from a source that gives them for each entry. The reviewer can add or change them. A notice is shown in full or not at all.
 - A find with special terms is never approved together with others, so that a person reads them first.
 - Facts from a source that is not for display are on no page, and in no list, filter or search. A listing whose name or address came from one is left out as a whole. The database enforces this by moving such facts out of the tables that the site reads, and puts them back if the rule changes.
-- A find from such a source can still be approved, with a name and details that the owner takes from the community's own site.
+- A find from such a source can still be approved, with a name and details that the reviewer takes from the community's own site.
 
 ## Measuring activity
 
@@ -249,9 +249,9 @@ Anyone can suggest a community at `/submit` and report a listing at `/report`. T
 
 ## Review queue
 
-The owner decides about finds and reports at `/review`. There are no accounts: one private key opens it, and it is closed while no key is set.
+The reviewer decides about finds and reports at `/review`. There are no accounts: one private key opens it, and it is closed while no key is set.
 
-- The owner never has to look anything up. A prepared find comes with the kind, language, region, tags and summary of its listing, a recommendation and the reason for it. What couldn't be worked out is left out. Finds that aren't prepared yet are listed apart, below the others.
+- The reviewer never has to look anything up. A prepared find comes with the kind, language, region, tags and summary of its listing, a recommendation and the reason for it. What couldn't be worked out is left out. Finds that aren't prepared yet are listed apart, below the others.
 - One press decides about a find, with the details that the page shows, and one press approves the recommended ones that are ticked. Changing the details first is possible, but never needed.
 - A recommendation decides nothing by itself, and is private.
 - Each find shows its address, where it came from and possible duplicates: listings, other finds and listings that were taken down at the same site, and listings and finds with the same name. Groups on a site that many share, such as Steam or a Lemmy server, are not duplicates for that alone.
@@ -262,7 +262,7 @@ The owner decides about finds and reports at `/review`. There are no accounts: o
 - A find with an address becomes a measured listing. One that the crawler can't open can become a second-hand listing instead, if an approved community links to it. One known only by name is always second-hand, and needs a mention by another community.
 - Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
 - The page with decisions counts how often the reviewer agreed with the suggestions, so that their accuracy is known. Undone decisions and rejected finds don't count.
-- When the owner sees that a find belongs to a community that is listed already, it can become part of that listing. Its address becomes one of the listing's places, and the find leaves the queue.
+- When the reviewer sees that a find belongs to a community that is listed already, it can become part of that listing. Its address becomes one of the listing's places, and the find leaves the queue.
 - When two listings are the same community, one can be merged into the other. The other keeps its own details and numbers, and gains the address, links, tags and mentions of the first. The first leaves the site. Its page leads to the other one, for visitors and search engines alike, also when that one is merged again later.
 - Both can be undone, which takes out only what the listing gained by it. A listing with a waiting report can't be merged until the report is handled.
 - Finds that the filter left out are on a page of their own, with the reason and a button to restore each. The same page compares the filter with the decisions.
@@ -317,7 +317,7 @@ Unusual changes are held for review:
 
 - A week with far more posts than a usual week before it keeps a community off the first three boards. An earlier founding year than before, read from its own site, keeps it off the last one. The first year that we learn has nothing to be compared with, so it isn't held.
 - If the readings can't show whether there was such a week, the community isn't on the first three boards either.
-- The owner decides at `/review/boards`. A change that is real lets the community back, and later weeks are compared with it. One that isn't keeps it off for as long as the numbers include the change.
+- The reviewer decides at `/review/boards`. A change that is real lets the community back, and later weeks are compared with it. One that isn't keeps it off for as long as the numbers include the change.
 - A change that nobody decided about is dropped once the numbers no longer include it. Decisions are kept with their date, and can be undone while they still matter.
 - Being held changes nothing else on the site, and no public page says that a certain community is held.
 
@@ -371,8 +371,8 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `link_looks` | When the links of each community were last looked at |
 | `looks` | What the filter made of each find that was looked at: the verdict, the reason, and whether it left the queue or came back |
 | `find_tags` | The tags that a find got by itself, and which signs each goes by. Never text from a page. |
-| `prepared_finds` | What was worked out about a find before the owner sees it: the details of its listing, a recommendation and why |
-| `joins` | Which finds and listings the owner made part of another listing and when, with what that listing gained, so that undoing takes out only that. Undone ones included. |
+| `prepared_finds` | What was worked out about a find before the reviewer sees it: the details of its listing, a recommendation and why |
+| `joins` | Which finds and listings the reviewer made part of another listing and when, with what that listing gained, so that undoing takes out only that. Undone ones included. |
 | `decisions` | What was decided in the review queue and when, undone decisions included, and what the sorting had suggested |
 | `discovery_sources` | How discovery reads a source: the reader, the address, the limits, whether its results may be kept, and the latest problem |
 | `lanes` | Each combination of source, search phrase and language that discovery can use, the tag it is meant for, the lane it is a variation of, and how far it has got |

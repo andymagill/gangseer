@@ -8,15 +8,18 @@ import type { Signals, Status, Steadiness, Trend } from "./signals.ts";
 const statusLabels: Record<Status, string> = {
 	growing: "Growing",
 	steady: "Steady",
+	active: "Active",
 	quiet: "Quiet",
 	dormant: "Dormant",
 	archived: "Archived",
 };
 
-export function statusLine(status: Status | null): Html {
-	return html`<p class="status status-${status ?? "unknown"}">
-		Status: <strong>${status === null ? "Not yet known" : statusLabels[status]}</strong>
-	</p>`;
+/** Nothing until a status is known. The signals already say what the readings can't show yet. */
+export function statusLine(status: Status | null): Html | false {
+	return (
+		status !== null &&
+		html`<p class="status status-${status}">Status: <strong>${statusLabels[status]}</strong></p>`
+	);
 }
 
 /** Stands in for every number of a community that has no reading yet. */

@@ -10,7 +10,7 @@ import { errandKinds } from "./errands.ts";
 import type { FetchResult, Problem } from "./fetch.ts";
 import { fetchPage, isLoginAddress } from "./fetch.ts";
 import type { Counts, Software } from "./forums.ts";
-import { readDiscourseTotals, readFrontPage, readRecentTopics } from "./forums.ts";
+import { readFrontPage, readRecentTopics, readTotals } from "./forums.ts";
 import type { Robots } from "./robots.ts";
 import { isAllowed, parseRobots } from "./robots.ts";
 
@@ -596,7 +596,7 @@ export class Crawler extends DurableObject<Env> {
 				break;
 			}
 			case "totals":
-				job.counts = known(await readDiscourseTotals(result.page, now));
+				job.counts = known(await readTotals(job.software, result.page, now));
 				break;
 			default: {
 				const { newTopics, lastPostAt } = await readRecentTopics(result.page, job.checkedAt, now);

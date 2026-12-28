@@ -280,8 +280,15 @@ describe("the scores", () => {
 		expect(score({ status: "steady" }).growing).toBeNull();
 	});
 
-	it("leave out communities that are quiet, or checked too long ago", () => {
-		expect(score({ status: "quiet" })).toMatchObject({ liveliness: null, longestRunning: 2001 });
+	it("leave out communities that are quiet or only active, or checked too long ago", () => {
+		for (const status of ["active", "quiet"] as const) {
+			expect(score({ status })).toEqual({
+				liveliness: null,
+				hiddenGems: null,
+				growing: null,
+				longestRunning: 2001,
+			});
+		}
 		const dormant = limits.status_dormant_after_days;
 		expect(score(signals({ freshness: { least: 1, most: dormant } })).longestRunning).toBeNull();
 		const old = (today - limits.status_checked_within_days - 1) * 86_400;

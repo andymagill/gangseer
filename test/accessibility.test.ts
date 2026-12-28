@@ -8,7 +8,12 @@ import { layout } from "../src/layout.ts";
 import { openAddresses } from "../src/open/pages.ts";
 import styles from "../src/site.css?raw";
 import { tagCard } from "../src/tag-card.ts";
-import { madeUpBoardSettings, madeUpVisitorSettings, saveSettings } from "./made-up.ts";
+import {
+	madeUpBoardSettings,
+	madeUpStatusSettings,
+	madeUpVisitorSettings,
+	saveSettings,
+} from "./made-up.ts";
 
 const db = env.DB;
 const site = "https://gangseer.example";
@@ -143,6 +148,7 @@ beforeAll(async () => {
 				(2, 6, NULL, NULL, '[]', 1700200000, 1700300000)`,
 		].map((sql) => db.prepare(sql)),
 	);
+	await saveSettings(madeUpStatusSettings);
 });
 
 afterEach(() => {
@@ -181,6 +187,12 @@ describe("accessibility", () => {
 		const response = await send(path);
 		expect(response.status, path).toBe(200);
 		await expectNoProblems(response, path);
+	});
+
+	it("covers a status", async () => {
+		for (const path of ["/communities", "/communities/1"]) {
+			expect(await (await send(path)).text(), path).toContain("Status: <strong>Active</strong>");
+		}
 	});
 
 	it("covers the tags that the list points out", async () => {
@@ -372,6 +384,7 @@ describe("contrast", () => {
 		["the skip link", "#ffffff", "#140f18", 5],
 		// Not text, so WCAG 2.2 AA asks for 3 to 1.
 		["the keyboard focus ring against its dark rings", "#35d4e6", "#140f18", 3],
+		["the light of an active community against its lamp", "#ffb01f", "#1a181f", 3],
 	])("is enough for %s", (_, text, background, least) => {
 		expect(styles).toContain(text === "#ffffff" ? background : text);
 		expect(contrast(text, background)).toBeGreaterThanOrEqual(least);

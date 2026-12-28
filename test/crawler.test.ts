@@ -14,6 +14,8 @@ import { userAgent } from "../src/crawler/fetch.ts";
 import worker from "../src/index.ts";
 import {
 	discoursePage,
+	lemmyPage,
+	mastodonPage,
 	madeUpSettings,
 	phpbbPage,
 	phpbbStatistics,
@@ -353,6 +355,9 @@ describe("requests to one site", () => {
 	});
 });
 
+const serverTotals = (posts: number) => (): Response =>
+	Response.json({ stats: { user_count: 70, status_count: posts } });
+
 describe("other pages", () => {
 	it("are opened for Discourse", async () => {
 		await addCommunity(1, "https://foggy.example/");
@@ -364,6 +369,57 @@ describe("other pages", () => {
 		await crawl();
 		expect(sent).toHaveLength(3);
 		expect(await community(1)).toMatchObject({ posts_total: 900, last_post_day: today });
+	});
+
+	it("are opened for a community on Lemmy", async () => {
+		await addCommunity(1, "https://moss.example/c/teapots");
+		answers["https://moss.example/c/teapots"] = htmlPage(lemmyPage);
+		answers["https://moss.example/api/v3/community?name=teapots"] = () =>
+			Response.json({ community_view: { counts: { subscribers: 80, posts: 40, comments: 300 } } });
+		const list = "community_name=teapots&sort=NewComments&limit=20";
+		const time = new Date((today - 3) * 86_400_000).toISOString();
+		answers[`https://moss.example/api/v3/post/list?${list}`] = () =>
+			Response.json({ posts: [{ post: { published: time }, counts: {} }] });
+		await crawl();
+		expect(sent).toHaveLength(4);
+		expect(await community(1)).toMatchObject({
+			software: "Lemmy",
+			posts_total: 340,
+			members: 80,
+			last_post_day: today - 3,
+			problem: null,
+		});
+	});
+
+	it("show that a community isn't on Lemmy after all", async () => {
+		await addCommunity(1, "https://moss.example/c/teapots");
+		answers["https://moss.example/c/teapots"] = htmlPage("<h1>Teapots</h1>");
+		await crawl();
+		expect(await community(1)).toMatchObject({
+			software: null,
+			posts_total: null,
+			last_checked_at: null,
+			problem: "no-numbers",
+		});
+	});
+
+	it("give a Mastodon server its last post once its total has grown, a day later", async () => {
+		await addCommunity(1, "https://brass.example/");
+		answers["https://brass.example/"] = htmlPage(mastodonPage);
+		answers["https://brass.example/api/v1/instance"] = serverTotals(8100);
+		await crawl();
+		expect(await community(1)).toMatchObject({
+			software: "Mastodon",
+			posts_total: 8100,
+			members: 70,
+			last_post_day: null,
+			every_days: madeUpSettings.crawler_lively_every_days,
+		});
+		await run("UPDATE checks SET every_days = 1");
+		goToDay(today + 1);
+		answers["https://brass.example/api/v1/instance"] = serverTotals(8105);
+		await crawl();
+		expect(await community(1)).toMatchObject({ posts_total: 8105, last_post_day: today + 1 });
 	});
 
 	it("give the number of new topics when there are no totals", async () => {

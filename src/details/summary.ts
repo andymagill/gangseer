@@ -156,7 +156,10 @@ export function composeSummary(facts: Facts): string | undefined {
 		...more,
 		region !== null && `Region: ${nameOf(regionNames, region)}.`,
 		founded !== null && `Founded in ${founded}.`,
-		software !== null && `Its forum runs on ${software}.`,
+		software !== null &&
+			(software === "Lemmy" || software === "Mastodon"
+				? `It is on a ${software} server.`
+				: `Its forum runs on ${software}.`),
 	].filter((sentence) => sentence !== false);
 	// With very many tags, what matters least is left out.
 	while ([`${first}.`, ...others].join(" ").length > longest) {

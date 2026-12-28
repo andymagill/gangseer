@@ -41,6 +41,7 @@ export type VisitorSettings = Record<keyof typeof visitorRules, number>;
 /** What tells one status from another. The crawler works without these. */
 const statusRules = {
 	status_checked_within_days: { min: 1 },
+	status_active_within_days: { min: 1 },
 	status_dormant_after_days: { min: 1 },
 	status_archived_after_days: { min: 2 },
 	status_growing_percent: { min: 1 },
@@ -165,12 +166,18 @@ export async function readStatusSettings(db: D1Database): Promise<StatusSettings
 	try {
 		const settings = {
 			status_checked_within_days: read("status_checked_within_days"),
+			status_active_within_days: read("status_active_within_days"),
 			status_dormant_after_days: read("status_dormant_after_days"),
 			status_archived_after_days: read("status_archived_after_days"),
 			status_growing_percent: read("status_growing_percent"),
 			status_growing_posts: read("status_growing_posts"),
 			status_steady_weeks: read("status_steady_weeks"),
 		};
+		if (settings.status_active_within_days >= settings.status_dormant_after_days) {
+			throw new SettingsError(
+				"The setting status_active_within_days must be less than status_dormant_after_days",
+			);
+		}
 		if (settings.status_archived_after_days <= settings.status_dormant_after_days) {
 			throw new SettingsError(
 				"The setting status_archived_after_days must be more than status_dormant_after_days",

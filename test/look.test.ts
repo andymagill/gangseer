@@ -5,6 +5,7 @@ import { saveLeads } from "../src/discovery/leads.ts";
 import { submit } from "../src/forms/submit.ts";
 import {
 	discoursePage,
+	lemmyPage,
 	madeUpSettings,
 	phpbbPage,
 	phpbbStatistics,
@@ -299,6 +300,22 @@ describe("a lead in a forum", () => {
 		answers["https://fog.example/latest.json"] = text(JSON.stringify({ topic_list: { topics } }));
 		await crawl();
 		expect(await look()).toMatchObject({ verdict: "drop", reason: "quiet", pages: 2 });
+	});
+});
+
+describe("a lead on a server that many share", () => {
+	it("is judged by its own latest comments", async () => {
+		await addLead(1, "https://moss.example/c/teapots");
+		answers["https://moss.example/c/teapots"] = text(lemmyPage);
+		const posts = [1, 2, 3, 4, 5].map((days) => ({
+			post: { published: iso(900) },
+			counts: { newest_comment_time: iso(days) },
+		}));
+		answers[
+			"https://moss.example/api/v3/post/list?community_name=teapots&sort=NewComments&limit=20"
+		] = text(JSON.stringify({ posts }));
+		await crawl();
+		expect(await look()).toMatchObject({ verdict: "keep", reason: "active", pages: 2 });
 	});
 });
 

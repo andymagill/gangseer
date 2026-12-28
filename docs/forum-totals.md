@@ -16,6 +16,8 @@ Every rule in the [crawler rules](spec.md#measuring-activity) still applies. A p
 | XenForo 2 | Unconfirmed: `<html id="XF" data-xf="2.x">` | Unconfirmed: "Forum statistics" widget | Unconfirmed: `/forums/-/index.rss` | Unconfirmed: grouped in the board language's style |
 | Invision Community | Unconfirmed: `ipsApp` classes, "Powered by Invision Community" | Unconfirmed: "Forum Statistics" and "Member Statistics" widgets | Unconfirmed: RSS only if an admin made one | Rounded, such as "12.3k" |
 | IP.Board 3 | `ipb.vars[…]` script variables | "Forum Stats" on the index page | Dates on the index page | Grouped with commas |
+| Lemmy | `window.isoData` or `window.lemmyConfig` script variables, and an address like `/c/name` | `/api/v3/community?name=…` | `/api/v3/post/list?community_name=…` | JSON whole numbers |
+| Mastodon | An element with `id="mastodon"` | `/api/v1/instance` | None | JSON whole numbers |
 
 ## Discourse
 
@@ -112,6 +114,28 @@ This is what Invision Community was called before version 4. Its last version is
 - **Recognize it:** scripts on every page set variables such as `ipb.vars['board_url']`.
 - **Totals:** `#board_statistics` on the index page has a list of labels and values: posts, members, the newest member and the record of users online. They are exact. The code reads the first two by their place, and only if the third isn't a number, because that is where the name belongs. Never store the name.
 - **Dates:** recent topics are listed next to the forums, with `<abbr class="published" title="2027-05-03T08:00:00+00:00">`.
+
+## Lemmy
+
+A listing is one community on a server, at `/c/name`, or `/c/name@server` when it is from another one. The rest of the server says nothing about it, so nothing is read from an address of another form. A page without the marks can still be one, because Lemmy has several looks. Then the answer with the totals shows whether it is.
+
+**Totals.** `/api/v3/community?name=…` answers without signing in. Under `community_view.counts`, a post is counted for each of `posts` and `comments`, because both are something that a member wrote. `subscribers` are its members. When one of the two parts is missing, the total is missing.
+
+**Latest post.** `/api/v3/post/list` with `sort=NewComments` lists the posts with the latest comments first. Read only `post.published` and `counts.newest_comment_time`, and leave out posts with `featured_community` or `featured_local`, which stay at the top.
+
+**Do not store.** Both answers have names, texts and moderators.
+
+The answers were compared with a public server in December 2026. PieFed and Mbin answer differently, so they can't be read yet.
+
+## Mastodon
+
+A listing is a whole server. The page of one person or subject on it has the same marks, so only the front page and the pages about the server count.
+
+**Totals.** `/api/v1/instance` answers without signing in, unless the server is closed. Under `stats`, `status_count` counts the posts written on this server, and `user_count` its accounts.
+
+**Latest post.** Nothing says when it was. So after the first total, the next check comes as soon as for a lively community. When the total has grown since the day before, the latest post is from that day.
+
+The fields are those in the [documentation of Mastodon](https://docs.joinmastodon.org/entities/V1_Instance/). They haven't been compared with a public server.
 
 ## Numbers in other languages
 

@@ -181,6 +181,7 @@ function postLists(
 ): Array<Step> {
 	switch (software) {
 		case "Discourse":
+		case "Lemmy":
 			return list(recentUrl, true);
 		case "SMF": {
 			// The crawler counts new topics. Here, replies count as well.
@@ -201,7 +202,10 @@ function postLists(
 
 /** Reads one page of a lead. It stores nothing and opens nothing. */
 export async function readSigns(page: Page, name: string | null, now: number): Promise<Signs> {
-	const { software, recentUrl } = await readFrontPage(page, now);
+	const front = await readFrontPage(page, now);
+	// A server of Mastodon isn't a forum, and says nothing here about how active it is.
+	const isKnown = front.software !== "Mastodon" && front.isGuess !== true;
+	const { software, recentUrl } = isKnown ? front : {};
 	const anchors = new Links();
 	const frames = new Links();
 	const title = new Collected(300);

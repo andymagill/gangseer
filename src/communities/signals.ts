@@ -4,7 +4,7 @@ import type { StatusSettings } from "../settings.ts";
 import type { Average, Reading } from "./readings.ts";
 import { chartWeeks, totalHeldUntil, totalOn, upToCheck } from "./readings.ts";
 
-export const statuses = ["growing", "steady", "quiet", "dormant", "archived"] as const;
+export const statuses = ["growing", "steady", "active", "quiet", "dormant", "archived"] as const;
 export type Status = (typeof statuses)[number];
 
 /** Days in each of the two periods that the trend compares. */
@@ -199,8 +199,10 @@ function isGrowing({ trend, recentAtMost }: Signals, settings: StatusSettings): 
 }
 
 /**
- * The status that sums up the signals. Null when it is not yet known: without the private
- * settings, without a recent check, or when the readings leave room for more than one answer.
+ * The status that sums up the signals. While the readings leave room for more than one answer, a
+ * recent post is enough for "active", because some forums never show the totals that the others
+ * need. Null when no status is known: without the private settings or a recent check, or when the
+ * latest post isn't known to be recent either.
  */
 export function findStatus(
 	signals: Signals,
@@ -213,7 +215,8 @@ export function findStatus(
 		return null;
 	}
 	const isRecent = (day: number): boolean => today - day <= settings.status_checked_within_days;
-	if (!isRecent(Math.floor(checkedAt / 86_400))) {
+	const checked = Math.floor(checkedAt / 86_400);
+	if (!isRecent(checked)) {
 		return null;
 	}
 	if (freshness.least >= settings.status_archived_after_days) {
@@ -226,9 +229,12 @@ export function findStatus(
 		return null;
 	}
 
+	// The freshness ends at the latest check, and there may have been no post since.
+	const unsure =
+		freshness.most + today - checked <= settings.status_active_within_days ? "active" : null;
 	const growing = isGrowing(signals, settings);
 	if (growing === null || steadiness === null || totalsUntil === null || !isRecent(totalsUntil)) {
-		return null;
+		return unsure;
 	}
 	if (growing) {
 		return "growing";
@@ -236,5 +242,5 @@ export function findStatus(
 	if (steadiness.least >= settings.status_steady_weeks) {
 		return "steady";
 	}
-	return steadiness.most < settings.status_steady_weeks ? "quiet" : null;
+	return steadiness.most < settings.status_steady_weeks ? "quiet" : unsure;
 }

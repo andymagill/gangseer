@@ -94,6 +94,8 @@ function known(counts: Counts): Counts {
 export class Crawler extends DurableObject<Env> {
 	readonly #sites = new Map<string, Site>();
 	#day: Day | undefined;
+	/** The timer and the half-hourly call can overlap, and would plan the same errands twice. */
+	#isPlanning = false;
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
@@ -162,7 +164,7 @@ export class Crawler extends DurableObject<Env> {
 	/** Adds what the day's visits led to once they are done. Without any, the day is saved. */
 	async #goOn(): Promise<void> {
 		const day = this.#day;
-		if (day === undefined || this.#waiting().length > 0) {
+		if (day === undefined || this.#isPlanning || this.#waiting().length > 0) {
 			return;
 		}
 		if (day.day === Math.floor(nowSeconds() / secondsPerDay)) {
@@ -246,6 +248,15 @@ export class Crawler extends DurableObject<Env> {
 	 * day's visits led to. What is left from the day before counts too.
 	 */
 	async #planErrands(day: Day, isLater: boolean): Promise<void> {
+		this.#isPlanning = true;
+		try {
+			await this.#addErrands(day, isLater);
+		} finally {
+			this.#isPlanning = false;
+		}
+	}
+
+	async #addErrands(day: Day, isLater: boolean): Promise<void> {
 		const waiting = [...this.#sites.values()].flatMap((site) => site.errands ?? []);
 		const planned = { ...day.errands };
 		const changed = new Set<Site>();

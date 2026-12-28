@@ -140,6 +140,22 @@ describe("new finds", () => {
 		expect(opened()).toHaveLength(3);
 	});
 
+	it("are visited once when the crawler is called while it plans", async () => {
+		addGroups();
+		await crawl();
+		await runAll([
+			`INSERT INTO candidates (url, url_key, source_id, found_at)
+			VALUES ('https://group-1.example/', 'group-1.example', 1, ${now})`,
+		]);
+		await Promise.all([crawler.wake(), crawler.wake(), crawler.wake()]);
+		const planned = await runInDurableObject(crawler, (_, state) =>
+			[...state.storage.kv.list<{ errands?: Array<unknown> }>({ prefix: "site:" })].flatMap(
+				([, site]) => site.errands ?? [],
+			),
+		);
+		expect(planned).toHaveLength(1);
+	});
+
 	it("aren't visited while that is switched off", async () => {
 		await set("looks_per_day", 0);
 		addGroups(null);

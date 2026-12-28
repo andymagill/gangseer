@@ -1,4 +1,4 @@
--- What the owner joined to a listing by hand, because it is the same community: a waiting find,
+-- What the reviewer joined to a listing by hand, because it is the same community: a waiting find,
 -- whose address became one of the listing's places, or another listing, which left the site.
 CREATE TABLE joins (
 	id INTEGER PRIMARY KEY,

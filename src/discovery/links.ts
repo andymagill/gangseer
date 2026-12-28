@@ -9,7 +9,7 @@ import type { LinkedGroup, OwnPlace, SortedLinks } from "./page-links.ts";
 import { hasWholeSite, sortLinks } from "./page-links.ts";
 import { platformGroup } from "./platforms.ts";
 
-/** The row in `sources` for what is found this way. The owner adds it, with its rules. */
+/** The row in `sources` for what is found this way. The reviewer adds it, with its rules. */
 export const sourceName = "Links from communities";
 
 const secondsPerDay = 86_400;

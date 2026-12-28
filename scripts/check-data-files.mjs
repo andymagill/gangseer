@@ -42,7 +42,7 @@ if (problems.size > 0) {
 	process.stderr.write(
 		`This repository is public, and data must stay out of it.\n\n${list}\n` +
 			"If private data was already pushed, removing the file is not enough. " +
-			"Tell the owner privately, as SECURITY.md explains.\n",
+			"Tell the maintainers privately, as SECURITY.md explains.\n",
 	);
 	process.exitCode = 1;
 }

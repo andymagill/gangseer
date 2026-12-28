@@ -335,8 +335,7 @@ describe("a request that makes no sense", () => {
 		}
 		expect((await post("/review/undo", { join: "999" })).status).toBe(409);
 		expect((await post("/review/undo", { join: "x" })).status).toBe(400);
-		// The page takes only the form for a name to check, and a search goes by its address.
-		expect((await post("/review/listings", { q: "harbor" })).status).toBe(400);
+		expect((await post("/review/listings", { q: "harbor" })).status).toBe(404);
 	});
 });
 

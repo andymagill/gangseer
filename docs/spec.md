@@ -113,7 +113,7 @@ Finds come from open directories, repeated searches, suggestions and links from 
 
 Discovery is automated and improves with use. One loop looks for new groups and favors the kinds of search that have led to approved finds, while keeping some effort for untried ones. A second loop fills in missing or outdated details, guided by a completeness score. A person approves every find that passes the filters at first. Clear cases may be approved automatically later, once the sorting has proved accurate. The filters are off until they have been checked against leads reviewed by hand.
 
-A find is named after the group, not after one of its places. A word at the end that only says it is a forum is left out, such as "Forums" in "Tin Lantern Forums", from every source and from suggestions too. The owner can write it again in the review queue, where the forum of a studio or a magazine needs it.
+A find is named after the group, not after one of its places. A word at the end that only says it is a forum is left out, such as "Forums" in "Tin Lantern Forums", from every source and from suggestions too. The owner can write it again in the review queue, where the forum of a studio or a magazine needs it. Listings and waiting finds that came in before are renamed the same way, unless the owner typed the name. The address of a listing's page stays.
 
 ### The second look
 
@@ -188,7 +188,6 @@ Many groups are in more than one place, such as a forum with a Discord and a Tel
 - A place belongs to one listing only. Those of a community that was taken down stay away with it.
 - Links that a person corrected are never changed.
 - The numbers of a listing come from one place. Members of several places are never added up.
-- The crawler never renames a listing. When one that is named after its forum has other places too, the owner decides whether the group's name fits it better, as the [review queue](#review-queue) describes.
 
 ### Missing details
 
@@ -262,7 +261,6 @@ The owner decides about finds and reports at `/review`. There are no accounts: o
 - A find with an address becomes a measured listing. One that the crawler can't open can become a second-hand listing instead, if an approved community links to it. One known only by name is always second-hand, and needs a mention by another community.
 - Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
 - The page with decisions counts how often the reviewer agreed with the suggestions, so that their accuracy is known. Undone decisions, rejected finds and adult content don't count.
-- Listings whose name ends in a word that only says it is a forum, such as "Tin Lantern Forums", and that have other places too, such as a chat, are under Listings, to be renamed or kept. Either way the name is the owner's then, and isn't asked about again. A wiki doesn't count as another place, and a name from a source that may not be displayed isn't offered. The address of the page stays.
 - When the owner sees that a find belongs to a community that is listed already, it can become part of that listing. Its address becomes one of the listing's places, and the find leaves the queue.
 - When two listings are the same community, one can be merged into the other. The other keeps its own details and numbers, and gains the address, links, tags and mentions of the first. The first leaves the site. Its page leads to the other one, for visitors and search engines alike, also when that one is merged again later.
 - Both can be undone, which takes out only what the listing gained by it. A listing with a waiting report can't be merged until the report is handled.

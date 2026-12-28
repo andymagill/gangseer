@@ -1,6 +1,5 @@
 import { readTypedLegal } from "../legal.ts";
 import { restore } from "../discovery/looks.ts";
-import { groupName } from "../discovery/page-links.ts";
 import type { FindDecision } from "./decide.ts";
 import { closeReport, list, takeDown, turnDown, undo } from "./decide.ts";
 import { checkDetails, readDetails } from "./details.ts";
@@ -20,7 +19,6 @@ import {
 } from "./join.ts";
 import type { Search } from "./join-page.ts";
 import { joinPage, listingsPage, longestSearch } from "./join-page.ts";
-import { namesToCheck, settleName } from "./names.ts";
 import { canVisit, hasEvidence, obstacle } from "./obstacle.ts";
 import type { Notice, Origin } from "./pages.ts";
 import {
@@ -297,20 +295,6 @@ async function join(env: ReviewEnv, values: URLSearchParams): Promise<Response> 
 		: tooLate(`/review/join?listing=${listing}`);
 }
 
-/** Renames a listing after its group, or keeps its name, as the owner chose. */
-async function settle(env: ReviewEnv, values: URLSearchParams): Promise<Response> {
-	const id = wholeNumber(values.get("listing"));
-	const name = values.get("name");
-	const action = values.get("action");
-	if (id === undefined || name === null || (action !== "rename" && action !== "keep")) {
-		return invalid();
-	}
-	const renamed = action === "rename";
-	return (await settleName(env.DB, id, name, renamed ? groupName(name) : undefined))
-		? goToNotice("/review/listings", renamed ? "renamed" : "name-kept")
-		: tooLate("/review/listings");
-}
-
 /** Takes in a form from someone who is signed in. */
 async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promise<Response> {
 	const handle = readFindPath(url);
@@ -355,8 +339,6 @@ async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promis
 				items.length < finds.length ? "recommended-in-part" : "recommended",
 			);
 		}
-		case "/review/listings":
-			return settle(env, values);
 		case "/review/reports": {
 			const report = wholeNumber(values.get("report"));
 			const decision = values.get("decision");
@@ -494,10 +476,8 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 		}
 		case "/review/join":
 			return showJoin(url, env, waiting);
-		case "/review/listings": {
-			const [search, names] = await Promise.all([readSearch(url, env), namesToCheck(env.DB)]);
-			return answer(200, listingsPage(search, names, waiting, notice));
-		}
+		case "/review/listings":
+			return answer(200, listingsPage(await readSearch(url, env), waiting, notice));
 		case "/review/tags":
 			return answer(200, tagsPage(await findTags(env.DB), waiting, notice));
 		case "/review/boards": {

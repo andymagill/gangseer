@@ -46,8 +46,6 @@ export const notices = {
 	closed: "Report closed. The listing stays as it is.",
 	joined: "Joined. Its address is now part of that listing.",
 	merged: "Merged. The page of the first listing now leads to the other.",
-	renamed: "Renamed. The address of its page stays the same.",
-	"name-kept": "Name kept. It won't be asked about again.",
 	"tag-added": "Tag added.",
 	"tag-saved": "Tag saved.",
 	"tag-merged": "Merged. This tag now covers both.",

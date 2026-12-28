@@ -2,7 +2,6 @@ import { communityAddress } from "../communities/filters.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import type { JoinListing, MergeObstacle } from "./join.ts";
-import type { NameToCheck } from "./names.ts";
 import { obstacle } from "./obstacle.ts";
 import {
 	anyNeedMoreFonts,
@@ -47,9 +46,9 @@ function aboutListing(listing: JoinListing): Html {
 }
 
 /** Each listing with what can be done about it, which gets the words that tell it from the others. */
-function listingItems<Item extends JoinListing>(
-	listings: Array<Item>,
-	action: (listing: Item, what: Html) => Html,
+function listingItems(
+	listings: Array<JoinListing>,
+	action: (listing: JoinListing, what: Html) => Html,
 ): Html {
 	return html`<ul>
 		${listings.map((listing) => {
@@ -106,12 +105,7 @@ function searchPanel(
 }
 
 /** Listed and parked listings, to find one that is about the same community as another. */
-export function listingsPage(
-	search: Search,
-	names: Array<NameToCheck>,
-	waiting: Waiting,
-	notice?: string,
-): string {
+export function listingsPage(search: Search, waiting: Waiting, notice?: string): string {
 	return shell({
 		tab: "/review/listings",
 		title: "Listings",
@@ -119,52 +113,16 @@ export function listingsPage(
 		other. ${delay}`,
 		waiting,
 		notice,
-		moreFonts: anyNeedMoreFonts([
-			search.words,
-			...namesIn(search.found),
-			...names.map(({ shorter }) => shorter),
-			...namesIn(names),
-		]),
-		content: html`${namesPanel(names)}
-		${searchPanel(
+		moreFonts: anyNeedMoreFonts([search.words, ...namesIn(search.found)]),
+		content: searchPanel(
 			"/review/listings",
 			search,
 			({ id }, what) =>
 				html`<p class="review-actions">
 					<a class="button" href="/review/join?listing=${id}">Merge into another listing${what}</a>
 				</p>`,
-		)}`,
+		),
 	});
-}
-
-/**
- * Listings that are named after their forum, though they have other places too. Renaming them
- * is up to the owner, because the forum of a studio or a magazine needs the word.
- */
-function namesPanel(names: Array<NameToCheck>): Html | false {
-	return (
-		names.length > 0 &&
-		html`<section class="panel" aria-labelledby="names">
-			<h2 id="names">Names to check</h2>
-			<p>
-				These are named after their forum, but have other places too, such as a chat. Without the
-				word at the end, the name may fit the whole group better. Keep it where the group needs it,
-				such as the forum of a studio or a magazine. The address of the page stays the same.
-			</p>
-			${listingItems(
-				names,
-				({ id, name, shorter }, what) =>
-					html`<form class="review-actions" method="post" action="/review/listings">
-						<input type="hidden" name="listing" value="${id}" />
-						<input type="hidden" name="name" value="${name}" />
-						<button class="button main-button" name="action" value="rename">
-							Rename to "<bdi>${shorter}</bdi>"${what}
-						</button>
-						<button class="button" name="action" value="keep">Keep the name${what}</button>
-					</form>`,
-			)}
-		</section>`
-	);
 }
 
 const mergeProblems: Record<MergeObstacle, Html> = {

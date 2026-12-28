@@ -3,7 +3,7 @@ import { isPlaceOfRemoved } from "../communities/places.ts";
 import type { ErrandKind } from "../crawler/errands.ts";
 import { ownSource } from "../details/listings.ts";
 import { readDailyLimit } from "../settings.ts";
-import { saveLeads } from "./leads.ts";
+import { longestName, saveLeads } from "./leads.ts";
 import { countMentionsOfPlaces, isApproved, saveMentions } from "./mentions.ts";
 import type { LinkedGroup, OwnPlace, SortedLinks } from "./page-links.ts";
 import { hasWholeSite, sortLinks } from "./page-links.ts";
@@ -148,6 +148,69 @@ async function attach(
 	]);
 }
 
+/**
+ * Takes back leads that this page brought in earlier, once the same link counts as no group any
+ * more. One that a person worked on stays, and so does one that another community links to.
+ */
+async function dropLeads(
+	db: D1Database,
+	id: number,
+	source: number,
+	keys: Array<string>,
+): Promise<void> {
+	if (keys.length === 0) {
+		return;
+	}
+	const { results } = await db
+		.prepare(
+			`SELECT id FROM candidates AS lead
+			WHERE url_key IN (SELECT value FROM json_each(?3)) AND decision = 'pending'
+				AND source_id = ?2 AND found_from = ?1
+				AND NOT EXISTS (
+					SELECT 1 FROM lead_mentions WHERE candidate_id = lead.id AND mentioned_by <> ?1
+				)
+				AND NOT EXISTS (
+					SELECT 1 FROM looks WHERE candidate_id = lead.id AND restored_at IS NOT NULL
+				)
+				AND NOT EXISTS (SELECT 1 FROM prepared_finds WHERE candidate_id = lead.id)
+				AND NOT EXISTS (SELECT 1 FROM decisions WHERE candidate_id = lead.id)
+				AND NOT EXISTS (SELECT 1 FROM joins WHERE candidate_id = lead.id)`,
+		)
+		.bind(id, source, JSON.stringify(keys))
+		.all<{ id: number }>();
+	if (results.length === 0) {
+		return;
+	}
+	const ids = JSON.stringify(results.map((lead) => lead.id));
+	const theirs = "candidate_id IN (SELECT value FROM json_each(?))";
+	// A decision made in the meantime refers to the lead, so then the database refuses all of this.
+	await db.batch([
+		db.prepare(`DELETE FROM lead_mentions WHERE ${theirs}`).bind(ids),
+		db.prepare(`DELETE FROM looks WHERE ${theirs}`).bind(ids),
+		db.prepare("DELETE FROM candidates WHERE id IN (SELECT value FROM json_each(?))").bind(ids),
+	]);
+}
+
+/** Corrects the names of leads that this page brought in earlier and that still wait. */
+async function renameLeads(
+	db: D1Database,
+	id: number,
+	source: number,
+	groups: Array<LinkedGroup & { key: string }>,
+): Promise<void> {
+	const named = groups.flatMap(({ key, name }) =>
+		name === undefined ? [] : { key, name: name.slice(0, longestName) },
+	);
+	await db
+		.prepare(
+			`UPDATE candidates SET name = lead.value ->> 'name' FROM json_each(?3) AS lead
+			WHERE url_key = lead.value ->> 'key' AND decision = 'pending' AND source_id = ?2
+				AND found_from = ?1 AND candidates.name IS NOT lead.value ->> 'name'`,
+		)
+		.bind(id, source, JSON.stringify(named))
+		.run();
+}
+
 async function save(
 	db: D1Database,
 	id: number,
@@ -184,6 +247,15 @@ async function save(
 		now,
 	);
 	await saveMentions(db, id, mentioned, Math.floor(now / secondsPerDay));
+	await renameLeads(db, id, community.source_id, groups);
+	const kept = new Set(groups.map(({ key }) => key));
+	const leftOut = new Set(sorted.leftOut.flatMap((url) => addressKey(url) ?? []));
+	await dropLeads(
+		db,
+		id,
+		community.source_id,
+		[...leftOut].filter((key) => !kept.has(key)),
+	);
 }
 
 /**

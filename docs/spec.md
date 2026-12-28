@@ -165,7 +165,9 @@ The loop decides which lanes are read each day. Activity readings that are due a
 On a slow schedule, the crawler opens the front pages of approved communities to see where they link to. Only listed, measured communities that weren't taken down count, and only those that a person lets the crawler visit. Leads are never followed themselves, so spam can't spread.
 
 - A link to the community's own chat, wiki or group is attached to its listing, as [Groups in several places](#groups-in-several-places) describes. On a site that many share, such as a server of Lemmy, nothing on the page becomes a lead, because members post most of it.
-- Shops, share buttons, social networks, makers of forum software, paid links and links that members posted are left out.
+- Shops, share buttons, social networks, makers of forum software, paid links and links that members posted are left out. So are the pages of single people, addresses that only lead on to another one, and pages for signing in, status, rules or contact.
+- What stands below a heading such as "Sponsors", or in a part of the page with that name, is left out as well. Partners and affiliates stay, because groups that link to each other often use these words.
+- When a later look finds that a link counts as no group, the lead that it brought in earlier goes, as long as nobody has worked on it and no other community links to it. A link that is only gone from the page changes nothing.
 - The rest become leads, one for each site. Each lead remembers every approved community that links to it, and the latest day.
 - Chat servers and other closed platforms are never opened. A lead there, or one that refuses the crawler, is marked as a possible second-hand listing, and a person decides.
 - A link to a group that already has a listing, or to one of its places, counts as a mention, which keeps a second-hand group on the site.

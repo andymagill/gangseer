@@ -7,7 +7,7 @@ import { isNoCommunity, platformGroup, sharedFolder } from "./platforms.ts";
 interface PageLink {
 	url: URL;
 	text: string;
-	/** False when the page asks search engines not to count the link. */
+	/** False for a sponsor, or when the page asks search engines not to count the link. */
 	vouched: boolean;
 }
 
@@ -28,6 +28,8 @@ export interface LinkedGroup {
 export interface SortedLinks {
 	own: Array<OwnPlace>;
 	groups: Array<LinkedGroup>;
+	/** Addresses on other sites that are no group, such as a shop or a sponsor. */
+	leftOut: Array<string>;
 }
 
 /** Whether an address looks like a community on a Lemmy server, which can have any domain. */
@@ -47,21 +49,104 @@ const credits = ".copyright, .p-footer-copyright, .smf_copyright, #elCopyright, 
 	.map((place) => `${place} a`)
 	.join(", ");
 
+/** Everything inside a part of the page that is for sponsors. A theme can say it on `body` too. */
+const sponsored = ["class", "id"]
+	.map((name) => `body [${name}*="sponsor" i] a, a[${name}*="sponsor" i]`)
+	.join(", ");
+
+const sponsorWords =
+	"sponsor sponzor patrocin commanditaire werbung advert publicit publicidad pubblicit reklam спонсор реклам".split(
+		" ",
+	);
+const joinedSponsorWords = /スポンサー|広告|스폰서|후원|광고|赞助|贊助|广告|廣告/;
+/** Groups that link to each other call themselves this. */
+const friendWords = "partner affiliat friend freund ami amis amigos".split(" ");
+/** The heading of a post can mention a sponsor too, but has more to say. */
+const mostHeadingWords = 5;
+
+/** Whether a heading says that what follows was paid for. */
+function isForSponsors(heading: string): boolean {
+	const words = plain(decodeEntities(heading)).split(" ");
+	const has = (starts: Array<string>): boolean =>
+		words.some((word) => starts.some((start) => word.startsWith(start)));
+	return (
+		words.length <= mostHeadingWords &&
+		(has(sponsorWords) || joinedSponsorWords.test(heading)) &&
+		!has(friendWords)
+	);
+}
+
+/**
+ * The text of a link, from its label, its words and its images, which often say the same. A bare
+ * address says less than anything else.
+ */
+function joinParts(parts: Array<string>, url: URL): string {
+	const cleaned = parts.flatMap((part) => {
+		const text = decodeEntities(part).replaceAll(/\s+/g, " ").trim();
+		return plain(text) === "" ? [] : text;
+	});
+	const words = cleaned.map((part) => ` ${plain(part)} `);
+	const distinct = cleaned.filter((_, index) =>
+		words.every(
+			(other, place) =>
+				place === index ||
+				!other.includes(words[index] ?? "") ||
+				(other === words[index] && place > index),
+		),
+	);
+	const named = distinct.filter(
+		(part) =>
+			URL.parse(part.replace(/^(https?:\/\/)?/i, "https://"))?.host !== url.host &&
+			part.toLowerCase() !== siteOf(url),
+	);
+	return (named.length > 0 ? named : distinct).join(" ").slice(0, longestText);
+}
+
 async function readLinks(page: Pick<Page, "url" | "text">): Promise<Array<PageLink>> {
-	const links: Array<PageLink> = [];
-	let open: PageLink | undefined;
+	const links: Array<Omit<PageLink, "text"> & { label: string; words: string; images: string }> =
+		[];
+	let open: (typeof links)[number] | undefined;
 	let isCredit = false;
-	const add = (text: string | null): void => {
-		if (open !== undefined && text !== null && open.text.length < longestText) {
-			open.text += text;
+	let isPaid = false;
+	let heading = "";
+	let isBelowSponsors = false;
+	const add = (part: "label" | "words" | "images", text: string | null): void => {
+		if (open !== undefined && text !== null && open[part].length < longestText) {
+			open[part] += text.slice(0, longestText);
 		}
 	};
 	// Discourse puts the page for crawlers inside <noscript>, which the parser would skip.
 	await new HTMLRewriter()
+		// A new part of the page has nothing to do with the heading before it.
+		.on("footer, nav, main, aside, section", {
+			element() {
+				isBelowSponsors = false;
+			},
+		})
+		.on("h1, h2, h3, h4, h5, h6", {
+			element(element) {
+				heading = "";
+				isBelowSponsors = false;
+				element.onEndTag(() => {
+					isBelowSponsors = isForSponsors(heading);
+				});
+			},
+			text(chunk) {
+				if (heading.length < longestText) {
+					heading += chunk.text;
+				}
+			},
+		})
 		.on("a", {
 			element() {
 				open = undefined;
 				isCredit = false;
+				isPaid = isBelowSponsors;
+			},
+		})
+		.on(sponsored, {
+			element() {
+				isPaid = true;
 			},
 		})
 		.on(credits, {
@@ -84,26 +169,27 @@ async function readLinks(page: Pick<Page, "url" | "text">): Promise<Array<PageLi
 				}
 				const url = URL.parse(decodeEntities(href), page.url);
 				if (url !== null && isPublicAddress(url)) {
-					open = { url, text: "", vouched: !/\snofollow\s/.test(rel) };
+					const vouched = !isPaid && !/\snofollow\s/.test(rel);
+					open = { url, label: "", words: "", images: "", vouched };
 					links.push(open);
-					add(element.getAttribute("aria-label") ?? element.getAttribute("title"));
-					add(" ");
+					add("label", element.getAttribute("aria-label") ?? element.getAttribute("title"));
 				}
 			},
 			text(chunk) {
-				add(chunk.text);
+				add("words", chunk.text);
 			},
 		})
 		.on("a[href] img[alt]", {
 			element(element) {
-				add(` ${element.getAttribute("alt")} `);
+				add("images", ` ${element.getAttribute("alt")} `);
 			},
 		})
 		.transform(new Response(page.text.replaceAll(/<\/?noscript>/gi, "")))
 		.arrayBuffer();
-	return links.map((link) => ({
-		...link,
-		text: decodeEntities(link.text.slice(0, longestText)).replaceAll(/\s+/g, " ").trim(),
+	return links.map(({ url, vouched, label, words, images }) => ({
+		url,
+		vouched,
+		text: joinParts([label, words, images], url),
 	}));
 }
 
@@ -205,7 +291,7 @@ function sortPlatform(
 	groups: PlatformGroups,
 	names: Array<string>,
 	isOnSharedSite: boolean,
-): SortedLinks {
+): Omit<SortedLinks, "leftOut"> {
 	const all = [...groups].map(([url, group]) => ({
 		...group,
 		url,
@@ -241,6 +327,7 @@ export async function sortLinks(
 	const onLemmy = new Map<string, OwnPlace>();
 	const platforms = new Map<string, PlatformGroups>();
 	const sites = new Map<string, LinkedGroup>();
+	const leftOut: Array<string> = [];
 	const links = await readLinks(page);
 	for (const { url, text, vouched } of links) {
 		const site = siteOf(url);
@@ -276,6 +363,8 @@ export async function sortLinks(
 			} else {
 				known.name ??= addressKey(known.url) === addressKey(url.href) ? name : undefined;
 			}
+		} else {
+			leftOut.push(url.href);
 		}
 	}
 	const isOnSharedSite = sharedFolder(addressKey(community.url.href) ?? "") !== undefined;
@@ -292,6 +381,7 @@ export async function sortLinks(
 			...sorted.flatMap(({ own }) => own),
 		],
 		isBlank: links.length === 0,
+		leftOut,
 		// There, what members posted can't be told from what the community itself links to.
 		groups: isOnSharedSite
 			? []

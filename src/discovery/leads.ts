@@ -1,10 +1,21 @@
 import { readLegal } from "../legal.ts";
 import { addressKey, isPublicAddress, parseAddress } from "../address.ts";
 import { attachedTo } from "../communities/places.ts";
+import { groupName } from "./page-links.ts";
 import { tagByName } from "./find-tags.ts";
 import { isFilteredFind } from "./looks.ts";
 
-export const longestName = 100;
+const longestName = 100;
+
+/**
+ * The name to give a find: without a word at the end that only says it is a forum, such as "Tin
+ * Lantern" for "Tin Lantern Forums", because a listing is about the whole group. The reviewer can
+ * write the word again in the review queue. Null when there is no name.
+ */
+export function leadName(name: string | undefined): string | null {
+	const spaced = name?.replaceAll(/\s+/g, " ").trim() ?? "";
+	return (groupName(spaced) ?? spaced).slice(0, longestName) || null;
+}
 
 /** A group that discovery came across. It waits in `candidates` until a person has looked at it. */
 export interface Lead {
@@ -55,7 +66,7 @@ export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number)
 						{
 							url: url.href,
 							key,
-							name: name?.replaceAll(/\s+/g, " ").trim().slice(0, longestName) || null,
+							name: leadName(name),
 							...readLegal({ notice, terms }),
 							sourceId,
 							laneId: laneId ?? null,

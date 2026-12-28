@@ -35,7 +35,7 @@ export function aboutPage(): string {
 				its country. A series counts as one game.
 			</p>
 			<p>
-				For now, we leave out communities about a single game and those with adult content. The
+				For now, we leave out communities about a single game. The
 				<a href="/types">types of community</a> page describes each kind.
 			</p>
 			<h2>What we don't collect</h2>

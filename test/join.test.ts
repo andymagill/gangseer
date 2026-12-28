@@ -285,9 +285,9 @@ describe("a find that is part of a listing", () => {
 
 	it("can't be turned down in another tab while it is joined", async () => {
 		await joinFind(db, 1, 1);
-		expect(await turnDown(db, 1, "rejected")).toBe(false);
+		expect(await turnDown(db, 1)).toBe(false);
 		expect(await undoLatest()).toBe(true);
-		expect(await turnDown(db, 1, "rejected")).toBe(true);
+		expect(await turnDown(db, 1)).toBe(true);
 	});
 
 	it("can be joined to another listing when the first is no longer approved", async () => {

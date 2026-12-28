@@ -89,7 +89,7 @@ Visitors narrow the list by picking tags, one after another:
 
 Visitors can also narrow the list by language, region and platform, in menus beside the search. A listing can also be marked as international or as multilingual. International means that the community isn't about specific countries, whatever language it uses. The menus offer that as "All regions" and "All languages", which find only those listings. That isn't the same as an unknown region or language, which no choice finds. There is no filter for size, because few communities say how many members they have. The list can be sorted by members instead. The platform is worked out from the address and isn't stored: a domain such as Steam's or Reddit's, `/c/name` on any server for Lemmy, and "Its own site" for every other address. A listing with [several places](#groups-in-several-places) is found under each of them, apart from its wiki. A group without any address is on no platform. Like the languages and regions, only platforms with a listing are offered.
 
-Adult-content communities are left out of the first release.
+Adult content is no reason to leave a community out.
 
 ### Second-hand listings
 
@@ -253,12 +253,12 @@ The owner decides about finds and reports at `/review`. There are no accounts: o
 - A recommendation decides nothing by itself, and is private.
 - Each find shows its address, where it came from and possible duplicates: listings, other finds and listings that were taken down at the same site, and listings and finds with the same name. Groups on a site that many share, such as Steam or a Lemmy server, are not duplicates for that alone.
 - A find that was sorted shows the suggestion and the reason for it. The suggestion decides nothing.
-- A find is approved, rejected, parked as single-game or marked as adult content. A community that was taken down can't be approved until that is undone.
+- A find is approved, rejected or parked as single-game. A community that was taken down can't be approved until that is undone.
 - Finds that are recommended for approval are in a list of their own, at most 50 at once. Each has a box that starts ticked, and shows what its listing would say, the reason, and possible duplicates. Nothing is approved that the page didn't show.
 - Below them, any other finds that are recommended for approval come first, then other prepared ones. Among each, those that several approved communities link to lead, then the oldest. Each shows who links to it and when that was last seen.
 - A find with an address becomes a measured listing. One that the crawler can't open can become a second-hand listing instead, if an approved community links to it. One known only by name is always second-hand, and needs a mention by another community.
 - Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
-- The page with decisions counts how often the reviewer agreed with the suggestions, so that their accuracy is known. Undone decisions, rejected finds and adult content don't count.
+- The page with decisions counts how often the reviewer agreed with the suggestions, so that their accuracy is known. Undone decisions and rejected finds don't count.
 - When the owner sees that a find belongs to a community that is listed already, it can become part of that listing. Its address becomes one of the listing's places, and the find leaves the queue.
 - When two listings are the same community, one can be merged into the other. The other keeps its own details and numbers, and gains the address, links, tags and mentions of the first. The first leaves the site. Its page leads to the other one, for visitors and search engines alike, also when that one is merged again later.
 - Both can be undone, which takes out only what the listing gained by it. A listing with a waiting report can't be merged until the report is handled.

@@ -1,7 +1,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, inject, it } from "vite-plus/test";
-import { findStartTags, pickStartTags, refreshStartTags } from "../src/start-tags.ts";
+import { findStartTags } from "../src/start-tags.ts";
 import { startCount } from "../src/starts.ts";
 
 const db = env.DB;
@@ -27,16 +27,9 @@ beforeAll(async () => {
 
 beforeEach(async () => {
 	await run(
-		...[
-			"start_tags",
-			"group_icons",
-			"old_tags",
-			"community_tags",
-			"tags",
-			"mentions",
-			"communities",
-			"settings",
-		].map((table) => `DELETE FROM ${table}`),
+		...["old_tags", "community_tags", "tags", "mentions", "communities", "settings"].map(
+			(table) => `DELETE FROM ${table}`,
+		),
 		"INSERT INTO settings VALUES ('second_hand_shown_for_days', 100)",
 		`INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES
 			(1, 'https://a.example', 'a.example', 'Pixel Harbor', 'measured', 'listed'),
@@ -81,37 +74,11 @@ describe("the tags on the home page", () => {
 		expect(await shown()).toHaveLength(startCount);
 	});
 
-	it("are worked out the first time, and then only once a day", async () => {
-		await run(tagged("retro", 1));
-		expect(await shown()).toEqual(["retro"]);
-		await run(tagged("pc", 1, 2));
-		expect(await shown()).toEqual(["retro"]);
-		await refreshStartTags(db, today);
-		expect(await shown()).toEqual(["retro"]);
-		await refreshStartTags(db, today + 1);
-		expect(await shown()).toEqual(["pc", "retro"]);
-	});
-
-	it("aren't worked out again when there are none", async () => {
-		await pickStartTags(db, today);
-		await run(tagged("retro", 1));
-		expect(await shown()).toEqual([]);
-	});
-
-	it("follow a tag that is renamed, merged or deleted", async () => {
-		await run(tagged("retro", 1, 2), tagged("arcade", 1), tagged("racing", 3));
-		await pickStartTags(db, today);
-		await run(
-			"UPDATE tags SET label = 'Old games' WHERE tag = 'retro'",
-			// What the review area does when it merges arcade into racing, and deletes pc.
-			"INSERT INTO old_tags VALUES ('arcade', 'racing')",
-			"DELETE FROM community_tags WHERE tag = 'arcade'",
-			"DELETE FROM tags WHERE tag = 'arcade'",
-		);
-		expect(await findStartTags(db, today)).toEqual([
-			{ tag: "retro", label: "Old games", icon: null },
-			{ tag: "racing", label: "Racing", icon: null },
-		]);
+	it("follow a tag that is renamed or deleted", async () => {
+		await run(tagged("retro", 1, 2), tagged("racing", 3));
+		expect(await shown()).toEqual(["retro", "racing"]);
+		await run("UPDATE tags SET label = 'Old games' WHERE tag = 'retro'");
+		expect((await findStartTags(db, today))[0]?.label).toBe("Old games");
 		await run(
 			"DELETE FROM community_tags WHERE tag = 'retro'",
 			"DELETE FROM tags WHERE tag = 'retro'",
@@ -119,15 +86,18 @@ describe("the tags on the home page", () => {
 		expect(await shown()).toEqual(["racing"]);
 	});
 
-	it("have the icon of their group, whatever its spelling", async () => {
+	it("have the icon of their group, whatever its spelling, or none", async () => {
 		await run(
 			tagged("retro", 1),
 			tagged("racing", 1),
-			"INSERT INTO group_icons VALUES ('focus', 'retro')",
+			"INSERT INTO tags (tag, label, group_name) VALUES ('odd', 'Odd', 'Elsewhere')",
+			tagged("odd", 1),
+			"UPDATE tags SET group_name = 'GENRE' WHERE tag = 'racing'",
 		);
 		expect(await findStartTags(db, today)).toEqual([
-			{ tag: "racing", label: "Racing", icon: null },
-			{ tag: "retro", label: "Retro", icon: "retro" },
+			{ tag: "odd", label: "Odd", icon: null },
+			{ tag: "racing", label: "Racing", icon: "genre" },
+			{ tag: "retro", label: "Retro", icon: "audience" },
 		]);
 	});
 });

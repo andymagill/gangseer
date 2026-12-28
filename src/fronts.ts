@@ -4,7 +4,9 @@ import { findCredits } from "./communities/credits.ts";
 import type { Handle } from "./communities/filters.ts";
 import { communityAddress, communityHandle } from "./communities/filters.ts";
 import { needsMoreFonts } from "./communities/format.ts";
+import { findMergedInto } from "./communities/merged.ts";
 import { shownAnywhere } from "./communities/second-hand.ts";
+import { findId } from "./communities/slugs.ts";
 import type { Html } from "./html.ts";
 import { html } from "./html.ts";
 import { readBoardSettings } from "./settings.ts";
@@ -22,6 +24,8 @@ export interface Front {
 	text: string;
 	moreFonts?: boolean;
 	credits?: Array<Credit>;
+	/** Whether the page that was asked for is of a listing that was merged into this one. */
+	isMerged?: boolean;
 }
 
 /** A listing by name. This is all that is open to everyone. */
@@ -31,23 +35,61 @@ export interface Named {
 	name: string;
 	language: string | null;
 	credits: Array<Credit>;
+	/** Whether another listing was asked for, which was merged into this one. */
+	isMerged: boolean;
 }
 
-/** The listing that an address stands for, if the site shows it. */
+export interface Current {
+	id: number;
+	/** Whether another listing was asked for, which was merged into this one. */
+	isMerged: boolean;
+}
+
+/**
+ * The listing that an address stands for now: its own, or the one that it was merged into. It can be
+ * one that the site doesn't show.
+ */
+export async function findCurrent(db: D1Database, handle: Handle): Promise<Current | undefined> {
+	const id = await findId(db, handle);
+	const own =
+		id === undefined
+			? null
+			: await db
+					.prepare("SELECT id, status FROM communities WHERE id = ?")
+					.bind(id)
+					.first<{ id: number; status: string }>();
+	if (own === null) {
+		return undefined;
+	}
+	// Merging hides a listing. With any other status, something else was decided about it since, such
+	// as taking it down, and that counts.
+	const into = own.status === "hidden" ? await findMergedInto(db, own.id) : undefined;
+	return { id: into?.id ?? own.id, isMerged: into !== undefined };
+}
+
+/** The listing that an address stands for now, if the site shows it. */
 export async function findNamed(
 	db: D1Database,
 	handle: Handle,
 	today: number,
 ): Promise<Named | null> {
+	const current = await findCurrent(db, handle);
+	if (current === undefined) {
+		return null;
+	}
+	const { id, isMerged } = current;
 	const listing = await db
 		.prepare(
-			`SELECT id, slug, name, language FROM communities
-			WHERE ${typeof handle === "number" ? "id" : "slug"} = ? AND ${shownAnywhere}`,
+			`SELECT id, slug, name, language FROM communities WHERE communities.id = ? AND ${shownAnywhere}`,
 		)
-		.bind(handle, today)
-		.first<Omit<Named, "credits">>();
+		.bind(id, today)
+		.first<Omit<Named, "credits" | "isMerged">>();
 	return (
-		listing && { ...listing, credits: await findCredits(db, { listings: [], named: [listing.id] }) }
+		listing && {
+			...listing,
+			credits: await findCredits(db, { listings: [], named: [id] }),
+			isMerged,
+		}
 	);
 }
 
@@ -60,7 +102,7 @@ const listFront: Front = {
 	text: "This is our list of online gaming communities. You can filter it by tag, language, region and platform, and see how busy each place is.",
 };
 
-function communityFront({ id, slug, name, language, credits }: Named): Front {
+function communityFront({ id, slug, name, language, credits, isMerged }: Named): Front {
 	return {
 		address: communityAddress(slug ?? id),
 		title: name,
@@ -69,6 +111,7 @@ function communityFront({ id, slug, name, language, credits }: Named): Front {
 		text: "This is an online gaming community in our list. Its page says what it is about, where to find it and how active it is, as far as we know.",
 		moreFonts: needsMoreFonts(name),
 		credits,
+		isMerged,
 	};
 }
 

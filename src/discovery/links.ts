@@ -10,7 +10,7 @@ import { hasWholeSite, sortLinks } from "./page-links.ts";
 import { platformGroup } from "./platforms.ts";
 
 /** The row in `sources` for what is found this way. The owner adds it, with its rules. */
-const sourceName = "Links from communities";
+export const sourceName = "Links from communities";
 
 const secondsPerDay = 86_400;
 

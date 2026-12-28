@@ -1,3 +1,4 @@
+import { isMerged } from "../communities/merged.ts";
 import type { Settings } from "../settings.ts";
 import type { Problem } from "./fetch.ts";
 import type { Software } from "./forums.ts";
@@ -21,14 +22,15 @@ export interface Reading {
 	newTopics?: number;
 }
 
-// A community that was taken down is left alone.
+// A community that was taken down is left alone, and so is a listing that is part of another now.
 const due = `FROM checks JOIN communities ON communities.id = checks.community_id
 	WHERE status IN ('listed', 'hidden') AND evidence = 'measured'
 	AND coalesce(retry_day, last_checked_at / ${secondsPerDay} + every_days, 0) <= ?1
 	AND NOT EXISTS (
 		SELECT 1 FROM removals
 		WHERE removals.url_key = communities.url_key AND removals.status <> 'rejected'
-	)`;
+	)
+	AND NOT ${isMerged("communities.id")}`;
 
 /** The checks that are due, those that have waited longest first, and how many there are in all. */
 export async function findDueChecks(

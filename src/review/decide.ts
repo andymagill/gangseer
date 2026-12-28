@@ -1,3 +1,4 @@
+import { isMerged } from "../communities/merged.ts";
 import { attachedTo, isPlaceOfRemoved } from "../communities/places.ts";
 import { giveSlugs } from "../communities/slugs.ts";
 import { canBeSecondHand, copyMentions, isLeftOut } from "../discovery/mentions.ts";
@@ -48,7 +49,7 @@ export interface Obstacles {
 }
 
 // The listing of a find that was approved before can have another address by now.
-const isRemoved = `(
+export const isRemoved = `(
 	EXISTS (
 		SELECT 1 FROM removals WHERE status <> 'rejected' AND url_key IN (
 			find.url_key, (SELECT url_key FROM communities WHERE id = find.community_id)
@@ -58,7 +59,7 @@ const isRemoved = `(
 	OR ${isPlaceOfRemoved("find.url_key")}
 )`;
 
-const otherListing = `(
+export const otherListing = `(
 	SELECT id FROM communities WHERE url_key = find.url_key AND id IS NOT find.community_id
 )`;
 
@@ -130,6 +131,7 @@ export async function list(
 				FROM json_each(?1) AS item LEFT JOIN candidates AS find
 					ON find.id = item.value AND decision = 'pending' AND NOT ${isRemoved}
 						AND ${otherListing} IS NULL AND ${attachedTo("find.url_key")} IS NULL
+						AND NOT ${isMerged("find.community_id")}
 						AND (?2 = 'parked' OR url IS NOT NULL OR ${mentionedBy} IS NOT NULL)
 						AND (?3 = 0 OR ${canBeSecondHand})`,
 			)
@@ -240,7 +242,10 @@ export function turnDown(
 		db
 			.prepare(
 				`INSERT INTO decisions (candidate_id, decision, suggested) VALUES (
-					(SELECT id FROM candidates WHERE id = ?1 AND decision = 'pending'), ?2, ${suggested}
+					(
+						SELECT id FROM candidates AS find WHERE id = ?1 AND decision = 'pending'
+							AND ${attachedTo("find.url_key")} IS NULL
+					), ?2, ${suggested}
 				)`,
 			)
 			.bind(id, decision),
@@ -254,7 +259,7 @@ export function turnDown(
  * Whether a listing may be on the site as far as its find is concerned. Without this, undoing could
  * show a listing whose approval was undone in the meantime.
  */
-const isApproved = `NOT EXISTS (
+export const isApproved = `NOT EXISTS (
 	SELECT 1 FROM candidates WHERE community_id = communities.id AND decision <> 'approved'
 )`;
 

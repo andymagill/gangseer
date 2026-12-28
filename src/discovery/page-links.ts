@@ -137,7 +137,7 @@ const isDistinct = (word: string): boolean => !everydayWords.has(word);
  * The short names that a community goes by on its own pages: without what only says that it is a
  * forum, such as "Tin Lantern" for "Tin Lantern Forums", and its initials, such as "TLF".
  */
-function shortNames(community: string): Array<string> {
+export function shortNames(community: string): Array<string> {
 	const words = plain(community).split(" ");
 	const first = words.findIndex(isDistinct);
 	const core = first === -1 ? [] : words.slice(first, words.findLastIndex(isDistinct) + 1);

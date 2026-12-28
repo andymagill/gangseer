@@ -20,6 +20,7 @@ import { layout } from "../layout.ts";
 import type { FindDecision } from "./decide.ts";
 import type { Problems, TypedDetails } from "./details.ts";
 import { longestName, longestSummary } from "./details.ts";
+import type { Join } from "./join.ts";
 import { mentionPanel } from "./mentioned.ts";
 import { madeByFilter } from "./filter.ts";
 import { canVisit, findStatuses, hasEvidence, obstacle } from "./obstacle.ts";
@@ -43,6 +44,8 @@ export const notices = {
 	"taken-down": "Taken down. The listing is off the site and won't be added again.",
 	restored: "Back in the queue. The filter won't take it out again.",
 	closed: "Report closed. The listing stays as it is.",
+	joined: "Joined. Its address is now part of that listing.",
+	merged: "Merged. The page of the first listing now leads to the other.",
 	"tag-added": "Tag added.",
 	"tag-saved": "Tag saved.",
 	"tag-merged": "Merged. This tag now covers both.",
@@ -99,6 +102,7 @@ const tabs = [
 	{ address: "/review/reports", label: "Reports", count: "reports" },
 	{ address: "/review/filtered", label: "Filtered", count: "filtered" },
 	{ address: "/review/decisions", label: "Decisions", count: undefined },
+	{ address: "/review/listings", label: "Listings", count: undefined },
 	{ address: "/review/tags", label: "Tags", count: undefined },
 	{ address: "/review/boards", label: "Leaderboards", count: "held" },
 ] as const;
@@ -360,6 +364,14 @@ function turnDownButtons(find: Find): Html {
 		<button class="button" name="decision" value="adult">Adult content${what}</button>`;
 }
 
+/** Whether it can become part of a listing, which takes an address that is still free. */
+const canJoin = ({ url, obstacles }: Find): boolean =>
+	url !== null && obstacle(obstacles) === undefined;
+
+function joinLink({ id }: Find, what?: Html): Html {
+	return html`<a class="button" href="/review/join?find=${id}">Part of a listing${what}</a>`;
+}
+
 /** Decides with one press. The details that go with it are the ones that the page shows. */
 function decideForm(find: Find): Html {
 	const { details, obstacles, advice } = find;
@@ -387,6 +399,7 @@ function decideForm(find: Find): Html {
 		)}
 		${obstacles.canBeSecondHand === 1 && !blocked && html`<button class="button" name="decision" value="second-hand">Approve as second-hand${what}</button>`}
 		<a class="button" href="${findAddress(find)}">Edit first${what}</a>
+		${canJoin(find) && joinLink(find, what)}
 	</form>`;
 }
 
@@ -793,7 +806,14 @@ ${typed.summary}</textarea>
 			${adviceLine(find)} ${about(find, tags, true)}
 			${blocked === undefined ? form : html`<p class="problem">${blocked}</p>`}
 			${
+				canJoin(find) &&
+				html`<h2>Or join it to a listing</h2>
+					<p>For another address of a community that has a listing already.</p>
+					<p>${joinLink(find)}</p>`
+			}
+			${
 				find.decision === "pending" &&
+				obstacles.placeOf === null &&
 				html`<h2>Or leave it out</h2>
 					<form class="review-actions" method="post" action="${address}">
 						${turnDownButtons(find)}
@@ -942,11 +962,66 @@ function madeTable(made: Array<Made>): Html {
 	</table>`;
 }
 
+/** Undoes it, or says why that isn't possible. */
+function undoOfJoin({ id, name, url, undone_at: undoneAt, can_undo: canUndo }: Join): Html {
+	if (undoneAt !== null) {
+		return html`Undone on ${date(undoneAt)}`;
+	}
+	return canUndo === 1
+		? html`<form method="post" action="/review/undo">
+				<button class="button" name="join" value="${id}">Undo${forWhat(name, url)}</button>
+			</form>`
+		: html`The other listing was merged or taken down later. Undo that first.`;
+}
+
+function joinRow(join: Join): Html {
+	const { into, kind, name, language, url, joined_at: joinedAt } = join;
+	const called = name ?? url ?? "No name given";
+	return html`<tr role="row">
+		<th role="rowheader" scope="row">
+			<div class="made-name${needsMoreFonts(called) && " other-script"}">
+				${named(called, name === null ? null : language)}
+			</div>
+			<div class="quiet">
+				${kind === "find" ? "Find" : "Listing"}${name !== null && url !== null && html`, ${url}`}
+			</div>
+		</th>
+		${cell(html`<span class="narrow-only">Joined to </span>${named(into.name, into.language)}`)}
+		${cell(date(joinedAt))} ${cell(undoOfJoin(join))}
+	</tr>`;
+}
+
+/** What the owner joined to a listing. It has its own pages, beside those of the decisions. */
+function joinedPanel(joins: Array<Join>, page: number, decisions: number): Html | false {
+	const address = `/review/decisions${decisions > 1 ? `?page=${decisions}` : ""}`;
+	return (
+		joins.length > 0 &&
+		html`<section class="panel" aria-labelledby="joined">
+			<h2 id="joined">Joined by hand</h2>
+			<table class="decisions" role="table" aria-labelledby="joined">
+				<thead role="rowgroup">
+					<tr role="row">
+						${["Joined", "Part of", "Date", "Undo"].map((heading) => html`<th role="columnheader" scope="col">${heading}</th>`)}
+					</tr>
+				</thead>
+				<tbody role="rowgroup">
+					${joins.slice(0, pageSize).map((join) => joinRow(join))}
+				</tbody>
+			</table>
+			${pages(address, page, joins.length > pageSize, {
+				word: "joins",
+				label: "Pages of joins",
+				at: "#joined",
+			})}
+		</section>`
+	);
+}
+
 export function decisionsPage(
-	made: Array<Made>,
+	{ made, page }: { made: Array<Made>; page: number },
+	{ joins, page: joinsPage }: { joins: Array<Join>; page: number },
 	agreement: Array<Agreement>,
 	waiting: Waiting,
-	page: number,
 	notice?: string,
 ): string {
 	const shown = made.slice(0, pageSize);
@@ -954,16 +1029,25 @@ export function decisionsPage(
 		tab: "/review/decisions",
 		title: "Decisions",
 		lead: html`Undo puts a find back in the queue and takes its listing off the site, or brings back
-		a listing that was taken down. ${delay}`,
+		a listing that was taken down. It also takes apart what you joined. ${delay}`,
 		waiting,
 		notice,
-		moreFonts: anyNeedMoreFonts(shown.map(({ name }) => name)),
+		moreFonts: anyNeedMoreFonts([
+			...shown.map(({ name }) => name),
+			...joins.flatMap(({ name, into }) => [name, into.name]),
+		]),
 		content: html`${page === 1 && agreementPanel(agreement)}
 			<section class="panel" aria-labelledby="decisions">
 				<h2 id="decisions">Latest first</h2>
 				${shown.length === 0 && html`<p>Nothing has been decided here yet.</p>`}
 				${shown.length > 0 && madeTable(shown)}
 			</section>
-			${pages("/review/decisions", page, made.length > pageSize)}`,
+			${pages(
+				`/review/decisions${joinsPage > 1 ? `?joins=${joinsPage}` : ""}`,
+				page,
+				made.length > pageSize,
+				{ label: "Pages of decisions" },
+			)}
+			${joinedPanel(joins, joinsPage, page)}`,
 	});
 }

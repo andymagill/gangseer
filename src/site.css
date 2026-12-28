@@ -1323,8 +1323,9 @@ legend {
 	--full: 50%;
 }
 
-.status-unknown::before {
-	content: none;
+/* Lit, but with no level, because the readings can't say yet how much goes on. */
+.status-active::before {
+	background: linear-gradient(#ffb01f, #ffb01f) center / 6px 6px no-repeat #1a181f;
 }
 
 /* Leaderboards */

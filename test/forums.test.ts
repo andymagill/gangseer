@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Page } from "../src/crawler/fetch.ts";
-import { readDiscourseTotals, readFrontPage, readRecentTopics } from "../src/crawler/forums.ts";
+import {
+	readDiscourseTotals,
+	readFrontPage,
+	readRecentTopics,
+	readTotals,
+} from "../src/crawler/forums.ts";
 import { readCount } from "../src/crawler/numbers.ts";
 import {
 	discoursePage,
 	ipBoardPage,
+	lemmyPage,
+	mastodonPage,
 	phpbbPage,
 	phpbbStatistics,
 	smfPage,
@@ -269,4 +276,89 @@ describe("feeds", () => {
 
 it("recognizes nothing on other pages", async () => {
 	expect(await readFrontPage(page("<html><p>Buy phpBB themes</p></html>"), now)).toEqual({});
+});
+
+const lemmyPost = (published: string, commented: string, pinned = false): object => ({
+	post: { published, featured_community: pinned, featured_local: false },
+	counts: { newest_comment_time: commented },
+	creator: { name: "TidalAnvil" },
+});
+
+describe("Lemmy", () => {
+	it("answers about one community, wherever it is from", async () => {
+		const found = await readFrontPage(page(lemmyPage, "https://moss.example/c/Teapots"), now);
+		expect(found).toMatchObject({ software: "Lemmy" });
+		expect(found.totalsUrl?.href).toBe("https://moss.example/api/v3/community?name=Teapots");
+		expect(found.recentUrl?.search).toContain("community_name=Teapots&sort=NewComments");
+		const other = await readFrontPage(
+			page(lemmyPage, "https://moss.example/c/tea@fog.example"),
+			now,
+		);
+		expect(other.totalsUrl?.searchParams.get("name")).toBe("tea@fog.example");
+	});
+
+	it.each(["", "c/", "u/TidalAnvil", "post/12", "c/teapots/extra"])(
+		"has nothing to read at /%s",
+		async (path) => {
+			expect(await readFrontPage(page(lemmyPage, `https://moss.example/${path}`), now)).toEqual({});
+		},
+	);
+
+	it("is guessed from the address when the page has another look", async () => {
+		const found = await readFrontPage(page("<h1>Teapots</h1>", "https://moss.example/c/tea"), now);
+		expect(found).toMatchObject({ software: "Lemmy", isGuess: true });
+	});
+
+	it("counts posts and comments together", async () => {
+		const answer = {
+			community_view: {
+				community: { name: "teapots" },
+				counts: { subscribers: 90, subscribers_local: 7, posts: 40, comments: 300 },
+			},
+		};
+		expect(await readTotals("Lemmy", page(JSON.stringify(answer)), now)).toEqual({
+			posts: 340,
+			members: 90,
+		});
+	});
+
+	it("has no total when a part of it is missing", async () => {
+		for (const text of ['{"community_view":{"counts":{"posts":4}}}', '{"error":"no"}', "<p>"]) {
+			expect(await readTotals("Lemmy", page(text), now)).toEqual({});
+		}
+	});
+
+	it("goes by the latest comment, and not by what is pinned", async () => {
+		const posts = [
+			lemmyPost("2027-05-01T00:00:00Z", "2027-05-03T20:00:00Z", true),
+			lemmyPost("2027-04-02T00:00:00.297254Z", "2027-05-02T06:00:00.142432Z"),
+			lemmyPost("2027-05-01T00:00:00Z", "2027-05-01T00:00:00Z"),
+		];
+		const recent = await readRecentTopics(page(JSON.stringify({ posts })), null, now);
+		expect(recent.lastPostAt).toBe(Date.UTC(2027, 4, 2, 6) / 1000);
+	});
+});
+
+describe("Mastodon", () => {
+	it("answers about the whole server", async () => {
+		const found = await readFrontPage(page(mastodonPage, "https://brass.example/"), now);
+		expect(found).toMatchObject({ software: "Mastodon" });
+		expect(found.totalsUrl?.href).toBe("https://brass.example/api/v1/instance");
+		const answer = {
+			title: "Brass",
+			stats: { user_count: 70, status_count: 8100, domain_count: 9 },
+		};
+		expect(await readTotals("Mastodon", page(JSON.stringify(answer)), now)).toEqual({
+			posts: 8100,
+			members: 70,
+		});
+	});
+
+	it.each(["@TidalAnvil", "@TidalAnvil/12", "tags/teapots"])(
+		"doesn't give the numbers of the server to /%s",
+		async (path) => {
+			const url = `https://brass.example/${path}`;
+			expect(await readFrontPage(page(mastodonPage, url), now)).toEqual({});
+		},
+	);
 });

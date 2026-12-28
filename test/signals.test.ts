@@ -348,13 +348,13 @@ describe("status", () => {
 		expect(statusOf(even, { last_post_day: today - 600 })).toBe("steady");
 	});
 
-	it("is unknown when there is more than one possible answer", () => {
-		// Too few readings.
-		expect(statusOf([])).toBeNull();
-		expect(statusOf([[0, 100]])).toBeNull();
-		expect(statusOf(even.slice(30))).toBeNull();
+	it("is active when there was a recent post, but more than one possible answer", () => {
+		// The first reading, and a forum that shows no totals.
+		expect(statusOf([[0, 100]])).toBe("active");
+		expect(statusOf([])).toBe("active");
+		expect(statusOf(even.slice(30))).toBe("active");
 		// Deleted posts.
-		expect(statusOf(daily((ago) => (ago === 5 ? -1 : 9)))).toBeNull();
+		expect(statusOf(daily((ago) => (ago === 5 ? -1 : 9)))).toBe("active");
 		// Many posts after a long gap.
 		expect(
 			statusOf([
@@ -362,6 +362,39 @@ describe("status", () => {
 				[40, 100],
 				[10, 900],
 			]),
+		).toBe("active");
+	});
+
+	it.each<[number, number, Status | null]>([
+		[44, 0, "active"],
+		[45, 0, null],
+		[44, 44, "active"],
+		// Recent when it was checked, but not any more.
+		[45, 45, null],
+		[78, 78, null],
+	])(
+		"needs a recent post to be active: %s days ago, checked %s days ago",
+		(post, check, expected) => {
+			const days = { last_post_day: today - post, last_checked_at: (today - check) * 86_400 };
+			expect(statusOf([], days)).toBe(expected);
+			expect(statusOf([[check, 100]], days)).toBe(expected);
+		},
+	);
+
+	it("is unknown when there is more than one possible answer and no recent post", () => {
+		// The day of the latest post isn't known.
+		expect(statusOf([], { last_post_day: null })).toBeNull();
+		expect(statusOf([[0, 100]], { last_post_day: null })).toBeNull();
+		// The latest post can be from any day in the long gap.
+		expect(
+			statusOf(
+				[
+					[80, 100],
+					[50, 100],
+					[10, 900],
+				],
+				{ last_post_day: null },
+			),
 		).toBeNull();
 		// Silent for long, but dormant or archived?
 		expect(statusOf([[200, 100]], { last_post_day: null })).toBeNull();
@@ -376,11 +409,13 @@ describe("status", () => {
 
 	it("doesn't use totals that the site stopped showing long ago", () => {
 		const old = even.map(([ago, posts]): Total => [ago + 78, posts]);
-		expect(statusOf(old, { posts_total: null })).toBeNull();
+		expect(statusOf(old, { posts_total: null })).toBe("active");
+		expect(statusOf(old, { posts_total: null, last_post_day: today - 45 })).toBeNull();
 	});
 
 	it("is unknown without the private settings", () => {
 		expect(findStatus(signalsOf(even), today * 86_400, today, undefined)).toBeNull();
+		expect(findStatus(signalsOf([]), today * 86_400, today, undefined)).toBeNull();
 	});
 });
 
@@ -388,7 +423,13 @@ describe("signals on the page", () => {
 	it("say in words that they are not yet known", () => {
 		expect(text(nothing).match(/Not yet known/g)).toHaveLength(3);
 		expect(text(nothing)).toContain("Reach None found");
-		expect(statusLine(null).toString()).toContain("Not yet known");
+	});
+
+	it("leave the status out until one is known", () => {
+		expect(statusLine(null)).toBe(false);
+		expect(statusLine("active").toString()).toBe(
+			'<p class="status status-active">Status: <strong>Active</strong></p>',
+		);
 	});
 
 	it.each([
@@ -520,7 +561,9 @@ describe("signals from the database", () => {
 		["status_steady_weeks", 9],
 		["status_growing_percent", -31],
 		["status_checked_within_days", 6.25],
-		// Not more than the setting for dormant.
+		// Not less than the setting for dormant.
+		["status_active_within_days", 111],
+		// Not more than it.
 		["status_archived_after_days", 111],
 	])("name the setting %s when it makes no sense, but not its value", async (name, value) => {
 		const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -529,6 +572,25 @@ describe("signals from the database", () => {
 		expect(log).toHaveBeenCalledOnce();
 		expect(log.mock.calls[0]?.[0]).toContain(name);
 		expect(log.mock.calls[0]?.[0]).not.toContain(String(value));
+	});
+
+	it("show the status on both pages once there is one", async () => {
+		await db
+			.prepare("UPDATE communities SET last_checked_at = ?, last_post_day = ? WHERE id = 2")
+			.bind(now, day - 45)
+			.run();
+		expect(await inList(2)).toBeNull();
+		const page = await open("/communities/2");
+		expect(page).toContain('<h2 id="signals">');
+		expect(page).not.toMatch(/class="status|Status:/);
+		expect((await open("/communities")).match(/class="status /g)).toHaveLength(1);
+
+		await db
+			.prepare("UPDATE communities SET last_post_day = ? WHERE id = 2")
+			.bind(day - 3)
+			.run();
+		expect(await open("/communities/2")).toContain('<p class="status status-active">');
+		expect(await open("/communities")).toContain('<p class="status status-active">');
 	});
 
 	it("are on both pages, but never for a second-hand group", async () => {

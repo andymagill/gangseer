@@ -169,6 +169,7 @@ WHERE evidence = 'second-hand' AND id % 3 = 0 AND id < 20060;
 INSERT INTO settings VALUES
 	('second_hand_shown_for_days', 1000),
 	('status_checked_within_days', 77),
+	('status_active_within_days', 44),
 	('status_dormant_after_days', 111),
 	('status_archived_after_days', 555),
 	('status_growing_percent', 33),

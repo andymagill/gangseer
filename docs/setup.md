@@ -128,6 +128,7 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `sorting_dominant_percent` | The share of the sections, from 1 to 100, from which one game dominates |
 | `sorting_min_purpose_sections` | How many sections have to fit a purpose that the title or description names. 0 trusts the title and description alone. The tags [Co-op and Competitive](spec.md#tags) use the same number for new finds, but need at least one section. Without these four settings, they go by the name alone. |
 | `status_checked_within_days` | How old the latest check can be for a status. Keep it above `crawler_dormant_every_days`, or dormant communities lose their status between checks. |
+| `status_active_within_days` | How many days ago, as of today, the latest post can be for a community to be active while its readings can't tell more. It has to be lower than `status_dormant_after_days`. Keep it above the days between checks of lively communities, or the status comes and goes between them. |
 | `status_dormant_after_days`, `status_archived_after_days` | Days without a post after which a community is dormant, and archived. The second has to be higher. |
 | `status_growing_percent` | How many percent more posts than in the four weeks before count as growing |
 | `status_growing_posts` | The fewest posts in the latest four weeks that can count as growing |
@@ -168,7 +169,7 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 
 The crawler doesn't need `tag_min_listings`, or the settings that start with `status_`, `filter_`, `highlight_`, `details_` or `board_`. While `details_per_day` is set and another one of its settings is missing or invalid, no details are filled in, and the log names the setting. While one of the four thresholds among the `filter_` settings is missing or invalid, no find is looked at or filtered.
 
-While a `status_` setting is missing or invalid, every status shows as not yet known, and the log names the setting. The leaderboards need these as well. While `board_places` is above 0 and another `board_` setting is missing or invalid, there are no leaderboards, and the log names it.
+While a `status_` setting is missing or invalid, no listing shows a status, and the log names the setting. The leaderboards need these as well. While `board_places` is above 0 and another `board_` setting is missing or invalid, there are no leaderboards, and the log names it.
 
 To set one, open the database in the Cloudflare dashboard, under Storage & Databases, D1, and run this in its console:
 

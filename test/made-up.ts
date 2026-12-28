@@ -37,6 +37,7 @@ export const madeUpVisitorSettings: VisitorSettings = {
 /** Obviously made up too. */
 export const madeUpStatusSettings: StatusSettings = {
 	status_checked_within_days: 77,
+	status_active_within_days: 44,
 	status_dormant_after_days: 111,
 	status_archived_after_days: 555,
 	status_growing_percent: 33,
@@ -112,6 +113,14 @@ export const ipBoardPage = (statistics: string): string => `<!DOCTYPE html>
 <abbr class="published" title="2027-05-03T08:00:00+00:00">May 03 2027 08:00 AM</abbr>
 <abbr class="published" title="2027-05-01T08:00:00+00:00">May 01 2027 08:00 AM</abbr>
 <div id='board_statistics' class='statistics'><div id='stats'><dl>${statistics}</dl></div></div></body></html>`;
+
+/** What the pages of both have in common. Everything else on them is filled in by scripts. */
+export const lemmyPage = `<!DOCTYPE html><html lang="en"><head><title>Teapots - Moss</title>
+<script nonce="0f0f">window.isoData = {"path":"/c/:name"}</script>
+<script>window.lemmyConfig = {}</script></head><body><div id="root"></div></body></html>`;
+
+export const mastodonPage = `<!DOCTYPE html><html lang="en"><head><title>Brass</title></head>
+<body class="app-body"><div class="notranslate app-holder" data-props="{}" id="mastodon"></div></body></html>`;
 
 export const discoursePage = `<!DOCTYPE html><html lang="en"><head><title>Foggy Compass</title>
 <meta name="generator" content="Discourse 3.9.0 - https://github.com/discourse/discourse version 0f0f">

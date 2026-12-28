@@ -72,11 +72,11 @@ interface Current {
 
 function daysUntilNextCheck(
 	lastPostDay: number | null,
-	grew: boolean,
+	mayGrow: boolean,
 	today: number,
 	settings: Settings,
 ): number {
-	if (grew) {
+	if (mayGrow) {
 		return settings.crawler_lively_every_days;
 	}
 	if (lastPostDay === null) {
@@ -185,7 +185,9 @@ export async function saveReading(
 				.bind(id, firstDailyWeek),
 		);
 	}
-	const everyDays = daysUntilNextCheck(lastPostDay, grew, today, settings);
+	// Without any date, only a second total soon after the first can show whether anyone posts.
+	const isFirstTotal = posts !== null && current.posts_total === null && lastPostDay === null;
+	const everyDays = daysUntilNextCheck(lastPostDay, grew || isFirstTotal, today, settings);
 	if (everyDays !== current.every_days || current.failures > 0) {
 		statements.push(
 			db

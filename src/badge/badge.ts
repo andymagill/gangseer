@@ -124,8 +124,8 @@ export function badgePanel({ path, snippet }: Badge): Html {
 				loading="lazy"
 			/>
 			<p>
-				It says "Growing" or, when the status is steady, "Active". In every other case it says
-				"Listed". The word keeps itself up to date, and can be up to a day behind.
+				It says "Growing" or, when the status is steady or active, "Active". In every other case it
+				says "Listed". The word keeps itself up to date, and can be up to a day behind.
 			</p>
 			<div class="field">
 				<label for="badge-code">Code for your page</label>

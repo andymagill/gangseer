@@ -11,7 +11,11 @@ export type Software =
 	| "XenForo"
 	| "Invision Community"
 	// What Invision Community was called up to version 3. Its pages are built differently.
-	| "IP.Board";
+	| "IP.Board"
+	// One community on a server that many share.
+	| "Lemmy"
+	// A whole server.
+	| "Mastodon";
 
 /** A count that isn't shown or can't be read is missing. It is never zero. */
 export interface Counts {
@@ -24,7 +28,9 @@ export interface Counts {
 
 export interface FrontPage extends Counts {
 	software?: Software;
-	/** The page with a Discourse site's totals. Other packages show them on the front page. */
+	/** Whether only the address says so, and the page at `totalsUrl` still has to show it. */
+	isGuess?: boolean;
+	/** The page with the totals, for packages that don't show them on the front page. */
 	totalsUrl?: URL;
 	/** The list of forums, when the front page of a XenForo site is something else. */
 	indexUrl?: URL;
@@ -54,7 +60,13 @@ function findSoftware(text: string): Software | undefined {
 	if (/\bview(forum|topic)\.php\b/.test(text) && /phpbb/i.test(text)) {
 		return "phpBB";
 	}
-	return /\bipsApp\b|\bdata-ips-/.test(text) ? "Invision Community" : undefined;
+	if (/\bipsApp\b|\bdata-ips-/.test(text)) {
+		return "Invision Community";
+	}
+	if (/\bwindow\.(isoData|lemmyConfig)\b/.test(text)) {
+		return "Lemmy";
+	}
+	return /\bid=["']mastodon["']/.test(text) ? "Mastodon" : undefined;
 }
 
 /** Unix seconds, or undefined for a date that can't be read or is in the future. */
@@ -141,10 +153,40 @@ function sameSite(address: string | null | undefined, page: URL): URL | undefine
 	return url !== null && url.host === page.host ? url : undefined;
 }
 
+/** Where a Lemmy server answers about one community. On its other pages there is none to read. */
+function readLemmyPage({ url }: Page): FrontPage {
+	const name = /^\/c\/([^/]+)\/?$/.exec(url.pathname)?.[1];
+	return name === undefined
+		? {}
+		: {
+				software: "Lemmy",
+				totalsUrl: new URL(`/api/v3/community?name=${name}`, url),
+				recentUrl: new URL(
+					`/api/v3/post/list?community_name=${name}&sort=NewComments&limit=20`,
+					url,
+				),
+			};
+}
+
+/** Where a Mastodon server answers about itself. Its other pages are of one person or subject. */
+function readMastodonPage({ url }: Page): FrontPage {
+	return /^\/(about|explore|home|public(\/local)?)?\/?$/.test(url.pathname)
+		? { software: "Mastodon", totalsUrl: new URL("/api/v1/instance", url) }
+		: {};
+}
+
 export async function readFrontPage(page: Page, now: number): Promise<FrontPage> {
 	const software = findSoftware(page.text);
 	if (software === undefined) {
-		return {};
+		// Lemmy has several looks, and not all of them have its marks.
+		const guess = readLemmyPage(page);
+		return guess.software === undefined ? {} : { ...guess, isGuess: true };
+	}
+	if (software === "Lemmy") {
+		return readLemmyPage(page);
+	}
+	if (software === "Mastodon") {
+		return readMastodonPage(page);
 	}
 	if (software === "Discourse") {
 		// Set when Discourse runs in a folder.
@@ -278,13 +320,66 @@ export async function readDiscourseTotals(page: Page, now: number): Promise<Coun
 	};
 }
 
+/** Posts and comments, because both are something that a member wrote. */
+async function readLemmyTotals(page: Page): Promise<Counts> {
+	const counts = at(await parseJson(page.text), "community_view", "counts");
+	const posts = count(at(counts, "posts"));
+	const comments = count(at(counts, "comments"));
+	return {
+		posts: posts === undefined || comments === undefined ? undefined : posts + comments,
+		members: count(at(counts, "subscribers")),
+	};
+}
+
+/** Only what was written on this server. It says nothing about when. */
+async function readMastodonTotals(page: Page): Promise<Counts> {
+	const stats = at(await parseJson(page.text), "stats");
+	return { posts: count(at(stats, "status_count")), members: count(at(stats, "user_count")) };
+}
+
+/** Reads the page at `totalsUrl`. */
+export function readTotals(
+	software: Software | undefined,
+	page: Page,
+	now: number,
+): Promise<Counts> {
+	switch (software) {
+		case "Lemmy":
+			return readLemmyTotals(page);
+		case "Mastodon":
+			return readMastodonTotals(page);
+		default:
+			return readDiscourseTotals(page, now);
+	}
+}
+
 interface Topic {
 	createdAt?: number;
 	lastPostAt?: number;
 }
 
+/** The posts in an answer of a Lemmy server. */
+function readLemmyPosts(posts: Array<Json>, now: number): Array<Topic> {
+	return posts.flatMap((item) => {
+		const post = at(item, "post") ?? null;
+		// These stay at the top however old they are.
+		if (at(post, "featured_community") === true || at(post, "featured_local") === true) {
+			return [];
+		}
+		const createdAt = dateAt(post, "published", now);
+		// Without a comment, this is the time of the post itself.
+		const commentedAt = dateAt(at(item, "counts") ?? null, "newest_comment_time", now);
+		return [{ createdAt, lastPostAt: latest([createdAt, commentedAt]) }];
+	});
+}
+
 async function readTopics(page: Page, now: number): Promise<Array<Topic>> {
-	const list = at(await parseJson(page.text), "topic_list", "topics");
+	const json = await parseJson(page.text);
+	const posts = at(json, "posts");
+	if (Array.isArray(posts)) {
+		return readLemmyPosts(posts, now);
+	}
+	const list = at(json, "topic_list", "topics");
 	if (Array.isArray(list)) {
 		return list.flatMap((topic) =>
 			// Pinned topics stay at the top however old they are.

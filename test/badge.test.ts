@@ -68,6 +68,7 @@ beforeAll(async () => {
 		db.prepare(`INSERT INTO communities (id, url, url_key, name, evidence, status)
 			VALUES (7, 'https://c7.example', 'c7.example', 'Teapot League 7', 'second-hand', 'listed')`),
 		row(8, "measured", "listed", 9000, today),
+		row(9, "measured", "listed", 9000, today), // Active, because it has no readings
 		db.prepare("INSERT INTO sources (id, name, can_display) VALUES (1, 'Closed list', 0)"),
 	]);
 	const read = db.prepare("INSERT INTO history (community_id, day, posts_total) VALUES (?, ?, ?)");
@@ -96,6 +97,7 @@ describe("the word on a badge", () => {
 		expect(statuses.map((status) => [status, badgeWord(status)])).toEqual([
 			["growing", "Growing"],
 			["steady", "Active"],
+			["active", "Active"],
 			["quiet", "Listed"],
 			["dormant", "Listed"],
 			["archived", "Listed"],
@@ -106,6 +108,7 @@ describe("the word on a badge", () => {
 	it.each([
 		["growing", 1, "Growing"],
 		["steady", 2, "Active"],
+		["active", 9, "Active"],
 		["dormant", 3, "Listed"],
 		["not yet read", 4, "Listed"],
 	])("comes from the readings: %s", async (_, id, word) => {

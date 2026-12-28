@@ -42,7 +42,7 @@ export interface Community {
 	last_post_day: number | null;
 	/** Null until there are two readings to compare. */
 	postsPerDay: number | null;
-	/** Null when it is not yet known. */
+	/** Null when it is not yet known. Then none is shown. */
 	status: Status | null;
 	reading: Reading;
 }

@@ -26,10 +26,22 @@ const tags = [
 export const startCount = 10;
 
 /** The pictures that a group of tags can have: those of the kinds of group. */
-export type IconName = (typeof kinds)[number]["type"];
+type IconName = (typeof kinds)[number]["type"];
 
-export function isIconName(name: unknown): name is IconName {
-	return kinds.some(({ type }) => type === name);
+/**
+ * The picture beside the tags of each group on the home page, by the group's name in any case. A
+ * group that isn't here, such as one that was renamed, has the picture for everything.
+ */
+const groupIcons = new Map<string, IconName>([
+	["genre", "genre"],
+	["played on", "web-games"],
+	["play style", "clan"],
+	["focus", "audience"],
+]);
+
+/** The picture for the tags of a group. */
+export function groupIcon(group: string): IconName | null {
+	return groupIcons.get(group.toLowerCase()) ?? null;
 }
 
 /** One of the tags with the most listings. */

@@ -51,12 +51,10 @@ import {
 	addTag,
 	deleteTag,
 	editTag,
-	findGroupIcons,
 	findTagged,
 	findTags,
 	mergeTag,
 	renameGroup,
-	setGroupIcon,
 	splitTag,
 } from "./tags.ts";
 import { tagPage, tagsPage } from "./tags-page.ts";
@@ -315,11 +313,6 @@ async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promis
 					? goToNotice(url.pathname, "group-renamed")
 					: invalid();
 			}
-			if (values.get("action") === "group-icon") {
-				return (await setGroupIcon(env.DB, values.get("group") ?? "", values.get("icon")))
-					? goToNotice(url.pathname, "group-icon-saved")
-					: invalid();
-			}
 			if (values.get("action") !== "add") {
 				return invalid();
 			}
@@ -486,14 +479,7 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 		case "/review/listings":
 			return answer(200, listingsPage(await readSearch(url, env), waiting, notice));
 		case "/review/tags":
-			return answer(
-				200,
-				tagsPage(
-					...(await Promise.all([findTags(env.DB), findGroupIcons(env.DB)])),
-					waiting,
-					notice,
-				),
-			);
+			return answer(200, tagsPage(await findTags(env.DB), waiting, notice));
 		case "/review/boards": {
 			if (waiting.held === null) {
 				return notFound();

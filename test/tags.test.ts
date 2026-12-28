@@ -61,16 +61,6 @@ const merge = (from: string, into: string): Promise<string> =>
 	send(`/review/tags/${from}`, ["action", "merge"], ["into", into]);
 const split = (label: string, ...more: Array<[string, string]>): Promise<string> =>
 	send("/review/tags/simulation", ["action", "split"], ["label", label], ...more);
-const rename = (group: string, name: string): Promise<string> =>
-	send("/review/tags", ["action", "rename-group"], ["group", group], ["name", name]);
-const icon = (group: string, value: string): Promise<string> =>
-	send("/review/tags", ["action", "group-icon"], ["group", group], ["icon", value]);
-const icons = (): Promise<Array<unknown>> =>
-	rows("SELECT group_name, icon FROM group_icons ORDER BY 1");
-
-/** The icon that each group has picked on the page of tags, by group. */
-const picked = (body: string): Array<string> =>
-	[...body.matchAll(/name="icon" value="([^"]*)" checked/g)].map(([, value = ""]) => value);
 
 /** Adds finds that wait with the tag "racing", the oldest first. */
 async function addFinds(first: number, last: number): Promise<void> {
@@ -128,7 +118,6 @@ beforeEach(async () => {
 		"old_tags",
 		"tag_visits",
 		"tags",
-		"group_icons",
 		"detail_sources",
 		"communities",
 		"sources",
@@ -158,9 +147,7 @@ beforeEach(async () => {
 describe("the list of tags", () => {
 	it("shows each group with what has the tag", async () => {
 		const body = await read("/review/tags");
-		expect(body).toMatch(
-			/<h2 class="group-heading"> <img [^>]*>Genre <\/h2>.*Racing.*Simulation.*<img [^>]*>Into <\/h2>.*Retro/,
-		);
+		expect(body).toMatch(/<h2>Genre<\/h2>.*Racing.*Simulation.*<h2>Into<\/h2>.*Retro/);
 		expect(body).toContain('<a class="cartridge" href="/review/tags/simulation">');
 		expect(body.replaceAll(/<[^>]*>/g, "").replaceAll(/\s+/g, " ")).toContain(
 			"Simulation 3 listings 1 waiting find",
@@ -209,36 +196,6 @@ describe("the list of tags", () => {
 		expect(await rename("Again")).toContain("Nothing was changed");
 		await send("/review/tags", ["action", "rename-group"], ["group", "Focus"], ["name", "GENRE"]);
 		expect(await rows("SELECT DISTINCT group_name FROM tags")).toEqual(["Genre"]);
-	});
-
-	it("gives a group an icon, or takes it away", async () => {
-		expect(picked(await read("/review/tags"))).toEqual(["", ""]);
-		expect(await icon("genre", "clan")).toBe("/review/tags?done=group-icon-saved#main");
-		expect(await icons()).toEqual([["Genre", "clan"]]);
-		const body = await read("/review/tags");
-		expect(picked(body)).toEqual(["clan", ""]);
-		expect(body).toMatch(/<img src="[^"]*clans[^"]*"[^>]*>Genre <\/h2>/);
-		expect(await icon("Genre", "lan")).toContain("group-icon-saved");
-		expect(await icons()).toEqual([["Genre", "lan"]]);
-		expect(await icon("Genre", "")).toContain("group-icon-saved");
-		expect(await icons()).toEqual([]);
-	});
-
-	it("refuses an icon that isn't one, or a group that isn't there", async () => {
-		expect(await icon("Genre", "pointer")).toMatch(/^4\d\d /);
-		expect(await icon("Nowhere", "retro")).toMatch(/^4\d\d /);
-		expect(await icons()).toEqual([]);
-	});
-
-	it("keeps the icon of a group that is renamed, unless the other group has one", async () => {
-		await icon("Into", "retro");
-		await rename("Into", "Era");
-		expect(await icons()).toEqual([["Era", "retro"]]);
-		await rename("Era", "era");
-		expect(await rows("SELECT count(*) FROM group_icons")).toEqual([1]);
-		await icon("Genre", "genre");
-		await rename("era", "Genre");
-		expect(await icons()).toEqual([["Genre", "genre"]]);
 	});
 });
 

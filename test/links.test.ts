@@ -152,6 +152,26 @@ describe("sorting links", () => {
 		expect(groups).toEqual(isOwn ? [] : [{ url, name: text, neverOpened: true }]);
 	});
 
+	it.each([
+		["Tin Lantern Forums", "Official Tin Lantern Discord Server", true],
+		["The Tin Lantern Community", "Tin Lantern Discord", true],
+		["Tin Lantern Forums", "Tin Lantern Tin Lantern Discord", true],
+		["TinOldLantern", "Discord TOL Discord", true],
+		["Tin Old Lantern", "Join the TOL Discord", true],
+		["Tin Lantern Forums", "Lantern Discord", false],
+		["Tin Lantern Forums", "Tin Lantern Fans Discord", false],
+		["Tin Lantern", "TL Discord", false],
+		// Nothing but everyday words is left without them.
+		["The Forum", "Marmor Discord", false],
+	])("knows its own chat by a short name of %s: %s", async (name, text, isOwn) => {
+		const link = page(`<a href="https://discord.gg/AbC12">${text}</a>`);
+		const look = (address: string) =>
+			sortLinks({ url: new URL(address), text: link }, { url: new URL(address), name });
+		expect((await look("https://tin.example/")).own).toHaveLength(isOwn ? 1 : 0);
+		// Members post on a site that many share, so the full name is needed there.
+		expect((await look("https://lemmy.example/c/tin")).own).toEqual([]);
+	});
+
 	it("doesn't guess which of several chats is its own", async () => {
 		const other = '<a href="https://discord.gg/other">Marmor Parade</a>';
 		const first = '<a href="https://discord.gg/one"><i></i></a>';

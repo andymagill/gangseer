@@ -518,6 +518,21 @@ describe("after a problem", () => {
 		expect(opened()).toHaveLength(2);
 	});
 
+	it("a page that was too busy is read again after each rest, and uses up nothing", async () => {
+		await addSource(1, { pages_per_lane: 1, repeat_days: 99 });
+		answers[`${home}/list`] = () => new Response(null, { status: 429 });
+		await crawl();
+		expect(await lane()).toMatchObject({ next_url: `${home}/list`, pages: 0 });
+		await crawl(today + 1);
+		expect(opened()).toHaveLength(2);
+		addPages(1);
+		await crawl(today + 3);
+		expect(await finds()).toHaveLength(1);
+		expect(await lane()).toMatchObject({ next_url: null });
+		await crawl(today + 4);
+		expect(opened()).toHaveLength(3);
+	});
+
 	it("nothing on a site that the address now leads to is opened", async () => {
 		await addSource(1);
 		answers[`${home}/list`] = redirectTo("https://elsewhere.example/list");

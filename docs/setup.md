@@ -331,7 +331,7 @@ Nothing is read until you do all of this:
 | `address` | The first page of a lane. `{phrase}` and `{language}` stand for those of the lane, and can be left out. In the path, a phrase such as `teapots/purple` leads to a page several levels down. After a `?`, its slash is part of the search. Don't put a key in it. |
 | `reader`, `options` | How to read its pages. See below. |
 | `requests_per_day` | The most requests in a day (UTC), for all its lanes together, at least 2. Reading `robots.txt` and following a redirect count too. A lane that is stopped by the limit goes on another day. |
-| `pages_per_lane` | The most pages of one lane before it is finished. Pages that fail count too. |
+| `pages_per_lane` | The most pages of one lane before it is finished. Pages that fail count too, unless the site was too busy to answer. |
 | `repeat_days` | Days before a finished lane starts again |
 
 | Reader | Reads | Options, all of them optional |

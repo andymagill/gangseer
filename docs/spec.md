@@ -176,7 +176,7 @@ On a slow schedule, the crawler opens the front pages of approved communities to
 Many groups are in more than one place, such as a forum with a Discord and a Telegram chat. They get one listing with several addresses.
 
 - Places are joined only when a page of the group itself links to the other place as its own. The crawler checks that, and no person has to. A matching name proves nothing.
-- It has to be clear that a link leads to a place of theirs. It counts when it names the community and nobody else, when it is the only invitation on its platform and doesn't say whose it is, or when it leads to a wiki on their own domain. On a site that many share, and for a community on a Lemmy server, only a link with the name of the community counts.
+- It has to be clear that a link leads to a place of theirs. It counts when it names the community and nobody else, when it is the only invitation on its platform and doesn't say whose it is, or when it leads to a wiki on their own domain. The name counts without words such as "Forums" too, and so do its initials, if there are at least three. On a site that many share, and for a community on a Lemmy server, only a link with the full name of the community counts.
 - Closed platforms are never opened, so the link has to be on another page of the group.
 - A find with the address of such a place leaves the review queue by itself. Discovery and the suggestion form don't add one either. Communities that linked to it count as linking to the listing.
 - When the page no longer says that a place is theirs, the listing lets go of it, and the find waits again. A page without any link changes nothing, because it may just need scripts.

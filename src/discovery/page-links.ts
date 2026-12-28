@@ -131,11 +131,27 @@ function isEveryday(text: string): boolean {
 		.every((word) => word === "" || /^\d+$/.test(word) || everydayWords.has(word));
 }
 
-/** Whether a link names the community and nobody else, such as "The Tin Lantern Discord". */
-function namesOnly(text: string, community: string): boolean {
-	const name = plain(community);
-	const words = ` ${plain(text)} `;
-	return name !== "" && words.includes(` ${name} `) && isEveryday(words.replace(` ${name} `, " "));
+const isDistinct = (word: string): boolean => !everydayWords.has(word);
+
+/**
+ * The short names that a community goes by on its own pages: without what only says that it is a
+ * forum, such as "Tin Lantern" for "Tin Lantern Forums", and its initials, such as "TLF".
+ */
+function shortNames(community: string): Array<string> {
+	const words = plain(community).split(" ");
+	const first = words.findIndex(isDistinct);
+	const core = first === -1 ? [] : words.slice(first, words.findLastIndex(isDistinct) + 1);
+	// Words that are written together have a capital letter each, such as "TinLanternForum".
+	const initials = community.match(/\p{Lu}(?=\p{Ll})|(?<=\p{Ll})\p{Lu}|(?<!\p{L})\p{Lu}/gu) ?? [];
+	return [core.join(" "), ...(initials.length < 3 ? [] : [plain(initials.join(""))])];
+}
+
+/** Whether a link has one of these names and no other, such as "The Tin Lantern Discord". */
+function namesOnly(text: string, names: Array<string>): boolean {
+	return names.some((name) => {
+		const parts = ` ${plain(text).replaceAll(" ", "  ")} `.split(` ${name.replaceAll(" ", "  ")} `);
+		return name !== "" && parts.length > 1 && parts.every((part) => isEveryday(part));
+	});
 }
 
 /** True when nobody else has a place on the site, going by an address such as "/forum/". */
@@ -187,13 +203,13 @@ type PlatformGroups = Map<
  */
 function sortPlatform(
 	groups: PlatformGroups,
-	community: string,
+	names: Array<string>,
 	isOnSharedSite: boolean,
 ): SortedLinks {
 	const all = [...groups].map(([url, group]) => ({
 		...group,
 		url,
-		isNamed: group.texts.some((text) => namesOnly(text, community)),
+		isNamed: group.texts.some((text) => namesOnly(text, names)),
 		isNameless: group.texts.every((text) => isEveryday(text)),
 	}));
 	const named = all.filter(({ isNamed }) => isNamed);
@@ -241,7 +257,7 @@ export async function sortLinks(
 				url.hash = "";
 				wikis.push(url.href);
 			}
-		} else if (isOnLemmy(url) && namesOnly(text, community.name)) {
+		} else if (isOnLemmy(url) && namesOnly(text, [plain(community.name)])) {
 			// Any domain can have such an address, so it has to say whose it is.
 			url.hash = "";
 			onLemmy.set(addressKey(url.href) ?? url.href, { url: url.href, kind: "other" });
@@ -263,8 +279,10 @@ export async function sortLinks(
 		}
 	}
 	const isOnSharedSite = sharedFolder(addressKey(community.url.href) ?? "") !== undefined;
+	// Members post there too, so a short name could be about something else.
+	const names = [plain(community.name), ...(isOnSharedSite ? [] : shortNames(community.name))];
 	const sorted = [...platforms.values()].map((groups) =>
-		sortPlatform(groups, community.name, isOnSharedSite),
+		sortPlatform(groups, names, isOnSharedSite),
 	);
 	const [wiki] = wikis.toSorted((a, b) => a.length - b.length);
 	return {

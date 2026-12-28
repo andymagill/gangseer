@@ -212,7 +212,10 @@ export const laneErrands: ErrandKind = {
 				return undefined;
 			}
 			await saveSourceProblem(db, lane.sourceId, problem, today);
-			if (more && !lasting.has(problem)) {
+			if (problem === "busy") {
+				// The page was never read, so the lane goes on with it once the source has had its rest.
+				await continueLane(db, lane.id, errand.url, pages - 1);
+			} else if (more && !lasting.has(problem)) {
 				await continueLane(db, lane.id, errand.url, pages);
 			}
 			return undefined;

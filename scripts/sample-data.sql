@@ -41,6 +41,10 @@ FROM (VALUES
 );
 
 UPDATE communities SET founded_year = 1988 + id % 100 * 2 WHERE id > 10000 AND id % 3 > 0;
+-- What some sites count themselves: posts and people, or only one of them.
+UPDATE communities SET last_checked_at = unixepoch(), lately_days = 30, lately_posts = 412, lately_people = 38
+	WHERE id = 10007;
+UPDATE communities SET last_checked_at = unixepoch(), lately_days = 30, lately_people = 67 WHERE id = 10008;
 
 -- 40 first words, 25 second words and 10 endings make 10,000 names.
 WITH RECURSIVE

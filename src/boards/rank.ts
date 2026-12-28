@@ -1,8 +1,8 @@
 import { countLinksTo, foundedYear } from "../communities/community.ts";
 import { findReadings } from "../communities/history.ts";
 import { shown } from "../communities/query.ts";
-import type { Reading } from "../communities/readings.ts";
-import { recentAverage, totalHeldUntil, upToCheck } from "../communities/readings.ts";
+import type { Lately, Reading } from "../communities/readings.ts";
+import { recentPosts, totalHeldUntil, upToCheck } from "../communities/readings.ts";
 import { calculateSignals, findStatus } from "../communities/signals.ts";
 import { ownSource } from "../details/listings.ts";
 import type { BoardSettings, StatusSettings } from "../settings.ts";
@@ -17,7 +17,7 @@ const atOnce = 500;
 /** A jump matters for as long as its week can be among those that are compared, in days. */
 const jumpMattersFor = 63;
 
-interface Listing {
+interface Listing extends Omit<Lately, "lately_people"> {
 	id: number;
 	members: number | null;
 	posts_total: number | null;
@@ -84,7 +84,7 @@ function workOut(
 	today: number,
 ) {
 	const heldUntil = totalHeldUntil(listing);
-	const average = recentAverage(readings, heldUntil, today);
+	const average = recentPosts(listing, readings, today);
 	const signals = calculateSignals(listing, readings, average);
 	const jump = findJump(
 		postsByWeek(upToCheck(readings, heldUntil)),
@@ -215,6 +215,7 @@ export async function rankCommunities(db: D1Database, today: number): Promise<vo
 	const { results: listings } = await db
 		.prepare(
 			`SELECT communities.id, members, posts_total, last_post_day, last_checked_at,
+				lately_days, lately_posts,
 				${foundedYear} AS founded_year, coalesce(founded_source_id = ${ownSource}, 0) AS year_from_site,
 				board_numbers.founded_year AS year_before, posts_hold, founded_hold
 			FROM communities LEFT JOIN board_numbers ON community_id = communities.id

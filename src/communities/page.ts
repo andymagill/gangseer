@@ -25,7 +25,6 @@ import {
 	nameOf,
 	needsMoreFonts,
 	plural,
-	rate,
 	regionNames,
 	worldwide,
 	wholeNumber,
@@ -56,17 +55,33 @@ function activity(community: Community, today: number): Html {
 	if (community.reading !== "taken") {
 		return html`<div class="activity">${readingLine(community.reading)}</div>`;
 	}
-	const { postsPerDay, last_post_day: lastPostDay } = community;
+	const { average, people, last_post_day: lastPostDay } = community;
 	return html`<div class="activity">
 		${
-			postsPerDay === null
-				? html`<p>Posts a day: <strong>Unknown</strong></p>`
-				: html`<p><strong class="number">${rate(postsPerDay)}</strong> posts a day</p>
-						${activityBar(postsPerDay)}`
+			average !== null &&
+			html`<p>
+					<strong class="number">${wholeNumber.format(average.posts)}</strong>
+					${average.posts === 1 ? "post" : "posts"} in
+					${plural(average.last - average.first, "day", "days")}
+				</p>
+				${activityBar(average.postsPerDay)}`
 		}
-		<p class="quiet">
-			Last post: ${lastPostDay === null ? "Unknown" : daysAgo(today - lastPostDay)}
-		</p>
+		${
+			average === null &&
+			people !== null &&
+			html`<p>
+				<strong class="number">${wholeNumber.format(people.count)}</strong>
+				${people.count === 1 ? "person" : "people"} took part in
+				${plural(people.days, "day", "days")}
+			</p>`
+		}
+		${lastPostDay !== null && html`<p class="quiet">Last post: ${daysAgo(today - lastPostDay)}</p>`}
+		${
+			average === null &&
+			people === null &&
+			lastPostDay === null &&
+			html`<p>We can't see how busy it is yet.</p>`
+		}
 		${statusLine(community.status)}
 	</div>`;
 }
@@ -85,7 +100,7 @@ ${front}
 <h3${needsMoreFonts(community.name) && html` class="other-script"`}${community.language !== null && html` lang="${community.language}"`}><a href="${communityAddress(community.slug ?? community.id)}">${name}</a></h3>
 ${community.summary !== null && html`<p dir="auto">${community.summary}</p>`}
 ${tagChips(community)}
-<p class="quiet">${details.join(", ")}</p>
+${details.length > 0 && html`<p class="quiet">${details.join(", ")}</p>`}
 </div>
 ${numbers}
 </li>`;
@@ -93,12 +108,8 @@ ${numbers}
 
 function row(community: Community, today: number): Html {
 	const details = describe(community);
-	if (community.reading === "taken") {
-		details.push(
-			community.members === null
-				? "Members unknown"
-				: plural(community.members, "member", "members"),
-		);
+	if (community.reading === "taken" && community.members !== null) {
+		details.push(plural(community.members, "member", "members"));
 	}
 	const icon = html`<span class="slot"
 		><img src="${iconFor(community)}" alt="" width="48" height="48"

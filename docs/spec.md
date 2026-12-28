@@ -284,7 +284,8 @@ A status label sums these up:
 | Dormant | No new post for a long time |
 | Archived | No new post for so long that it is probably only there to read |
 
-- A signal is not yet known until there are enough readings, close enough together, to show it. Nor is it known when deleted posts made the total fall during the time it covers.
+- Lists show how many posts there were in how many days. That is the count of the site itself where it has one for about a month, and otherwise the growth of its post total between our readings. It is never projected to a longer time.
+- A signal is left out until there are enough readings, close enough together, to show it. Nor is it shown when deleted posts made the total fall during the time it covers.
 - A listing shows no status until one is known. None is known when the latest check is too old, when a private threshold is missing, or when the readings fit more than one.
 - The latest visible post isn't trusted when the total rose after it, because the total also counts hidden sections.
 - Signals are worked out when a page is built. The code that does so is in `src/communities/signals.ts` and doesn't read the database.

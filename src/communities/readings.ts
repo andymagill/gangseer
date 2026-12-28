@@ -14,11 +14,27 @@ export interface Reading {
 	posts_total: number;
 }
 
-/** Average posts a day, and the days it covers. */
+/** New posts, and the days in which they came. */
 export interface Average {
+	posts: number;
 	postsPerDay: number;
 	first: number;
 	last: number;
+	/** Whether the site counts them itself. Otherwise they are the growth of its post total. */
+	bySite: boolean;
+}
+
+/** What a site itself counts for the last few weeks, as of the latest check. */
+export interface Lately {
+	lately_days: number | null;
+	lately_posts: number | null;
+	lately_people: number | null;
+}
+
+/** Who took part in the last days, as the site itself counts them. */
+export interface People {
+	count: number;
+	days: number;
 }
 
 export interface Week {
@@ -50,7 +66,7 @@ export function upToCheck(readings: Array<Reading>, checkedAt: number | null): A
 	return last !== undefined && day > last.day ? [...readings, { ...last, day }] : readings;
 }
 
-/** Average posts a day over some readings, oldest first. Null when they can't show it. */
+/** The posts between the first and the last of some readings. Null when they can't show it. */
 function averagePosts(readings: Array<Reading>): Average | null {
 	const start = readings[0];
 	const end = readings.at(-1);
@@ -60,21 +76,59 @@ function averagePosts(readings: Array<Reading>): Average | null {
 	const posts = end.posts_total - start.posts_total;
 	// A falling total means posts were deleted, which says nothing about how busy it is.
 	return end.day > start.day && posts >= 0
-		? { postsPerDay: posts / (end.day - start.day), first: start.day, last: end.day }
+		? {
+				posts,
+				postsPerDay: posts / (end.day - start.day),
+				first: start.day,
+				last: end.day,
+				bySite: false,
+			}
 		: null;
 }
 
 /**
- * Average posts a day over roughly the last month. It starts from the total at the start of the
- * month, which can come from an earlier reading.
+ * The growth of the post total over roughly the last month. It starts from the total at the start
+ * of the month, which can come from an earlier reading.
  */
-export function recentAverage(
+function recentGrowth(
 	readings: Array<Reading>,
 	checkedAt: number | null,
 	today: number,
 ): Average | null {
 	const start = readings.findLastIndex(({ day }) => day <= today - averageDays);
 	return averagePosts(upToCheck(readings.slice(Math.max(start, 0)), checkedAt));
+}
+
+/** A site's own counts are for the days before the latest check, so they get old. */
+function lastDay(checkedAt: number | null, today: number): number | null {
+	const day = Math.floor((checkedAt ?? 0) / 86_400);
+	return today - day <= averageDays ? day : null;
+}
+
+export function recentPeople(
+	community: Lately & { last_checked_at: number | null },
+	today: number,
+): People | null {
+	const { lately_days: days, lately_people: count, last_checked_at: checkedAt } = community;
+	return days === null || count === null || lastDay(checkedAt, today) === null
+		? null
+		: { count, days };
+}
+
+/** The posts of roughly the last month: what the site itself counts, or else what our readings show. */
+export function recentPosts(
+	community: Omit<Lately, "lately_people"> & {
+		posts_total: number | null;
+		last_checked_at: number | null;
+	},
+	readings: Array<Reading>,
+	today: number,
+): Average | null {
+	const { lately_days: days, lately_posts: posts, last_checked_at: checkedAt } = community;
+	const last = lastDay(checkedAt, today);
+	return days !== null && posts !== null && last !== null
+		? { posts, postsPerDay: posts / days, first: last - days, last, bySite: true }
+		: recentGrowth(readings, totalHeldUntil(community), today);
 }
 
 /** The post total on a day, assuming an even pace between the readings around it. */

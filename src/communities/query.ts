@@ -4,7 +4,8 @@ import { findCredits } from "./credits.ts";
 import type { Filters, Sort } from "./filters.ts";
 import { attachedPlatforms, platformOf } from "./platforms.ts";
 import { findReadings } from "./history.ts";
-import { recentAverage, totalHeldUntil } from "./readings.ts";
+import type { Average, Lately, People } from "./readings.ts";
+import { recentPeople, recentPosts } from "./readings.ts";
 import { matches, matchOrder, matchValues, readSearch } from "./search.ts";
 import type { Status } from "./signals.ts";
 import type { TagName } from "./topics.ts";
@@ -40,8 +41,10 @@ export interface Community {
 	region: string | null;
 	members: number | null;
 	last_post_day: number | null;
-	/** Null until there are two readings to compare. */
-	postsPerDay: number | null;
+	/** Null while neither the site nor our readings show them. */
+	average: Average | null;
+	/** Null on most sites. */
+	people: People | null;
 	/** Null when it is not yet known. Then none is shown. */
 	status: Status | null;
 	reading: Reading;
@@ -132,7 +135,8 @@ export async function findCommunities(
 		.prepare(
 			`${search === undefined ? "" : `WITH ${matches}`}
 			SELECT id, slug, url, name, summary, language, region, members, last_post_day,
-				posts_total, last_checked_at, ${readingState} AS reading, count(*) OVER () AS total
+				posts_total, last_checked_at, lately_days, lately_posts, lately_people,
+				${readingState} AS reading, count(*) OVER () AS total
 			FROM communities ${search === undefined ? "" : "JOIN matches ON match_id = id"}
 			WHERE ${where}
 			ORDER BY ${orders[filters.sort]} LIMIT ? OFFSET ?`,
@@ -144,11 +148,12 @@ export async function findCommunities(
 			(filters.page - 1) * pageSize,
 		)
 		.all<
-			Omit<Community, "postsPerDay" | "status" | "tags"> & {
-				posts_total: number | null;
-				last_checked_at: number | null;
-				total: number;
-			}
+			Omit<Community, "average" | "people" | "status" | "tags"> &
+				Lately & {
+					posts_total: number | null;
+					last_checked_at: number | null;
+					total: number;
+				}
 		>();
 	const [{ results }, settings] = await Promise.all([found, readStatusSettings(db)]);
 
@@ -164,13 +169,22 @@ export async function findCommunities(
 	return {
 		total: results[0]?.total ?? 0,
 		communities: results.map((row) => {
-			const { total: _, posts_total: __, last_checked_at: checkedAt, ...community } = row;
+			const {
+				total: _,
+				posts_total: __,
+				lately_posts: ___,
+				lately_days: ____,
+				lately_people: _____,
+				last_checked_at: checkedAt,
+				...community
+			} = row;
 			const own = readings.get(row.id) ?? [];
-			const average = recentAverage(own, totalHeldUntil(row), today);
+			const average = recentPosts(row, own, today);
 			return {
 				...community,
 				tags: tags.get(row.id) ?? [],
-				postsPerDay: average?.postsPerDay ?? null,
+				average,
+				people: recentPeople(row, today),
 				status: findStatus(calculateSignals(row, own, average), checkedAt, today, settings),
 			};
 		}),

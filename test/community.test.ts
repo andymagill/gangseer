@@ -92,7 +92,13 @@ describe("community address", () => {
 describe("community details", () => {
 	it("averages the posts and says which days it used", async () => {
 		const community = await findCommunity(db, 1, today);
-		expect(community?.average).toEqual({ postsPerDay: 30, first: today - 20, last: today });
+		expect(community?.average).toEqual({
+			posts: 600,
+			postsPerDay: 30,
+			first: today - 20,
+			last: today,
+			bySite: false,
+		});
 	});
 
 	it("leaves out links whose source may not be shown", async () => {
@@ -174,6 +180,7 @@ describe("community page", () => {
 		last_post_day: null,
 		last_checked_at: null,
 		average: null,
+		people: null,
 		links: [],
 		games: [],
 		tags: [],
@@ -196,14 +203,14 @@ describe("community page", () => {
 		expect(body).toContain(">3 days ago</strong>");
 		// Last post, members and total posts.
 		expect(body.match(/Its own site, read 2 hours ago/g)).toHaveLength(3);
-		expect(body).toContain("Not found on its site, checked 2 hours ago");
-		expect(body).toContain("Our average from its post totals, ");
+		expect(body).toContain("Not found on its site: members online.");
+		expect(body).toContain("How much its post total grew, ");
 		expect(body).toContain("Links from the Open list");
 	});
 
 	it("shows the founding year only when it is known", () => {
 		expect(communityPage({ ...community, founded_year: 1999 }, now)).toContain(
-			"Region unknown, Founded in 1999",
+			'<p class="quiet">Founded in 1999</p>',
 		);
 		expect(communityPage(community, now)).not.toContain("Founded");
 	});
@@ -220,12 +227,23 @@ describe("community page", () => {
 		});
 	});
 
-	it("says when a number is unknown", () => {
-		const body = communityPage(community, now);
-		expect(body.match(/>Unknown<\/strong>/g)).toHaveLength(5);
-		expect(body).toContain("Language unknown, Region unknown");
+	it("names what its site doesn't show in one line", () => {
+		const body = communityPage({ ...community, last_checked_at: now, members: 0 }, now);
+		expect(body).toContain("Not found on its site: last post, posts in total, members online.");
+		expect(body).not.toMatch(/unknown|not yet known/i);
 		expect(body).toContain("There aren't enough readings for a weekly chart yet.");
 		expect(body).not.toContain("<svg");
+	});
+
+	it("says who counted the recent posts", () => {
+		const average = { posts: 201, postsPerDay: 6.7, first: 70, last: 100, bySite: true };
+		const people = { count: 21, days: 30 };
+		const own = communityPage({ ...community, last_checked_at: now, average, people }, now);
+		expect(own).toContain("201 in 30 days");
+		expect(own).toContain("21 in 30 days");
+		expect(own).toContain("Counted by its own site, read less than an hour ago");
+		const ours = communityPage({ ...community, average: { ...average, bySite: false } }, now);
+		expect(ours).toContain("How much its post total grew, Mar 12 \u2013 Apr 11, 1970");
 	});
 
 	it.each([
@@ -236,7 +254,7 @@ describe("community page", () => {
 		(reading, line) => {
 			const body = communityPage({ ...community, reading }, now);
 			expect(body.split(line)).toHaveLength(2);
-			for (const text of [">Unknown<", "ot yet known", "Posts a day", 'id="signals"']) {
+			for (const text of [">Unknown<", "ot yet known", "Recent posts", 'id="signals"']) {
 				expect(body).not.toContain(text);
 			}
 			const linked = communityPage({ ...community, reading, reach: 2 }, now);

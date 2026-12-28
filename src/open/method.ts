@@ -55,11 +55,18 @@ export function methodPage(): string {
 
 			<h2 id="numbers">What the numbers mean</h2>
 			<dl class="terms">
-				<dt>Posts a day</dt>
+				<dt>Recent posts</dt>
 				<dd>
-					The average over roughly the last month, from the change in the post total. It needs at
-					least two readings. The bar beside it isn't drawn to an even scale: each step up takes
-					many more posts than the one before, so that small groups still show a bar.
+					How many posts there were in how many days. Some sites count the last month themselves,
+					and then we show their number. For the others, it is how much the post total grew between
+					our readings, which can be only a few days at first. The bar shows the posts a day. It
+					isn't drawn to an even scale: each step up takes many more posts than the one before, so
+					that small groups still show a bar.
+				</dd>
+				<dt>People taking part</dt>
+				<dd>
+					Who did more than read in the last month, as the site counts them. That can include people
+					who only liked a post or voted. Few sites show this.
 				</dd>
 				<dt>Last post</dt>
 				<dd>
@@ -86,7 +93,7 @@ export function methodPage(): string {
 				</dd>
 			</dl>
 			<p>
-				To judge whether a place is alive, start with posts a day and the last post. Members and
+				To judge whether a place is alive, start with the recent posts and the last one. Members and
 				total posts say more about its past. The page of each community says where a number came
 				from and how old it is.
 			</p>
@@ -129,11 +136,11 @@ export function methodPage(): string {
 				<dd>No new post for so long that it is probably only there to read.</dd>
 			</dl>
 			<p>
-				A signal is "not yet known" until we have enough readings, which takes about nine weeks for
-				most of them. It is also not known when posts were deleted. A listing shows no status until
-				one is known, which takes as long for most. It also shows none when our last visit was too
-				long ago, or when the readings fit more than one answer. The exact limits between one status
-				and the next are private, so that they are harder to game.
+				A signal is left out until we have enough readings, which takes about nine weeks for most of
+				them. It is also left out when posts were deleted. A listing shows no status until one is
+				known, which takes as long for most. It also shows none when our last visit was too long
+				ago, or when the readings fit more than one answer. The exact limits between one status and
+				the next are private, so that they are harder to game.
 			</p>
 
 			<h2 id="boards">Leaderboards</h2>
@@ -200,11 +207,11 @@ export function methodPage(): string {
 				each tag is opened in a day. The count doesn't say who opened it.
 			</p>
 
-			<h2 id="unknown">Why a number can be unknown</h2>
+			<h2 id="unknown">Why a number can be missing</h2>
 			<p>
-				Unknown never means zero. It means that the site doesn't show the number, shows it only
-				rounded, or hasn't been read yet. Posts a day is also unknown when the post total went down,
-				because that means posts were deleted. We leave the gap open and don't guess.
+				A missing number never means zero. It means that the site doesn't show the number, shows it
+				only rounded, or hasn't been read yet. Recent posts are also missing when the post total
+				went down, because that means posts were deleted. We leave a number out and don't guess.
 			</p>
 			<p>Chat servers and other closed platforms aren't measured at all. We only link to them.</p>
 

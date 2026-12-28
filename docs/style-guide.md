@@ -9,7 +9,7 @@ Gangseer looks like a 16-bit arcade game set on a city street. The mood is a lit
 1. **The list comes first.** The street sets the mood in the header. Below it, pages are plain panels that are quick to scan.
 2. **Pixels stay square.** Show pixel art at two or three times its size, never in between, with `image-rendering: pixelated`.
 3. **Pixel lettering is for short text.** Names, numbers, headings and buttons use it. Sentences never do.
-4. **Unknown is a real answer.** A missing number says "Unknown". It is never left out, guessed or shown as zero. The one exception is a community without a first reading: one line says so, in place of all its numbers.
+4. **Show what is known.** An unknown number takes no room, and is never guessed or shown as zero. The page of a community names what its site doesn't show, in one line below the stats. One without a first reading has a line that says so, in place of all its numbers.
 5. **Color never works alone.** Every bar has its number, and every status has its word.
 
 ## Logo
@@ -72,13 +72,13 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 
 **Field.** Built like a panel, with the edge reversed so that it looks sunken. Its label is always visible above it. When something is wrong, the reason sits between the label and the field and starts with "Not sent."
 
-**Activity bar.** A fighting game health bar that shows posts a day. The number sits above it and the time of the last post below it. The scale is logarithmic, so small groups still show a bar. Hide the bar from screen readers, because the number already says it.
+**Activity bar.** A fighting game health bar that shows posts a day. The number of posts and their days sit above it and the time of the last post below it. The scale is logarithmic, so small groups still show a bar. Hide the bar from screen readers, because the number already says it.
 
 **Rank.** On a leaderboard, a sunken box with the rank takes the place of the icon. The number is a link to what the board measures. The first three have the color of a chosen option. The number that the rank goes by is beside it, never a score.
 
 **Weekly chart.** One bar for each of the last eight weeks, in the activity bar's colors, with the number above it. The scale starts at zero. A week that the readings can't show gets a question mark and no bar.
 
-**Stat.** A sunken box with a label, the number, and a line that says where the number came from and how old it is. When a number is unknown, the line says why.
+**Stat.** A sunken box with a label, the number, and a line that says where the number came from and how old it is.
 
 **No reading yet.** Before the first reading, "New here. First reading soon." takes the place of the stats, the signals and the status. Reach needs no reading, so it still shows when another community links there. If no visit is planned, or the site turned the crawler away, it says "No readings yet." instead. Never promise a reading that isn't coming.
 
@@ -88,7 +88,7 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 
 **Community row.** An icon for its most telling tag, or a coin, then the name, one sentence, the tags, and the language and region. The activity bar sits on the right, or below on a phone.
 
-**Rows or cards.** The switch at the top right of a list shows its communities as rows, which come first, or as game cartridges. A cartridge has the icon and the name on its plate, then the tags, the posts a day and the status. The rest is only in the row. The whole cartridge opens the community's page, except for the tags. Second-hand groups have posters as their cards, and as rows they sit on a plain panel. Leaderboards are always rows, because their order matters. The choice stays on the visitor's device, and without a script there are only rows.
+**Rows or cards.** The switch at the top right of a list shows its communities as rows, which come first, or as game cartridges. A cartridge has the icon and the name on its plate, then the tags, the recent posts and the status. The rest is only in the row. The whole cartridge opens the community's page, except for the tags. Second-hand groups have posters as their cards, and as rows they sit on a plain panel. Leaderboards are always rows, because their order matters. The choice stays on the visitor's device, and without a script there are only rows.
 
 **Search.** The box, its menus and one button share a row above the list, and what is picked works when the button is pressed. Where the row is too narrow, the menus sit side by side below the box. A menu has its own name as the first choice, so it needs no label above it.
 

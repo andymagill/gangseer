@@ -1,7 +1,7 @@
 import { isMerged } from "../communities/merged.ts";
 import type { Settings } from "../settings.ts";
 import type { Problem } from "./fetch.ts";
-import type { Software } from "./forums.ts";
+import type { Counts, Software } from "./forums.ts";
 
 export const secondsPerDay = 86_400;
 
@@ -13,12 +13,8 @@ export interface DueCheck {
 }
 
 /** What a finished check found. Missing numbers are left out. */
-export interface Reading {
+export interface Reading extends Counts {
 	software: Software;
-	posts?: number;
-	members?: number;
-	online?: number;
-	lastPostAt?: number;
 	newTopics?: number;
 }
 
@@ -134,9 +130,21 @@ export async function saveReading(
 		db
 			.prepare(
 				`UPDATE communities SET software = ?2, members = ?3, posts_total = ?4, online = ?5,
-				last_post_day = ?6, last_checked_at = ?7 WHERE id = ?1`,
+				last_post_day = ?6, last_checked_at = ?7, lately_days = ?8, lately_posts = ?9,
+				lately_people = ?10 WHERE id = ?1`,
 			)
-			.bind(id, reading.software, members, posts, reading.online ?? null, lastPostDay, now),
+			.bind(
+				id,
+				reading.software,
+				members,
+				posts,
+				reading.online ?? null,
+				lastPostDay,
+				now,
+				reading.lately?.days ?? null,
+				reading.lately?.posts ?? null,
+				reading.lately?.people ?? null,
+			),
 	];
 	const hasCounts = posts !== null || members !== null || newTopics !== null;
 	// The number online differs at every check, so by itself it is not worth a row.

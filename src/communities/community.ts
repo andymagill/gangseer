@@ -5,8 +5,8 @@ import { findReadings } from "./history.ts";
 import { platformOf } from "./platforms.ts";
 import type { Community } from "./query.ts";
 import { readingState, shown } from "./query.ts";
-import type { Average, Week } from "./readings.ts";
-import { recentAverage, totalHeldUntil, weeklyPosts } from "./readings.ts";
+import type { Average, Lately, Week } from "./readings.ts";
+import { recentPeople, recentPosts, totalHeldUntil, weeklyPosts } from "./readings.ts";
 import type { SecondHandGroup } from "./second-hand.ts";
 import { findMentionedBy } from "./second-hand.ts";
 import type { Signals } from "./signals.ts";
@@ -91,24 +91,27 @@ export async function findCommunity(
 	const community = await db
 		.prepare(
 			`SELECT id, slug, url, name, summary, language, region, members, posts_total, online,
-				last_post_day, last_checked_at, ${readingState} AS reading,
+				last_post_day, last_checked_at, lately_days, lately_posts, lately_people,
+				${readingState} AS reading,
 				${foundedYear} AS founded_year
 			FROM communities WHERE id = ? AND ${shown}`,
 		)
 		.bind(id)
 		.first<
-			Omit<
-				CommunityDetails,
-				| keyof Topics
-				| "links"
-				| "mentioned"
-				| "credits"
-				| "average"
-				| "weeks"
-				| "signals"
-				| "reach"
-				| "status"
-			>
+			Lately &
+				Omit<
+					CommunityDetails,
+					| "people"
+					| keyof Topics
+					| "links"
+					| "mentioned"
+					| "credits"
+					| "average"
+					| "weeks"
+					| "signals"
+					| "reach"
+					| "status"
+				>
 		>();
 	if (community === null) {
 		return null;
@@ -130,10 +133,11 @@ export async function findCommunity(
 	});
 	const readings = history.get(id) ?? [];
 	const heldUntil = totalHeldUntil(community);
-	const average = recentAverage(readings, heldUntil, today);
+	const average = recentPosts(community, readings, today);
 	const signals = calculateSignals(community, readings, average);
 	return {
 		...community,
+		people: recentPeople(community, today),
 		links,
 		...topics,
 		mentioned,

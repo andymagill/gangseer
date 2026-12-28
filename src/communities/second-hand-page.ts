@@ -11,6 +11,7 @@ import type { SecondHandDetails } from "./second-hand.ts";
 /** The page of a group that we only know from mentions. It never shows numbers or a status. */
 export function secondHandPage(group: SecondHandDetails, today: number): string {
 	const { name, summary, language, url, mentions } = group;
+	const facts = describe(group);
 	const host = url === null ? null : webHost(url);
 	const names = mentions.map((mention) => mention.name);
 	return layout({
@@ -30,7 +31,7 @@ export function secondHandPage(group: SecondHandDetails, today: number): string 
 						</h1>
 						<p><strong>Second-hand: we have not seen this group ourselves</strong></p>
 						${summary !== null && html`<p class="summary" dir="auto">${summary}</p>`}
-						<p>${describe(group).join(", ")}</p>
+						${facts.length > 0 && html`<p>${facts.join(", ")}</p>`}
 						${host === null && html`<p>We don't have a link to it.</p>`}
 					</div>
 					${

@@ -171,6 +171,7 @@ On a slow schedule, the crawler opens the front pages of approved communities to
 - Shops, share buttons, social networks, makers of forum software, paid links and links that members posted are left out. So are the pages of single people, addresses that only lead on to another one, and pages for signing in, status, rules or contact.
 - What stands below a heading such as "Sponsors", or in a part of the page with that name, is left out as well. Partners and affiliates stay, because groups that link to each other often use these words.
 - When a later look finds that a link counts as no group, the lead that it brought in earlier goes, as long as nobody has worked on it and no other community links to it. A link that is only gone from the page changes nothing.
+- When the filters above grow, waiting leads whose address now counts as no group, such as a shop or the page of one person, are rejected within the hour, without waiting for a later look. That is a decision like any other, so it can be undone. One that a person worked on stays.
 - The rest become leads, one for each site. Each lead remembers every approved community that links to it, and the latest day.
 - Chat servers and other closed platforms are never opened. A lead there, or one that refuses the crawler, is marked as a possible second-hand listing, and a person decides.
 - A link to a group that already has a listing, or to one of its places, counts as a mention, which keeps a second-hand group on the site.

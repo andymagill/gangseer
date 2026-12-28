@@ -257,9 +257,8 @@ export const forumEndings = [
 ];
 
 /**
- * A shorter name for a group that is named after its forum, such as "Tin Lantern" for "Tin Lantern
- * Forums". It is only offered, because the forum of a studio or a magazine needs the word. Undefined
- * when the name says no such thing, or nothing else.
+ * The name of a group, for a listing that is named after its forum, such as "Tin Lantern" for "Tin
+ * Lantern Forums". Undefined when the name says no such thing, or nothing else.
  */
 export function groupName(name: string): string | undefined {
 	const shorter = name.replace(forumAtEnd, "").trim();

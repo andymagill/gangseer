@@ -35,6 +35,7 @@ import { nameAfterGroups } from "./communities/group-names.ts";
 import { giveSlugs } from "./communities/slugs.ts";
 import { findTagChoices } from "./communities/tag-choices.ts";
 import { secondHandPage } from "./communities/second-hand-page.ts";
+import { rejectStaleLinks } from "./discovery/stale-links.ts";
 import type { Front, Named } from "./fronts.ts";
 import { findCurrent, findFront, findFrontAddresses, findNamed } from "./fronts.ts";
 import { readReport, report, reportPage } from "./forms/report.ts";
@@ -454,6 +455,7 @@ export default {
 		// First, so that a new listing gets its slug from the shorter name.
 		await nameAfterGroups(env.DB);
 		await giveSlugs(env.DB);
+		await rejectStaleLinks(env.DB);
 		await ctx.exports.Crawler.getByName("crawler").wake();
 	},
 } satisfies ExportedHandler<Env>;

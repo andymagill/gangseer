@@ -1023,13 +1023,6 @@ legend {
 	color: var(--text-quiet);
 }
 
-/* A group of tags with its icon. */
-.group-heading {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-}
-
 .ticks label {
 	display: flex;
 	align-items: center;

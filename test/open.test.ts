@@ -55,7 +55,7 @@ describe("open pages", () => {
 		);
 	});
 
-	// The home page reads the stored tags, which "the home page" below covers.
+	// The home page counts the biggest tags, which "the home page" below covers.
 	const withoutData = [...openAddresses.filter((path) => path !== "/"), "/robots.txt"];
 	it.each(withoutData)("never read the database: %s", async (path) => {
 		const closed = new Proxy(env.DB, {
@@ -198,10 +198,9 @@ describe("the home page", () => {
 		return [...list.matchAll(/<bdi>([^<]+)<\/bdi>/g)].map(([, label = ""]) => label);
 	}
 
-	it("shows the stored tags, and no names, counts or rankings of communities", async () => {
+	it("shows the biggest tags, and no names, counts or rankings of communities", async () => {
 		await db.batch(
 			[
-				"DELETE FROM start_tags",
 				`INSERT INTO tags (tag, label, group_name) VALUES ('retro', 'Retro', 'Focus')
 					ON CONFLICT DO NOTHING`,
 				"INSERT INTO community_tags VALUES (1, 'retro') ON CONFLICT DO NOTHING",

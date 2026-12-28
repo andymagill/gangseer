@@ -43,7 +43,7 @@ import { notFoundPage } from "./open/not-found.ts";
 import { canonical, openPage, siteMap } from "./open/pages.ts";
 import { isReview, review } from "./review/review.ts";
 import { readBoardSettings } from "./settings.ts";
-import { findStartTags, refreshStartTags } from "./start-tags.ts";
+import { findStartTags } from "./start-tags.ts";
 import type { StartTag } from "./starts.ts";
 import { answerCheck, guard } from "./visitors/guard.ts";
 import { readBadgeKey } from "./visitors/keys.ts";
@@ -454,10 +454,6 @@ export default {
 		// First, so that a new listing gets its slug from the shorter name.
 		await nameAfterGroups(env.DB);
 		await giveSlugs(env.DB);
-		// The crawler still wakes when this fails. The home page then shows the tags of an earlier day.
-		await refreshStartTags(env.DB, Math.floor(Date.now() / 86_400_000)).catch((error: unknown) => {
-			console.error("The tags for the home page stay as they were.", error);
-		});
 		await ctx.exports.Crawler.getByName("crawler").wake();
 	},
 } satisfies ExportedHandler<Env>;

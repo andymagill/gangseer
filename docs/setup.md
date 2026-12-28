@@ -37,6 +37,7 @@ Open the address that `npm run dev` prints. No Cloudflare account is needed to r
 | `npm run db:migrate` | Creates the local database, or applies new changes to it |
 | `npm run db:migrate:live` | Applies new changes to the live database. See [Database changes](#database-changes) |
 | `npm run db:sample` | Replaces everything in the local database with 10,000 made-up communities |
+| `npm run source` | Searches the sources for new communities now. See [Searching from your own computer](#searching-from-your-own-computer) |
 | `npm run typecheck` | Checks types |
 | `npm run lint` | Checks types and code quality |
 | `npm test` | Runs the tests: most inside Cloudflare's local runtime, and those for the data file check in Node. The [accessibility checks](#accessibility) are among them. |
@@ -119,7 +120,7 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `looks_per_day` | How many new finds the crawler takes a [first look](#filtering-finds) at in a day. Without it, or with 0, it looks at none. |
 | `filter_enabled` | 1 lets the filter take weak finds out of the queue. Without it, or with 0, the filter only notes its verdicts, which is a trial run. |
 | `filter_active_within_days` | How recent a post or comment has to be to count as recent activity |
-| `filter_min_active` | The fewest recent posts, topics or comments on one page that are enough to keep a find |
+| `filter_min_active` | The fewest recent posts, topics or comments on one page that are enough to keep a find. As many active people are enough too, when its source counted them. |
 | `filter_event_within_days` | How long ago the latest event of an event group can be. A coming event always counts. |
 | `filter_check_percent` | The share, from 1 to 100, of what would be filtered that goes to you anyway, as a check |
 | `sorting_min_sections` | The fewest sections a page must show before [sorting](#sorting-finds) judges it. A game also has to be compared with this many sections that aren't general, such as news, before it can dominate. |
@@ -336,7 +337,7 @@ Nothing is read until you do all of this:
 | Reader | Reads | Options, all of them optional |
 | --- | --- | --- |
 | `links` | A page whose links are the finds | `links` is a CSS selector for the links to take. `matching` is what their addresses start with, where `*` stands for anything and `$` for the end. `next` is a CSS selector for the link to the next page, if it isn't marked `rel="next"`. |
-| `json` | A list in JSON | Each is a path such as `answer.items`. `items` is where the list is, `url` and `name` are where each item has those, `notice` and `terms` are where each has a [credit to show or special terms](#sources-of-data), `number` is where each has a number, such as how many people were active, and `next` is where the address of the next page is. `least` isn't a path but the lowest `number` to take. |
+| `json` | A list in JSON | Each is a path such as `answer.items`. `items` is where the list is, `url` and `name` are where each item has those, `notice` and `terms` are where each has a [credit to show or special terms](#sources-of-data), `number` is where each has a number, such as how many people were active, and `next` is where the address of the next page is. `least` and `days` aren't paths. `least` is the lowest `number` to take. `days` says that the `number` is one of active people, and how many days it covers. It is then kept with the find, and the filter goes by it. |
 
 - Links to the source's own site are never finds, except for groups on a site that many share, such as a server of Lemmy. Pages on another site are never opened.
 - A source with several rows would get several limits, so give each site one row.
@@ -347,8 +348,37 @@ Nothing is read until you do all of this:
   UPDATE discovery_sources SET failures = 0, problem = NULL, retry_day = NULL WHERE source_id = 123;
   ```
 
+- The crawler visits new finds on the same day, up to `looks_per_day`.
 - `lane_weeks` shows what each lane cost and found. In `lanes`, never change `tried_day`, `next_url` or `pages`.
 - For another kind of source, write a reader as described in `src/discovery/reader.ts` and name it in `src/discovery/readers.ts`.
+
+### Searching from your own computer
+
+`npm run source` searches the sources right away, instead of when the timer does. It copies what is known already from the live database to a separate one on your computer, runs the same crawler there, visits the new finds, and shows what it found and what failed. Nothing changes in the live database until you say so.
+
+```sh
+npx cf auth login               # Once, to reach the live database
+npm run source                  # Search, and show the finds
+npm run source -- --save-last   # Add those finds to the live review queue
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--save` | Adds the finds as soon as the run is done |
+| `--save-last` | Adds the finds of the last run, without searching again. Each run can be saved once, and the next one replaces it. |
+| `--source` | Part of the name of a source, to read only that one. Can be repeated. |
+| `--searches` | The most lanes to start. Without it, all that are due. |
+| `--visits` | The most finds to visit, starting with those that have waited longest. Without it, 200. |
+| `--again` | Also repeats lanes that aren't due yet |
+| `--from` | A folder with a local database to copy instead of the live one, such as `.cloudflare/state`. For trying this out. |
+
+- The crawler works as it does live: it follows `robots.txt`, waits between requests to a site, says who it is, and keeps to the daily limit of each source. A source that is left alone after a problem stays alone.
+- It ignores `discovery_most_waiting`, because you decide how many finds you want.
+- Upkeep stays with the timer: readings, links from communities and missing details.
+- Control and C stops a run early. What it found until then can still be saved.
+- Saving adds only finds that the live database doesn't know by then, and never changes a decision. It also marks the lanes as done, so that the timer doesn't repeat them, and counts the requests.
+- Don't start it while the live crawler is busy, which is mostly right after midnight (UTC), or both may visit the same site.
+- The copy is in `.cloudflare/sourcing`, which git ignores. It holds real data, so never commit or share it. You can delete it at any time.
 
 ### The loop that chooses lanes
 

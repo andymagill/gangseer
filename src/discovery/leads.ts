@@ -13,6 +13,7 @@ export interface Lead {
 	/** As the source gives them. See FoundLead. */
 	notice?: string;
 	terms?: string;
+	active?: { people: number; days: number };
 	/** The row in `sources` whose rules apply to it. */
 	sourceId: number;
 	laneId?: number;
@@ -40,11 +41,12 @@ export async function hasRoom(db: D1Database): Promise<boolean> {
 /**
  * Saves the leads that are new, as far as there is room, and returns how many there were. One that
  * is already listed, attached to a listing, waiting, turned down, parked or removed is left out, and
- * so is anything that isn't a public web address.
+ * so is anything that isn't a public web address. One that still waits gets the source's latest
+ * number of active people.
  */
 export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number): Promise<number> {
 	const rows = leads.flatMap(
-		({ url: address, name, notice, terms, sourceId, laneId, foundFrom }) => {
+		({ url: address, name, notice, terms, active, sourceId, laneId, foundFrom }) => {
 			const url = parseAddress(address);
 			const key = addressKey(address);
 			return url === undefined || key === undefined || !isPublicAddress(url)
@@ -58,6 +60,8 @@ export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number)
 							sourceId,
 							laneId: laneId ?? null,
 							foundFrom: foundFrom ?? null,
+							people: active?.people ?? null,
+							days: active?.days ?? null,
 						},
 					];
 		},
@@ -65,12 +69,25 @@ export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number)
 	if (rows.length === 0) {
 		return 0;
 	}
+	const counted = rows.filter(({ people }) => people !== null);
+	if (counted.length > 0) {
+		await db
+			.prepare(
+				`UPDATE candidates SET active_people = lead.value ->> 'people', active_days = lead.value ->> 'days'
+				FROM json_each(?) AS lead
+				WHERE url_key = lead.value ->> 'key' AND decision = 'pending'`,
+			)
+			.bind(JSON.stringify(counted))
+			.run();
+	}
 	const { results } = await db
 		.prepare(
-			`INSERT INTO candidates (url, url_key, name, notice, terms, source_id, lane_id, found_from, found_at)
+			`INSERT INTO candidates (url, url_key, name, notice, terms, source_id, lane_id, found_from,
+				active_people, active_days, found_at)
 			SELECT lead.value ->> 'url', lead.value ->> 'key', lead.value ->> 'name',
 				lead.value ->> 'notice', lead.value ->> 'terms',
-				lead.value ->> 'sourceId', lead.value ->> 'laneId', lead.value ->> 'foundFrom', ?2
+				lead.value ->> 'sourceId', lead.value ->> 'laneId', lead.value ->> 'foundFrom',
+				lead.value ->> 'people', lead.value ->> 'days', ?2
 			FROM json_each(?1) AS lead
 			WHERE NOT EXISTS (SELECT 1 FROM communities WHERE url_key = lead.value ->> 'key')
 				AND NOT EXISTS (SELECT 1 FROM candidates WHERE url_key = lead.value ->> 'key')

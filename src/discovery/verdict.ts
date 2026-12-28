@@ -10,6 +10,7 @@ export type Reason =
 	// Keep
 	| "active"
 	| "event"
+	| "counted"
 	// Drop
 	| "quiet"
 	| "no-event"

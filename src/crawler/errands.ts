@@ -31,6 +31,11 @@ export interface ErrandKind {
 	 * zero, the kind is switched off. It also needs the crawler itself to be on.
 	 */
 	perDay: string;
+	/**
+	 * True when other visits lead to more of these. Then more are planned each time the crawler has
+	 * nothing left to do, up to the same daily limit, and each key once a day at most.
+	 */
+	followsUp?: true;
 	/** What to do today, at most `limit`. Leave out every community that was taken down. */
 	plan(db: D1Database, today: number, limit: number): Promise<Array<Errand>>;
 	/**

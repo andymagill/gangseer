@@ -127,11 +127,13 @@ A lead is dropped only for what was seen:
 
 - A lead goes to a person when its activity can't be read, when the site refuses or doesn't answer, when it moved, or when its forum is on another site. No second attempt is made.
 - After one refusal, the site isn't visited for any of its other leads, also not for those planned for the same day.
+- Some sources say how many people were active lately. When that is enough, the lead is kept without a visit, because many of those pages turn crawlers away. The number is saved, and the review queue shows it.
+- A lead is looked at on the day that it is found, as far as the daily limit allows.
 - What counts as recent and as enough is private. While one of these settings is missing, nothing is looked at or dropped.
 - Looking and dropping are switched on separately. In a trial run every lead stays in the queue. The verdict is saved and shown only after the person's decision, so that it can't influence it. The review queue then shows how many good leads the filter would have lost.
 - Once dropping is on, a small share of what would be dropped still goes to a person. It is picked at random and not marked.
 - A dropped lead is never deleted. It keeps the reason and the date, still counts as known, and can be restored. A restored lead, one whose decision was undone, and one that someone also suggested are never dropped again.
-- Only the verdict, the number of pages and the date of the latest activity are stored.
+- Of a visit, only the verdict, the number of pages and the date of the latest activity are stored.
 
 ### Directories and searches
 
@@ -142,6 +144,7 @@ The crawler reads directories and repeated searches under the same rules as any 
 - Each source has a daily limit. It covers every request, whichever lane or page it is for, and is checked before each one.
 - From each page, only the addresses and names of possible communities are kept, with the lane and the date. Links to the source's own site are left out, unless they lead to a group on a site that many share. So is anything already listed, waiting, rejected, parked or taken down.
 - A source that fails is left alone for a while, and one that refuses for much longer. Nothing is opened on another site that it leads to, because nobody has read the terms there.
+- The owner can also start a search on their own computer. It uses the same crawler, rules and limits on a copy of the data, and its finds are added to the review queue only when the owner says so.
 - No general web search provider is chosen. One can be added only if its terms allow the results to be kept.
 
 ### The loop
@@ -352,7 +355,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `tag_visits` | How often the list of each tag was opened, by day |
 | `community_search` | The full-text index of names, summaries, games and tags |
 | `history` | One small row of whole numbers per reading |
-| `candidates` | Finds waiting for review, where each came from, which lane found it, the suggested scope and why, why it couldn't be opened, and the decision |
+| `candidates` | Finds waiting for review, where each came from, which lane found it, the suggested scope and why, how many active people its source counted, why it couldn't be opened, and the decision |
 | `lead_mentions` | Which approved communities link to a waiting find, and when that was last seen. Copied into `mentions` when it is approved or parked. |
 | `link_looks` | When the links of each community were last looked at |
 | `looks` | What the filter made of each find that was looked at: the verdict, the reason, and whether it left the queue or came back |

@@ -1,7 +1,7 @@
 import { forumEndings, groupName } from "../discovery/page-links.ts";
 import { reviewer } from "../review/sources.ts";
 
-/** SQL for whether the owner typed the name of `listing`, which is never changed. */
+/** SQL for whether the reviewer typed the name of `listing`, which is never changed. */
 const isTyped = `EXISTS (
 	SELECT 1 FROM detail_sources AS known
 	WHERE known.community_id = listing.id AND known.detail = 'name' AND known.source_id = ${reviewer}

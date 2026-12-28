@@ -64,7 +64,7 @@ export function signInPage(problem?: string): string {
 		title: `${problem === undefined ? "" : "Not sent: "}Sign in - Gangseer`,
 		content: html`<section class="panel intro">
 			<h1>Sign in</h1>
-			<p>This page is for the owner of the site.</p>
+			<p>This page is for the reviewer of the site.</p>
 			<form class="form" method="post" action="/review/sign-in#main">
 				<div class="field">
 					<label for="key">Key</label>
@@ -987,7 +987,7 @@ function joinRow(join: Join): Html {
 	</tr>`;
 }
 
-/** What the owner joined to a listing. It has its own pages, beside those of the decisions. */
+/** What the reviewer joined to a listing. It has its own pages, beside those of the decisions. */
 function joinedPanel(joins: Array<Join>, page: number, decisions: number): Html | false {
 	const address = `/review/decisions${decisions > 1 ? `?page=${decisions}` : ""}`;
 	return (

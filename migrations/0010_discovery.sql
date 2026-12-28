@@ -30,7 +30,7 @@ CREATE TABLE lane_weeks (
 	CHECK (approved + second_hand <= found)
 ) STRICT, WITHOUT ROWID;
 
--- The lane that found it first. Empty for owner submissions and for finds from before lanes.
+-- The lane that found it first. Empty for submissions by the reviewer and for finds from before lanes.
 ALTER TABLE candidates ADD COLUMN lane_id INTEGER REFERENCES lanes (id);
 
 -- How complete each community's details are, in one row per detail that has been looked for.

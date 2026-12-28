@@ -5,7 +5,7 @@ import { saysSomething } from "./summary.ts";
 /** The row in `sources` for what is read on a community's own pages, and for our summaries. */
 export const ownSourceName = "Gangseer";
 
-/** Empty until the owner has added the source and allowed it on pages. Then nothing is written. */
+/** Empty until the reviewer has added the source and allowed it on pages. Then nothing is written. */
 export const ownSource = `(SELECT id FROM sources WHERE name = '${ownSourceName}' AND can_display = 1)`;
 
 const details: Array<Detail> = [

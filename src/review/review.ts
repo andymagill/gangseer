@@ -542,7 +542,7 @@ async function respond(request: Request, url: URL, env: ReviewEnv): Promise<Resp
 			? goTo("/review", { "Set-Cookie": await sessionCookie(key, now) })
 			: answer(403, signInPage("That is not the right key."));
 	}
-	// Everything after this line is only for the owner. Nothing before it reads the database, and
+	// Everything after this line is only for the reviewer. Nothing before it reads the database, and
 	// the answer is the same whether the address exists or not.
 	if (!(await isSignedIn(request, key, now))) {
 		return isPost

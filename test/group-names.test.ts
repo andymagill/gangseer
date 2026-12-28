@@ -41,7 +41,7 @@ beforeEach(async () => {
 		(5, 'https://fog.example/', 'fog.example', 'Foggy Compass Forum', 'measured', 'listed', NULL),
 		(6, 'https://iron.example/', 'iron.example', 'Iron Bell', 'measured', 'listed', NULL),
 		(7, 'https://shade.example/', 'shade.example', 'Lamp Shade BBS', 'measured', 'listed', NULL)`);
-	// The owner typed one name, and another came from a source that may not be displayed.
+	// The reviewer typed one name, and another came from a source that may not be displayed.
 	await run(`INSERT INTO detail_sources (community_id, detail, source_id) VALUES
 		(3, 'name', 2), (5, 'name', 3)`);
 	await run(`INSERT INTO candidates (id, url, url_key, name, source_id, decision, decided_at) VALUES
@@ -50,7 +50,7 @@ beforeEach(async () => {
 		(3, 'https://bell.example/', 'bell.example', NULL, 1, 'pending', NULL)`);
 });
 
-it("names listings and waiting finds after their group, unless the owner typed the name", async () => {
+it("names listings and waiting finds after their group, unless the reviewer typed the name", async () => {
 	await nameAfterGroups(db);
 	expect(await names("communities")).toEqual([
 		"Tin Lantern",

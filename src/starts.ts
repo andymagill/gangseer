@@ -11,7 +11,7 @@ import { kinds, secondHand } from "./kinds.ts";
 
 /**
  * Tags with a storefront on the street, as in src/street/shops.ts, the most telling first. A
- * listing with one of them has its picture. A tag that the owner deletes finds nothing from here.
+ * listing with one of them has its picture. A tag that the reviewer deletes finds nothing from here.
  */
 const tags = [
 	{ tag: "retro", label: "Retro", icon: retro, shop: "retro" },

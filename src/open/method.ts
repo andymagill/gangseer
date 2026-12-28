@@ -121,11 +121,6 @@ export function methodPage(): string {
 					New posts in enough of the last eight weeks, without clear growth. There can be fewer
 					posts than before.
 				</dd>
-				<dt>Active</dt>
-				<dd>
-					There was a post recently, and we don't have enough readings yet to say more. Some forums
-					never show their post totals, so they can stay like this.
-				</dd>
 				<dt>Quiet</dt>
 				<dd>Still in use, with new posts in fewer weeks than that.</dd>
 				<dt>Dormant</dt>
@@ -136,9 +131,9 @@ export function methodPage(): string {
 			<p>
 				A signal is "not yet known" until we have enough readings, which takes about nine weeks for
 				most of them. It is also not known when posts were deleted. A listing shows no status until
-				one is known. That is so when our last visit was too long ago, or when we can't tell that
-				there was a recent post and the readings fit more than one answer. The exact limits between
-				one status and the next are private, so that they are harder to game.
+				one is known, which takes as long for most. It also shows none when our last visit was too
+				long ago, or when the readings fit more than one answer. The exact limits between one status
+				and the next are private, so that they are harder to game.
 			</p>
 
 			<h2 id="boards">Leaderboards</h2>
@@ -194,9 +189,8 @@ export function methodPage(): string {
 			<h2 id="badge">The badge</h2>
 			<p>
 				The page of each measured community has a badge for other sites. It says "Growing" when that
-				is the status, and "Active" when the status is steady or active. In every other case it says
-				"Listed", which only means that the community is in our list. It says nothing about how busy
-				it is.
+				is the status, and "Active" when the status is steady. In every other case it says "Listed",
+				which only means that the community is in our list. It says nothing about how busy it is.
 			</p>
 
 			<h2 id="tags">Tags worth a look</h2>

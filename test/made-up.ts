@@ -37,7 +37,6 @@ export const madeUpVisitorSettings: VisitorSettings = {
 /** Obviously made up too. */
 export const madeUpStatusSettings: StatusSettings = {
 	status_checked_within_days: 77,
-	status_active_within_days: 44,
 	status_dormant_after_days: 111,
 	status_archived_after_days: 555,
 	status_growing_percent: 33,

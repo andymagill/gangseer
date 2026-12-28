@@ -8,7 +8,6 @@ import type { Signals, Status, Steadiness, Trend } from "./signals.ts";
 const statusLabels: Record<Status, string> = {
 	growing: "Growing",
 	steady: "Steady",
-	active: "Active",
 	quiet: "Quiet",
 	dormant: "Dormant",
 	archived: "Archived",

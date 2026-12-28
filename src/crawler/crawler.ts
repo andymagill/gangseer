@@ -70,6 +70,8 @@ interface Day {
 	bytes: number;
 	busyMs: number;
 	rowsWritten: number;
+	/** The keys of the errands planned today, by kind. Missing in what older versions stored. */
+	errands?: Record<string, Array<string>>;
 }
 
 /** Problems that mean the site doesn't want this visit, so nothing else on it is opened. */
@@ -92,6 +94,8 @@ function known(counts: Counts): Counts {
 export class Crawler extends DurableObject<Env> {
 	readonly #sites = new Map<string, Site>();
 	#day: Day | undefined;
+	/** The timer and the half-hourly call can overlap, and would plan the same errands twice. */
+	#isPlanning = false;
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
@@ -102,8 +106,8 @@ export class Crawler extends DurableObject<Env> {
 	}
 
 	/**
-	 * Called twice an hour. Plans the day's checks once, and restarts the timer if it was lost. It also
-	 * works out the leaderboards, which visits no site.
+	 * Called twice an hour. Plans the day's checks once, adds what has turned up since, and restarts
+	 * the timer if it was lost. It also works out the leaderboards, which visits no site.
 	 */
 	async wake(): Promise<void> {
 		const settings = await readCrawlerSettings(this.env.DB);
@@ -116,6 +120,7 @@ export class Crawler extends DurableObject<Env> {
 		if (this.#day?.day !== today) {
 			await this.#plan(today, settings);
 		}
+		await this.#goOn();
 		await this.#setTimer();
 		try {
 			await rankCommunities(this.env.DB, today);
@@ -152,10 +157,22 @@ export class Crawler extends DurableObject<Env> {
 		if (this.#day !== undefined) {
 			this.ctx.storage.kv.put("day", this.#day);
 		}
+		await this.#goOn();
+		await this.#setTimer();
+	}
+
+	/** Adds what the day's visits led to once they are done. Without any, the day is saved. */
+	async #goOn(): Promise<void> {
+		const day = this.#day;
+		if (day === undefined || this.#isPlanning || this.#waiting().length > 0) {
+			return;
+		}
+		if (day.day === Math.floor(nowSeconds() / secondsPerDay)) {
+			await this.#planErrands(day, true);
+		}
 		if (this.#waiting().length === 0) {
 			await this.#saveDay();
 		}
-		await this.#setTimer();
 	}
 
 	#waiting(): Array<Site> {
@@ -192,7 +209,7 @@ export class Crawler extends DurableObject<Env> {
 			today,
 			settings.crawler_checks_per_day,
 		);
-		this.#day = {
+		const day: Day = {
 			day: today,
 			due: total,
 			finished: 0,
@@ -203,7 +220,8 @@ export class Crawler extends DurableObject<Env> {
 			busyMs: 0,
 			rowsWritten: 0,
 		};
-		this.ctx.storage.kv.put("day", this.#day);
+		this.#day = day;
+		this.ctx.storage.kv.put("day", day);
 
 		const queued = new Set<number>();
 		for (const site of this.#waiting()) {
@@ -219,24 +237,48 @@ export class Crawler extends DurableObject<Env> {
 				changed.add(await this.#add(check, today, settings));
 			}
 		}
-		await this.#planErrands(today, changed);
 		for (const site of changed) {
 			this.#save(site);
 		}
+		await this.#planErrands(day, false);
 	}
 
-	/** Adds the errands for today, of the kinds that are switched on. */
-	async #planErrands(today: number, changed: Set<Site>): Promise<void> {
+	/**
+	 * Adds errands of the kinds that are switched on: at first all of them, and later those that the
+	 * day's visits led to. What is left from the day before counts too.
+	 */
+	async #planErrands(day: Day, isLater: boolean): Promise<void> {
+		this.#isPlanning = true;
+		try {
+			await this.#addErrands(day, isLater);
+		} finally {
+			this.#isPlanning = false;
+		}
+	}
+
+	async #addErrands(day: Day, isLater: boolean): Promise<void> {
 		const waiting = [...this.#sites.values()].flatMap((site) => site.errands ?? []);
+		const planned = { ...day.errands };
+		const changed = new Set<Site>();
 		for (const [kind, kindOf] of Object.entries(errandKinds)) {
-			const queued = new Set(waiting.flatMap((errand) => (errand.kind === kind ? errand.key : [])));
+			if (isLater && kindOf.followsUp !== true) {
+				continue;
+			}
+			const known = new Set([
+				...(planned[kind] ?? []),
+				...waiting.flatMap((errand) => (errand.kind === kind ? errand.key : [])),
+			]);
 			try {
-				const limit = (await readDailyLimit(this.env.DB, kindOf.perDay)) - queued.size;
-				const errands = limit > 0 ? await kindOf.plan(this.env.DB, today, limit) : [];
-				for (const { key, url, state } of errands.slice(0, limit)) {
+				const limit = await readDailyLimit(this.env.DB, kindOf.perDay);
+				const room = limit - known.size;
+				// Asks for more later on, because one that broke off can come up again.
+				const errands =
+					room > 0 ? await kindOf.plan(this.env.DB, day.day, isLater ? limit : room) : [];
+				const added = errands.filter(({ key }) => !known.has(key)).slice(0, room);
+				for (const { key, url, state } of added) {
 					const parsed = URL.parse(url);
-					if (parsed !== null && !queued.has(key)) {
-						queued.add(key);
+					if (parsed !== null && !known.has(key)) {
+						known.add(key);
 						const errand = { kind, key, url, state, redirects: 0, crashes: 0 };
 						changed.add(this.#addErrand(this.#site(siteOf(parsed)), errand));
 					}
@@ -245,6 +287,14 @@ export class Crawler extends DurableObject<Env> {
 				// Readings matter more, so they go on without it.
 				console.error(`Could not plan the errands of the kind ${kind}`, error);
 			}
+			planned[kind] = [...known];
+		}
+		if (this.#day?.day === day.day) {
+			this.#day = { ...this.#day, errands: planned };
+			this.ctx.storage.kv.put("day", this.#day);
+		}
+		for (const site of changed) {
+			this.#save(site);
 		}
 	}
 
@@ -653,7 +703,7 @@ export class Crawler extends DurableObject<Env> {
 		}
 	}
 
-	#count(amounts: Partial<Omit<Day, "day" | "due">>): void {
+	#count(amounts: Partial<Omit<Day, "day" | "due" | "errands">>): void {
 		const day = this.#day;
 		if (day !== undefined) {
 			this.#day = {

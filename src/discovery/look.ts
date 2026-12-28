@@ -11,7 +11,7 @@ import { saveSigns } from "./find-tags.ts";
 import type { Lead } from "./looks.ts";
 import { platformGroup } from "./platforms.ts";
 import { markUnopened } from "./unopened.ts";
-import { askedToLeave, findLead, hasRefused, findUnseen, saveVerdict } from "./looks.ts";
+import { askedToLeave, findLead, findUnseen, hasRefused, saveVerdict } from "./looks.ts";
 import { isSameCommunity, readSigns } from "./signs.ts";
 import type { Found, Verdict } from "./verdict.ts";
 import { addDates, addSigns, conclude, mostPages, stepsLeft } from "./verdict.ts";
@@ -83,6 +83,7 @@ async function giveUp(db: D1Database, errand: Errand, now: number): Promise<void
  */
 export const lookKind: ErrandKind = {
 	perDay: "looks_per_day",
+	followsUp: true,
 
 	async plan(db, _today, limit) {
 		// Without thresholds a look says nothing, so no site is bothered with one.

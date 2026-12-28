@@ -311,6 +311,14 @@ function about(find: Find, known: Array<Tag>, all = false): Html {
 			}
 			found ${date(find.found_at)}
 		</p>
+		${
+			find.active_people !== null &&
+			find.active_days !== null &&
+			html`<p>
+				Its source counted ${plural(find.active_people, "active person", "active people")} in
+				${plural(find.active_days, "day", "days")}.
+			</p>`
+		}
 		${find.can_display === 0 && html`<p>This source is not for display, so the name that it gives${find.name !== null && html`, <bdi>${find.name}</bdi>,`} is not used. If you approve the find, its address and details count as yours.</p>`}
 		${legalPanel(find, all)} ${mentionPanel(find)} ${suggestion(find)} ${playStyle(find, known)}
 		${find.community_id !== null && html`<p>It had a listing before. Approving it brings that back, with its number and history.</p>`}

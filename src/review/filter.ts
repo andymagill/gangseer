@@ -5,24 +5,10 @@ import type { Html } from "../html.ts";
 import { html } from "../html.ts";
 import { readFilterSettings } from "../settings.ts";
 import { pageSize } from "./queue.ts";
-
-/** Why the filter left a find out, or didn't. */
-export const reasons: Record<Reason, string> = {
-	active: "it has enough recent activity",
-	event: "it has a recent or coming event",
-	quiet: "its forum has too little recent activity",
-	"no-event": "its latest event is long ago",
-	"no-forum": "it is a website with no forum and no active comments",
-	undated: "it shows too little to tell how active it is",
-	unreadable: "its page could not be read",
-	elsewhere: "its forum is on another site",
-	moved: "its address leads to another site",
-	refused: "the site refused the visit",
-	failed: "the site did not answer properly",
-};
+import { reasons } from "./reasons.ts";
 
 const drops = new Set<Reason>(["quiet", "no-event", "no-forum"]);
-const keeps = new Set<Reason>(["active", "event"]);
+const keeps = new Set<Reason>(["active", "event", "counted"]);
 
 /**
  * What the filter made of a find that is decided. Before that, the queue shows nothing about it,

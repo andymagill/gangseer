@@ -769,6 +769,17 @@ describe("the review queue", () => {
 		expect(await get("/review")).toContain("Copper Kettle");
 	});
 
+	it("shows how many people a source counted, and no verdict", async () => {
+		await addLead(1, "https://tin.example/");
+		await run("UPDATE candidates SET active_people = 1234, active_days = 7");
+		await run(
+			"INSERT INTO looks (candidate_id, looked_at, verdict, reason) VALUES (1, 1, 'keep', 'counted')",
+		);
+		const page = await get("/review");
+		expect(page).toContain("Its source counted 1,234 active people in 7 days.");
+		expect(page).not.toContain("counted enough");
+	});
+
 	it("restores nothing without the key", async () => {
 		await lookAtThree();
 		headers["Cookie"] = "";

@@ -18,10 +18,12 @@ function text(value: Json | undefined, path: string): string | undefined {
  * - `notice` and `terms`: where each item has a credit to show and special terms, if it does.
  * - `number` and `least`: where each item has a number, such as how many people were active, and the
  *   lowest one to take. An item with less, or without one, is left out.
+ * - `days`: how many days that number covers, when it is a number of active people. Then it is kept
+ *   with the find.
  * - `next`: where the address of the next page is. Without it, there is only one page.
  */
 export const jsonReader: Reader = {
-	options: ["items", "url", "name", "notice", "terms", "number", "least", "next"],
+	options: ["items", "url", "name", "notice", "terms", "number", "least", "days", "next"],
 	firstPage: fillAddress,
 	async read(page, { options }) {
 		// An address that starts with a slash belongs to this site. "forum.example" is complete.
@@ -35,12 +37,14 @@ export const jsonReader: Reader = {
 			return undefined;
 		}
 		const least = Number(options["least"]);
-		const isEnough = (item: Json): boolean => {
+		const days = Number(options["days"]);
+		const numberOf = (item: Json): number | undefined => {
 			const number = at(item, ...(options["number"] ?? "").split("."));
-			return typeof number === "number" && number >= least;
+			return typeof number === "number" ? number : undefined;
 		};
 		const leads = items.flatMap((item) => {
-			if (options["least"] !== undefined && !isEnough(item)) {
+			const number = numberOf(item);
+			if (options["least"] !== undefined && !(number !== undefined && number >= least)) {
 				return [];
 			}
 			const optional = (option: "notice" | "terms"): string | undefined =>
@@ -54,6 +58,10 @@ export const jsonReader: Reader = {
 							name: text(item, options["name"] ?? "name"),
 							notice: optional("notice"),
 							terms: optional("terms"),
+							active:
+								number !== undefined && number >= 0 && Number.isInteger(days) && days >= 1
+									? { people: Math.floor(number), days }
+									: undefined,
 						},
 					];
 		});

@@ -1,8 +1,9 @@
 import { dayRange } from "../communities/format.ts";
 import { html } from "../html.ts";
 import type { Comparison, FilteredFind } from "./filter.ts";
-import { comparisonPanel, reasons } from "./filter.ts";
+import { comparisonPanel } from "./filter.ts";
 import { anyNeedMoreFonts, date, forWhat, outside, pages, shell, title } from "./pages.ts";
+import { reasons } from "./reasons.ts";
 import type { Waiting } from "./queue.ts";
 import { pageSize } from "./queue.ts";
 

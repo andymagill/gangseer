@@ -2,8 +2,13 @@ import workersLint from "@cloudflare/oxlint-config/vite-plus";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite-plus";
 
+const sourcingState = process.env["GANGSEER_SOURCING_STATE"];
+
 export default defineConfig({
-	plugins: [cloudflare()],
+	// scripts/source.mjs keeps its copy of the live data apart from the local database.
+	plugins: [
+		cloudflare({ persistState: sourcingState === undefined ? true : { path: sourcingState } }),
+	],
 	// The content security policy blocks files that are written into the page or style sheet.
 	build: { assetsInlineLimit: 0 },
 	environments: {

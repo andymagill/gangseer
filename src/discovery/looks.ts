@@ -1,4 +1,5 @@
 import type { FilterSettings } from "../settings.ts";
+import { readFilterSettings } from "../settings.ts";
 import { recordEffort } from "./leads.ts";
 import type { Found, Verdict } from "./verdict.ts";
 
@@ -68,6 +69,38 @@ export async function findUnseen(
 		.bind(suggestions, limit)
 		.all<{ id: number; url: string }>();
 	return results;
+}
+
+/**
+ * Notes a verdict without a visit for leads whose source already counted enough active people, by
+ * the same private thresholds. Many of their pages can't be read or turn the crawler away.
+ */
+export async function saveCounted(db: D1Database, suggestions: string, now: number): Promise<void> {
+	const settings = await readFilterSettings(db);
+	if (settings === undefined) {
+		return;
+	}
+	const counted = { verdict: "keep", reason: "counted" } satisfies Verdict;
+	await db
+		.prepare(
+			`INSERT INTO looks (candidate_id, looked_at, verdict, reason, limits, is_trial)
+			SELECT id, ?8, ?1, ?2, ?3, ?4 FROM candidates
+			WHERE decision = 'pending' AND community_id IS NULL
+				AND active_people >= ?5 AND active_days <= ?6
+				AND source_id NOT IN (SELECT id FROM sources WHERE name = ?7)
+			ON CONFLICT DO NOTHING`,
+		)
+		.bind(
+			counted.verdict,
+			counted.reason,
+			limitsText(settings),
+			settings.isOn ? 0 : 1,
+			settings.filter_min_active,
+			settings.filter_active_within_days,
+			suggestions,
+			now,
+		)
+		.run();
 }
 
 export interface Lead {

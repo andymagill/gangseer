@@ -23,6 +23,8 @@ export interface FoundLead {
 	notice?: string;
 	/** Special terms for it, for a person to read. */
 	terms?: string;
+	/** How many people the source counted as active lately, and in how many days. */
+	active?: { people: number; days: number };
 }
 
 /**

@@ -60,6 +60,9 @@ export interface Find extends Legal {
 	from_status: string | null;
 	/** Why the crawler can't open it, which makes it a possible second-hand listing. */
 	unopened: Unopened | null;
+	/** How many people its source counted as active, and in how many days. */
+	active_people: number | null;
+	active_days: number | null;
 	/** The approved communities that link to it. */
 	mentions: LeadMentions;
 	duplicates: Duplicates;
@@ -150,6 +153,7 @@ export async function countWaiting(db: D1Database): Promise<Waiting> {
 
 const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.scope, find.scope_reason,
 		find.found_at, find.decision, find.community_id, find.unopened, find.notice, find.terms,
+		find.active_people, find.active_days,
 		sources.name AS source, license, license_url, credit_text, sources.terms AS source_terms, sources.can_display,
 		origin.id AS from_id, origin.slug AS from_slug,
 		origin.name AS from_name, origin.language AS from_language, origin.status AS from_status

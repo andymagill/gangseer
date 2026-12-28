@@ -1,6 +1,7 @@
 import { addressKey, isPublicAddress, parseAddress, siteOf } from "../address.ts";
 import type { Errand, ErrandKind } from "../crawler/errands.ts";
 import type { Problem } from "../crawler/fetch.ts";
+import { sourceName as suggestions } from "../forms/submit.ts";
 import { readDiscoverySettings } from "../settings.ts";
 import type { Lead } from "./leads.ts";
 import { hasRoom, recordEffort, saveLeads } from "./leads.ts";
@@ -13,6 +14,7 @@ import {
 	readResults,
 	varyLanes,
 } from "./loop.ts";
+import { saveCounted } from "./looks.ts";
 import { sharedFolder } from "./platforms.ts";
 import type { FoundLead } from "./reader.ts";
 import type { SourceLane } from "./sources.ts";
@@ -65,7 +67,7 @@ function cleanName(name: string): string {
  */
 function pickLeads(found: Array<FoundLead>, site: string): Map<string, FoundLead> {
 	const leads = new Map<string, FoundLead>();
-	for (const { url: address, name = "", notice, terms } of found) {
+	for (const { url: address, name = "", notice, terms, active } of found) {
 		const url = parseAddress(address);
 		const key = addressKey(address);
 		if (
@@ -82,6 +84,7 @@ function pickLeads(found: Array<FoundLead>, site: string): Map<string, FoundLead
 				name: known?.name || cleanName(name),
 				notice: known?.notice ?? notice,
 				terms: known?.terms ?? terms,
+				active: known?.active ?? active,
 			});
 		}
 	}
@@ -234,6 +237,9 @@ export const laneErrands: ErrandKind = {
 			laneId: lane.id,
 		}));
 		const saved = await saveLeads(db, leads, now);
+		if (leads.some(({ active }) => active !== undefined)) {
+			await saveCounted(db, suggestions, now);
+		}
 		if (saved > 0) {
 			await recordEffort(db, lane.id, { requests: 0, found: saved }, now);
 		}

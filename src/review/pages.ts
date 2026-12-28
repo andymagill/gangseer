@@ -21,7 +21,7 @@ import type { FindDecision } from "./decide.ts";
 import type { Problems, TypedDetails } from "./details.ts";
 import { longestName, longestSummary } from "./details.ts";
 import type { Join } from "./join.ts";
-import { mentionPanel } from "./mentioned.ts";
+import { backingPanel, mentionPanel } from "./mentioned.ts";
 import { madeByFilter } from "./filter.ts";
 import { canVisit, findStatuses, hasEvidence, obstacle } from "./obstacle.ts";
 import type { Duplicate, Find, Made, Waiting, WaitingReport } from "./queue.ts";
@@ -323,7 +323,8 @@ function about(find: Find, known: Array<Tag>, all = false): Html {
 			</p>`
 		}
 		${find.can_display === 0 && html`<p>This source is not for display, so the name that it gives${find.name !== null && html`, <bdi>${find.name}</bdi>,`} is not used. If you approve the find, its address and details count as yours.</p>`}
-		${legalPanel(find, all)} ${mentionPanel(find)} ${suggestion(find)} ${playStyle(find, known)}
+		${legalPanel(find, all)} ${mentionPanel(find)} ${backingPanel(find)} ${suggestion(find)}
+		${playStyle(find, known)}
 		${find.community_id !== null && html`<p>It had a listing before. Approving it brings that back, with its number and history.</p>`}
 		${
 			find.duplicates.shown.length > 0 &&

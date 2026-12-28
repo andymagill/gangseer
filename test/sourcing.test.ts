@@ -26,6 +26,14 @@ async function rows(sql: string): Promise<Array<Row>> {
 	return (await db.prepare(sql).all<Row>()).results;
 }
 
+/** Each find, and the other sources that found it. */
+async function saved(): Promise<Array<Row | { url_key: Row[string]; found_by: unknown }>> {
+	return (await rows("SELECT url_key, found_by FROM candidates ORDER BY url_key")).map((row) => ({
+		url_key: row["url_key"] ?? null,
+		found_by: row["found_by"] === null ? null : (JSON.parse(String(row["found_by"])) as unknown),
+	}));
+}
+
 async function runAll(statements: Array<string>): Promise<void> {
 	for (const sql of statements) {
 		await db.prepare(sql).run();
@@ -258,7 +266,7 @@ describe("a run on a copy", () => {
 		found_at: now,
 		...more,
 	});
-	const none = { finds: [], lanes: [], weeks: [], sources: [] } satisfies Findings;
+	const none = { finds: [], lanes: [], weeks: [], sources: [], hits: [] } satisfies Findings;
 	const save = (after: Partial<Findings>, before: Partial<Findings> = {}): Promise<void> =>
 		runAll(saveFindings({ ...none, ...before }, { ...none, ...after }));
 
@@ -383,6 +391,39 @@ describe("a run on a copy", () => {
 		});
 		expect(await rows("SELECT candidate_id, reason FROM looks")).toEqual([
 			{ candidate_id: 3, reason: "quiet" },
+		]);
+	});
+
+	it("adds the other sources that found known finds, keeping the latest day of each", async () => {
+		await runAll([
+			`INSERT INTO candidates (url, url_key, source_id, found_at, decision, decided_at, found_by)
+			VALUES ('https://tin.example/', 'tin.example', 1, 5, 'rejected', 6, '{"3": 100}'),
+				('https://zinc.example/', 'zinc.example', 1, 5, 'pending', NULL, NULL)`,
+		]);
+		const hits = [
+			// The source that found it first is no other source.
+			{ url_key: "tin.example", found_by: '{"3": 90, "4": 120, "1": 120}' },
+			{ url_key: "zinc.example", found_by: '{"1": 120}' },
+			{ url_key: "lost.example", found_by: '{"3": 120}' },
+		];
+		const expected = [
+			{ url_key: "tin.example", found_by: { 3: 100, 4: 120 } },
+			{ url_key: "zinc.example", found_by: null },
+		];
+		await save({ hits });
+		expect(await saved()).toEqual(expected);
+		await save({ hits });
+		expect(await saved()).toEqual(expected);
+	});
+
+	it("gives the known finds that another source turned up during the run", async () => {
+		await runAll([
+			`INSERT INTO candidates (url, url_key, source_id, found_at, decision, decided_at, found_by)
+			VALUES ('https://tin.example/', 'tin.example', 1, 5, 'parked', 6, '{"3":${today}}'),
+				('https://old.example/', 'old.example', 1, 5, 'pending', NULL, '{"3": ${today - 1}}')`,
+		]);
+		expect(await rows(findingsOf(0, now).hits)).toEqual([
+			{ url_key: "tin.example", found_by: `{"3":${today}}` },
 		]);
 	});
 

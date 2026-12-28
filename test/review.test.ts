@@ -739,6 +739,25 @@ describe("a find that approved communities link to", () => {
 		expect(single.indexOf("Foggy Compass")).toBeGreaterThan(single.indexOf("Tin Lantern"));
 	});
 
+	it("shows how well it is backed, counting each site once", async () => {
+		await run(`INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES
+			(3, 'https://marmor.example/forum', 'marmor.example/forum', 'Marmor Forum', 'measured', 'listed')`);
+		await run("INSERT INTO lead_mentions VALUES (5, 3, ?1)", day);
+		// The source that found it first is no other source, so it is left out.
+		await run(
+			`UPDATE candidates SET found_by = json_object('2', ?1, '1', ?1 - 1, '99', ?1) WHERE id = 5`,
+			day,
+		);
+		const body = (await (await get("/review/finds/5")).text()).replaceAll(/\s+/g, " ");
+		expect(body).toContain(
+			"Backing:</strong> Linked from 2 separate sites, found by 1 directory or search.",
+		);
+		expect(body).toMatch(/Also found by <bdi>Mentions<\/bdi> \(last <time datetime="[\d-]+" >/);
+		expect(body).not.toContain("<bdi>Suggestion form</bdi> (last");
+		// One link and one source back nothing beyond themselves.
+		expect(await (await get("/review/finds/1")).text()).not.toContain("Backing:");
+	});
+
 	it.each([
 		"UPDATE communities SET status = 'removed' WHERE id = 2",
 		"UPDATE communities SET status = 'hidden' WHERE id = 2",

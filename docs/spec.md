@@ -146,6 +146,7 @@ The crawler reads directories and repeated searches under the same rules as any 
 - A source is read only when its license, credit and terms are recorded, a person has read those terms, they allow the results to be kept, and it is switched on.
 - Each source has a daily limit. It covers every request, whichever lane or page it is for, and is checked before each one.
 - From each page, only the addresses and names of possible communities are kept, with the lane and the date. Links to the source's own site are left out, unless they lead to a group on a site that many share. So is anything already listed, waiting, rejected, parked or taken down.
+- When another source turns up an address that is already listed, waiting, rejected or parked, only that source and the latest day are noted beside the find. A group that several directories and searches turn up is more likely to be real and active. Suggestions from visitors don't count, so nothing about visitors is kept.
 - A source that fails is left alone for a while, and one that refuses for much longer. Nothing is opened on another site that it leads to, because nobody has read the terms there.
 - The reviewer can also start a search on their own computer. It uses the same crawler, rules and limits on a copy of the data, and its finds are added to the review queue only when the reviewer says so.
 - No general web search provider is chosen. One can be added only if its terms allow the results to be kept.
@@ -256,6 +257,7 @@ The reviewer decides about finds and reports at `/review`. There are no accounts
 - A recommendation decides nothing by itself, and is private.
 - Each find shows its address, where it came from and possible duplicates: listings, other finds and listings that were taken down at the same site, and listings and finds with the same name. Groups on a site that many share, such as Steam or a Lemmy server, are not duplicates for that alone.
 - A find that was sorted shows the suggestion and the reason for it. The suggestion decides nothing.
+- A find that more than its first source backs shows how: how many separate sites of approved communities link to it, and how many directories and searches found it, with the other sources and when each last did. Communities on one site count once, except on a site that many groups share. This is worked out when the page is shown and never stored as a number. For now it decides nothing and doesn't change the order, until it has been compared with decisions already made.
 - A find is approved, rejected or parked as single-game. A community that was taken down can't be approved until that is undone.
 - Finds that are recommended for approval are in a list of their own, at most 50 at once. Each has a box that starts ticked, and shows what its listing would say, the reason, and possible duplicates. Nothing is approved that the page didn't show.
 - Below them, any other finds that are recommended for approval come first, then other prepared ones. Among each, those that several approved communities link to lead, then the oldest. Each shows who links to it and when that was last seen.
@@ -366,7 +368,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `tag_visits` | How often the list of each tag was opened, by day |
 | `community_search` | The full-text index of names, summaries, games and tags |
 | `history` | One small row of whole numbers per reading |
-| `candidates` | Finds waiting for review, where each came from, which lane found it, the suggested scope and why, how many active people its source counted, why it couldn't be opened, and the decision |
+| `candidates` | Finds waiting for review, where each came from, which lane found it, which other sources found it later and when, the suggested scope and why, how many active people its source counted, why it couldn't be opened, and the decision |
 | `lead_mentions` | Which approved communities link to a waiting find, and when that was last seen. Copied into `mentions` when it is approved or parked. |
 | `link_looks` | When the links of each community were last looked at |
 | `looks` | What the filter made of each find that was looked at: the verdict, the reason, and whether it left the queue or came back |

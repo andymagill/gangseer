@@ -51,6 +51,7 @@ export const notices = {
 	"tag-split": "Done. The listings that you ticked have this tag now.",
 	"tag-deleted": "Tag deleted.",
 	"group-renamed": "Group renamed.",
+	"group-icon-saved": "Icon saved. The home page shows it within a few minutes.",
 	"change-real": "Done. The community can be ranked on those boards.",
 	"change-kept-off":
 		"Done. The community stays off those boards while its numbers include the change.",

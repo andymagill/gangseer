@@ -7,11 +7,11 @@ import regional from "../assets/icons/regional.png";
 import retro from "../assets/icons/retro.png";
 import webGames from "../assets/icons/web-games.png";
 import { tagAddress } from "./communities/filters.ts";
-import { secondHand } from "./kinds.ts";
+import { kinds, secondHand } from "./kinds.ts";
 
 /**
- * Tags with an icon, the most telling first. `shop` is the storefront on the street that leads to
- * the same list, as in src/street/shops.ts. A tag that the owner deletes finds nothing from here.
+ * Tags with a storefront on the street, as in src/street/shops.ts, the most telling first. A
+ * listing with one of them has its picture. A tag that the owner deletes finds nothing from here.
  */
 const tags = [
 	{ tag: "retro", label: "Retro", icon: retro, shop: "retro" },
@@ -22,15 +22,63 @@ const tags = [
 	{ tag: "all-genres", label: "All genres", icon: genre, shop: "genre" },
 ];
 
-/** Shortcuts on the home page, one for each storefront. */
-export const starts = [
-	...tags.map(({ tag, ...start }) => ({
-		...start,
-		address: tagAddress(tag),
-	})),
-	{ label: "Languages", icon: regional, shop: "regional", address: "/languages" },
-	{ ...secondHand, shop: "second-hand" },
-];
+/** How many tags the home page shows. */
+export const startCount = 10;
+
+/** The pictures that a group of tags can have: those of the kinds of group. */
+export type IconName = (typeof kinds)[number]["type"];
+
+export function isIconName(name: unknown): name is IconName {
+	return kinds.some(({ type }) => type === name);
+}
+
+/** One of the tags with the most listings. */
+export interface StartTag {
+	tag: string;
+	label: string;
+	/** The picture of its group. Empty when the group has none. */
+	icon: IconName | null;
+}
+
+/** A shortcut on the home page. */
+export interface Start {
+	label: string;
+	icon: string;
+	address: string;
+	/** The storefront on the street that leads to the same list, if there is one. */
+	shop?: string;
+}
+
+/** The picture for a group of tags. One without its own has the picture for everything. */
+export function iconOf(name: IconName | null): string {
+	return kinds.find(({ type }) => type === name)?.icon ?? all;
+}
+
+const languages = { label: "Languages", icon: regional, shop: "regional", address: "/languages" };
+
+/** The shortcuts on the home page: the biggest tags, then the languages and second-hand groups. */
+export function startsFrom(biggest: Array<StartTag>): Array<Start> {
+	return [
+		...biggest.map(({ tag, label, icon }) => ({
+			label,
+			icon: iconOf(icon),
+			address: tagAddress(tag),
+			shop: shopFor(tag),
+		})),
+		languages,
+		{ ...secondHand, shop: "second-hand" },
+	];
+}
+
+/**
+ * Where each storefront leads, with what it is called there. The home page gives the street these,
+ * because not every storefront has a shortcut there.
+ */
+export const shopLinks = Object.fromEntries<{ address: string; label: string }>([
+	...tags.map(({ tag, label, shop }) => [shop, { address: tagAddress(tag), label }] as const),
+	[languages.shop, { address: languages.address, label: languages.label }],
+	["second-hand", { address: secondHand.address, label: secondHand.label }],
+]);
 
 /** The storefront that stands for a tag, if there is one. */
 export function shopFor(tag: string): string | undefined {

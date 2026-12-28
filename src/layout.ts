@@ -14,6 +14,11 @@ interface Page {
 	moreFonts?: boolean;
 	/** Loads what switches a list between rows and cards, and closes the panel beside it. */
 	hasList?: boolean;
+	/**
+	 * Where storefronts lead when the page has no link for them, by the `data-kind` of such links.
+	 * Without it, a storefront leads only to a link on the page.
+	 */
+	shops?: Record<string, { address: string; label: string }>;
 	content: Html;
 }
 
@@ -48,6 +53,7 @@ export function layout(page: Page): string {
 				<header>
 					<div class="street" id="street">
 						<canvas
+							${page.shops !== undefined && html`data-shops="${JSON.stringify(page.shops)}"`}
 							role="img"
 							aria-label="A pixel art city street with eight shops, people walking and traffic"
 						></canvas>

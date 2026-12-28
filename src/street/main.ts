@@ -7,7 +7,7 @@ import { readSaved, storageKey, writeSaved } from "./saved.ts";
 import { canPlaySound, StreetSpeaker } from "./sound.ts";
 
 // Runs the street in the page header. The page works without it: the header then shows a
-// still picture, and the links to each kind of group do the same as the storefronts.
+// still picture, and the links on the page do the same as the storefronts.
 
 const root = document.documentElement;
 const nightTheme = matchMedia("(prefers-color-scheme: dark)");
@@ -42,6 +42,37 @@ function find<T extends Element>(selector: string): T {
 		throw new Error(`The page has no ${selector}`);
 	}
 	return element;
+}
+
+interface ShopLink {
+	address: string;
+	label: string;
+}
+
+function isShopLink(value: unknown): value is ShopLink {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		"address" in value &&
+		typeof value.address === "string" &&
+		value.address.startsWith("/") &&
+		"label" in value &&
+		typeof value.label === "string"
+	);
+}
+
+/** The addresses that src/layout.ts gives some pages for storefronts without a link there. */
+function readShops(canvas: HTMLCanvasElement): Map<string, ShopLink> {
+	try {
+		const shops: unknown = JSON.parse(canvas.dataset.shops ?? "{}");
+		return new Map<string, ShopLink>(
+			typeof shops === "object" && shops !== null
+				? Object.entries(shops).filter((entry): entry is [string, ShopLink] => isShopLink(entry[1]))
+				: [],
+		);
+	} catch {
+		return new Map<string, ShopLink>();
+	}
 }
 
 async function start(): Promise<void> {
@@ -263,16 +294,28 @@ async function start(): Promise<void> {
 		}
 	});
 
-	/** The page's own link for the storefront under the pointer. */
-	const linkAt = (event: MouseEvent): HTMLAnchorElement | null => {
+	const shops = readShops(canvas);
+	/**
+	 * Where the storefront under the pointer leads: the page's own link for it, or else the address
+	 * that the page gave for it.
+	 */
+	const linkAt = (event: MouseEvent): { label: string; open: () => void } | null => {
 		const box = canvas.getBoundingClientRect();
 		const scale = box.width / canvas.width;
 		const x = (event.clientX - box.left) / scale + viewLeft();
 		const y = (event.clientY - box.bottom) / scale + 156;
 		const shop = y > 56 && y < 113 ? city.shopAt(x) : undefined;
-		return shop === undefined
+		if (shop === undefined) {
+			return null;
+		}
+		const link = document.querySelector<HTMLAnchorElement>(`a[data-kind="${shop.type}"]`);
+		if (link !== null) {
+			return { label: link.textContent.trim(), open: () => link.click() };
+		}
+		const given = shops.get(shop.type);
+		return given === undefined
 			? null
-			: document.querySelector<HTMLAnchorElement>(`a[data-kind="${shop.type}"]`);
+			: { label: given.label, open: () => location.assign(given.address) };
 	};
 	let drag: { x: number; look: number } | undefined;
 	let dragged = false;
@@ -299,11 +342,11 @@ async function start(): Promise<void> {
 	canvas.addEventListener("mousemove", (event) => {
 		const link = linkAt(event);
 		canvas.style.cursor = link === null ? "" : "pointer";
-		canvas.title = link?.textContent.trim() ?? "";
+		canvas.title = link?.label ?? "";
 	});
 	canvas.addEventListener("click", (event) => {
 		if (!dragged) {
-			linkAt(event)?.click();
+			linkAt(event)?.open();
 		}
 	});
 }

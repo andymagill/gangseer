@@ -96,6 +96,7 @@ describe("migrations", () => {
 			"discovery_sources",
 			"find_tags",
 			"games",
+			"group_icons",
 			"history",
 			"joins",
 			"lane_weeks",
@@ -110,6 +111,7 @@ describe("migrations", () => {
 			"reports",
 			"settings",
 			"sources",
+			"start_tags",
 			"tag_visits",
 			"tags",
 		]);

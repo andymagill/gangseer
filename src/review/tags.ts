@@ -1,5 +1,7 @@
 import { attachedTo } from "../communities/places.ts";
 import { isFilteredFind } from "../discovery/looks.ts";
+import type { IconName } from "../starts.ts";
+import { isIconName } from "../starts.ts";
 import { addReviewer, reviewer } from "./sources.ts";
 
 export const longestLabel = 40;
@@ -210,11 +212,59 @@ export async function renameGroup(
 	}
 	const tags = await findTags(db);
 	const known = tags.find((tag) => tag.group !== group && same(tag.group, name))?.group;
-	const { meta } = await db
-		.prepare("UPDATE tags SET group_name = ? WHERE group_name = ?")
-		.bind(known ?? name, group)
+	const [, , renamed] = await db.batch([
+		// The icon goes along, unless the other group has one already.
+		db
+			.prepare(
+				`INSERT INTO group_icons (group_name, icon) SELECT ?2, icon FROM group_icons
+				WHERE group_name = ?1 ON CONFLICT DO NOTHING`,
+			)
+			.bind(group, known ?? name),
+		db
+			.prepare("DELETE FROM group_icons WHERE group_name = ?1 AND group_name <> ?2")
+			.bind(group, known ?? name),
+		db.prepare("UPDATE tags SET group_name = ? WHERE group_name = ?").bind(known ?? name, group),
+	]);
+	return (renamed?.meta.changes ?? 0) > 0;
+}
+
+/** The icon of each group that has one, by its name in small letters. */
+export async function findGroupIcons(db: D1Database): Promise<Map<string, IconName>> {
+	const { results } = await db
+		.prepare("SELECT group_name, icon FROM group_icons")
+		.all<{ group_name: string; icon: string }>();
+	return new Map(
+		results.flatMap(({ group_name: group, icon }) =>
+			isIconName(icon) ? [[group.toLowerCase(), icon] as const] : [],
+		),
+	);
+}
+
+/** Gives a group one of the icons, or takes its own away when `typed` is empty. */
+export async function setGroupIcon(
+	db: D1Database,
+	group: string,
+	typed: string | null,
+): Promise<boolean> {
+	const own = (await findTags(db)).find((tag) => same(tag.group, group))?.group;
+	if (own === undefined) {
+		return false;
+	}
+	if (typed === null || typed === "") {
+		await db.prepare("DELETE FROM group_icons WHERE group_name = ?").bind(own).run();
+		return true;
+	}
+	if (!isIconName(typed)) {
+		return false;
+	}
+	await db
+		.prepare(
+			`INSERT INTO group_icons (group_name, icon) VALUES (?, ?)
+			ON CONFLICT DO UPDATE SET group_name = excluded.group_name, icon = excluded.icon`,
+		)
+		.bind(own, typed)
 		.run();
-	return meta.changes > 0;
+	return true;
 }
 
 /** Whether a JSON list has the tag ?1. */

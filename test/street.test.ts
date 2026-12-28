@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { starts } from "../src/starts.ts";
+import { shopLinks } from "../src/starts.ts";
 import type { CityEvent, SavedCity, Vehicle } from "../src/street/city.ts";
 import { blockWidth, City } from "../src/street/city.ts";
 import { clockDots, clockText } from "../src/street/clock.ts";
@@ -100,10 +100,8 @@ function makeSwitch({ allowed = true, runs = true } = {}) {
 }
 
 describe("storefronts", () => {
-	it("each stand for one of the shortcuts", () => {
-		expect(shops.map(({ type }) => type).toSorted()).toEqual(
-			starts.map(({ shop }) => shop).toSorted(),
-		);
+	it("each lead somewhere, also from a page without a link for them", () => {
+		expect(shops.map(({ type }) => type).toSorted()).toEqual(Object.keys(shopLinks).toSorted());
 	});
 
 	it("keep their opening hours, also after midnight", () => {

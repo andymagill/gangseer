@@ -8,7 +8,11 @@ import type { Details } from "./details.ts";
 import type { Legal } from "../legal.ts";
 import { recordSources } from "./sources.ts";
 
-export type FindDecision = "approved" | "parked" | "rejected" | "adult";
+/**
+ * What a person can decide about a find. Older decisions can also be "adult", which was a way to
+ * turn a find down before adult content stopped being a reason to.
+ */
+export type FindDecision = "approved" | "parked" | "rejected";
 
 /**
  * Makes a decision and everything that follows from it, or nothing at all.
@@ -233,11 +237,7 @@ export async function list(
 	return isDone;
 }
 
-export function turnDown(
-	db: D1Database,
-	id: number,
-	decision: "rejected" | "adult",
-): Promise<boolean> {
+export function turnDown(db: D1Database, id: number): Promise<boolean> {
 	return decide(db, [
 		db
 			.prepare(
@@ -245,13 +245,13 @@ export function turnDown(
 					(
 						SELECT id FROM candidates AS find WHERE id = ?1 AND decision = 'pending'
 							AND ${attachedTo("find.url_key")} IS NULL
-					), ?2, ${suggested}
+					), 'rejected', ${suggested}
 				)`,
 			)
-			.bind(id, decision),
+			.bind(id),
 		db
-			.prepare("UPDATE candidates SET decision = ?2, decided_at = unixepoch() WHERE id = ?1")
-			.bind(id, decision),
+			.prepare("UPDATE candidates SET decision = 'rejected', decided_at = unixepoch() WHERE id = ?")
+			.bind(id),
 	]);
 }
 

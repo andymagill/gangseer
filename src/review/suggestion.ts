@@ -77,8 +77,9 @@ export interface Agreement {
 }
 
 /**
- * Goes by the last decision about each find, so an undone one doesn't count. Rejected finds and
- * adult content don't either, because those decisions say nothing about how many games there are.
+ * Goes by the last decision about each find, so an undone one doesn't count. Rejected finds don't
+ * either, nor older ones marked as adult content, because those say nothing about how many games
+ * there are.
  */
 export async function countAgreement(db: D1Database): Promise<Array<Agreement>> {
 	const { results } = await db
@@ -125,7 +126,7 @@ export function agreementPanel(counts: Array<Agreement>): Html {
 		}
 		<p class="quiet">
 			This counts finds that were sorted and then approved as multi-game or parked as single-game.
-			Rejected finds, adult content and undone decisions don't count.
+			Rejected finds and undone decisions don't count.
 		</p>
 	</section>`;
 }

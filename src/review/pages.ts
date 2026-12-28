@@ -39,7 +39,6 @@ export const notices = {
 		"Approved, except for some that changed or were decided after you opened the page.",
 	parked: "Parked. It is saved as a single-game community and not shown.",
 	rejected: "Rejected.",
-	adult: "Marked as adult content. It is not listed.",
 	undone: "Undone. A find waits for a decision again, and a listing is as it was.",
 	"taken-down": "Taken down. The listing is off the site and won't be added again.",
 	restored: "Back in the queue. The filter won't take it out again.",
@@ -351,17 +350,15 @@ const decisions: Array<{ decision: FindDecision; label: string | ((find: Find) =
 	{ decision: "approved", label: approveLabel },
 	{ decision: "parked", label: "Park as single-game" },
 	{ decision: "rejected", label: "Reject" },
-	{ decision: "adult", label: "Adult content" },
 ];
 
 /** Approving and parking make a listing. */
 const makesListing = (decision: FindDecision): boolean =>
 	decision === "approved" || decision === "parked";
 
-function turnDownButtons(find: Find): Html {
+function rejectButton(find: Find): Html {
 	const what = forWhat(find.name, find.url);
-	return html`<button class="button" name="decision" value="rejected">Reject${what}</button>
-		<button class="button" name="decision" value="adult">Adult content${what}</button>`;
+	return html`<button class="button" name="decision" value="rejected">Reject${what}</button>`;
 }
 
 /** Whether it can become part of a listing, which takes an address that is still free. */
@@ -407,7 +404,6 @@ export const adviceTexts: Record<FindDecision, string> = {
 	approved: "approve",
 	parked: "park as single-game",
 	rejected: "reject",
-	adult: "mark as adult content",
 };
 
 function adviceLine({ advice }: Find): Html | false {
@@ -816,7 +812,7 @@ ${typed.summary}</textarea>
 				obstacles.placeOf === null &&
 				html`<h2>Or leave it out</h2>
 					<form class="review-actions" method="post" action="${address}">
-						${turnDownButtons(find)}
+						${rejectButton(find)}
 					</form>`
 			}
 		</section>`,

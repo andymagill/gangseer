@@ -224,7 +224,7 @@ describe("list page", () => {
 
 	it("shows a status only when one is known", () => {
 		expect(page({})).not.toMatch(/class="status|Status:|Not yet known/);
-		expect(page({ status: "active" })).toContain('<p class="status status-active">');
+		expect(page({ status: "steady" })).toContain('<p class="status status-steady">');
 	});
 
 	it("says when a number is unknown", () => {

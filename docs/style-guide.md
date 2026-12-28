@@ -82,7 +82,7 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 
 **No reading yet.** Before the first reading, "New here. First reading soon." takes the place of the stats, the signals and the status. Reach needs no reading, so it still shows when another community links there. If no visit is planned, or the site turned the crawler away, it says "No readings yet." instead. Never promise a reading that isn't coming.
 
-**Status.** The word, such as "Status: Steady", after a small square lamp: full and lime for growing, full and amber for steady, half full for quiet, and empty for dormant and archived. For active it has a small amber light in the middle, which stands for no level. While no status is known, the line is left out.
+**Status.** The word, such as "Status: Steady", after a small square lamp: full and lime for growing, full and amber for steady, half full for quiet, and empty for dormant and archived. While no status is known, the line is left out.
 
 **Badge.** A small panel for other sites, 164 by 68 pixels: "Gangseer" in lime, and below it one word with the lamp of its status, or "Listed" without a lamp. It always has the night colors, because it can't know the page around it. The lettering is drawn into the picture at twice its size, so no font is loaded. On the page of a community it sits near the bottom and stays closed until someone opens it.
 

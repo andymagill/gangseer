@@ -7,8 +7,7 @@ export type BadgeWord = "Growing" | "Active" | "Listed";
 export const badgeSize = { width: 164, height: 68 };
 
 /**
- * A steady community and one with the status active get the same word, because both are in use. A
- * quiet or dormant one, and one whose status isn't known yet, all get the same true word too.
+ * A quiet or dormant community, and one whose status isn't known yet, all get the same true word.
  * So the badge never calls a place inactive, and never hints at it either.
  */
 export function badgeWord(status: Status | null): BadgeWord {
@@ -16,7 +15,6 @@ export function badgeWord(status: Status | null): BadgeWord {
 		case "growing":
 			return "Growing";
 		case "steady":
-		case "active":
 			return "Active";
 		default:
 			return "Listed";

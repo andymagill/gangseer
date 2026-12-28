@@ -82,7 +82,7 @@ beforeAll(async () => {
 			(2, 'https://lantern.example/', 'lantern.example', 'ランタン広場', 'Strategy by night.',
 				'genre', 'ja', 'JP', 'measured', 'listed', NULL, NULL, NULL, NULL),
 			(3, 'https://souk.example/', 'souk.example', 'سوق الألعاب', NULL, 'regional', 'ar', 'EG',
-				'measured', 'listed', 88, 900, ${today - 40}, unixepoch())`,
+				'measured', 'listed', 88, 900, ${today - 200}, unixepoch())`,
 		`INSERT INTO communities (id, url, url_key, name, type, language, evidence, status) VALUES
 			(11, 'https://chat.example/raiders', 'chat.example/raiders', 'Moonlit Raiders', 'clan',
 				'de', 'second-hand', 'listed')`,
@@ -177,6 +177,7 @@ describe("accessibility", () => {
 		["/communities?evidence=second-hand", "the second-hand groups"],
 		["/communities/1", "a community with readings"],
 		["/communities/2", "a community without readings"],
+		["/communities/3", "a community with a status"],
 		["/communities/11", "a second-hand group"],
 		["/communities/boards/liveliness", "a leaderboard"],
 		["/communities/boards/hidden-gems", "a leaderboard by size"],
@@ -190,8 +191,8 @@ describe("accessibility", () => {
 	});
 
 	it("covers a status", async () => {
-		for (const path of ["/communities", "/communities/1"]) {
-			expect(await (await send(path)).text(), path).toContain("Status: <strong>Active</strong>");
+		for (const path of ["/communities", "/communities/3"]) {
+			expect(await (await send(path)).text(), path).toContain("Status: <strong>Dormant</strong>");
 		}
 	});
 
@@ -384,7 +385,6 @@ describe("contrast", () => {
 		["the skip link", "#ffffff", "#140f18", 5],
 		// Not text, so WCAG 2.2 AA asks for 3 to 1.
 		["the keyboard focus ring against its dark rings", "#35d4e6", "#140f18", 3],
-		["the light of an active community against its lamp", "#ffb01f", "#1a181f", 3],
 	])("is enough for %s", (_, text, background, least) => {
 		expect(styles).toContain(text === "#ffffff" ? background : text);
 		expect(contrast(text, background)).toBeGreaterThanOrEqual(least);

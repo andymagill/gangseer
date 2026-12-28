@@ -280,14 +280,12 @@ A status label sums these up:
 | --- | --- |
 | Growing | Clearly more posts in the latest four weeks than in the four before |
 | Steady | Not growing, with new posts in enough of the last eight weeks |
-| Active | There was a post recently, and there aren't enough readings yet to say more |
 | Quiet | New posts in fewer weeks than that |
 | Dormant | No new post for a long time |
 | Archived | No new post for so long that it is probably only there to read |
 
 - A signal is not yet known until there are enough readings, close enough together, to show it. Nor is it known when deleted posts made the total fall during the time it covers.
-- Active is only for when the readings fit more than one of the others, or none can be told because a forum shows no post totals. Every other status wins over it. The latest post has to be recent as of today, not as of the latest check.
-- A listing shows no status until one is known. None is known when the latest check is too old, when a private threshold is missing, or when the readings fit more than one and the latest post may not be recent.
+- A listing shows no status until one is known. None is known when the latest check is too old, when a private threshold is missing, or when the readings fit more than one.
 - The latest visible post isn't trusted when the total rose after it, because the total also counts hidden sections.
 - Signals are worked out when a page is built. The code that does so is in `src/communities/signals.ts` and doesn't read the database.
 
@@ -453,7 +451,7 @@ Addresses are counted under a scrambled name that changes every day, and each co
 
 A badge is a small picture that links to the page of a measured, listed community. Anyone can copy its code from that page, because communities can't be claimed. A picture on another site can't pass the visitor check, so it is served at `/badge/` without it, and shows as little as possible:
 
-- It says "Gangseer" and one word: "Growing", "Active" for the statuses steady and active, or "Listed" for everything else. Quiet, dormant, archived and no status all look the same, so it never calls a place inactive. It never has a name or a number.
+- It says "Gangseer" and one word: "Growing", "Active" for the status steady, or "Listed" for everything else. Quiet, dormant, archived and no status all look the same, so it never calls a place inactive. It never has a name or a number.
 - Its address holds the community's name, as in the address of its page, and a code that can't be guessed. The code is signed with the secret key of the visitor check, so nothing new is stored. Without the code, anyone could go through the names in the site map. Badges copied when addresses still held numbers keep working.
 - A wrong code gets a picture with only "Gangseer", without reading the database. A right one gets the same picture, with the same headers, once the community is hidden, removed or second-hand. Trying addresses therefore never shows how a community is doing.
 - Someone who opened a community's page can keep asking for its badge without the check, and so follow that one word. That is what the badge is for.

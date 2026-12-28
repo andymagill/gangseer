@@ -42,6 +42,8 @@ async function look(text: string, id = 1, at = now, address?: string): Promise<v
 
 const tables = [
 	"decisions",
+	"looks",
+	"prepared_finds",
 	"lead_mentions",
 	"link_looks",
 	"candidates",
@@ -120,6 +122,70 @@ describe("sorting links", () => {
 			),
 		);
 		expect({ own, groups }).toEqual({ own: [], groups: [] });
+	});
+
+	it.each([
+		"https://status.fog.example/",
+		"https://samelogin.fog.example/start",
+		"https://fog.example/register",
+		"https://fog.example/privacy-policy.html",
+		"https://fog.example/login/",
+		"https://social.example/@TidalAnvil",
+		"https://social.example/users/TidalAnvil",
+		"https://track.example/visit.php?id=4&to=https%3A%2F%2Ffog.example%2F",
+		"https://fog.example/?fogaff_id=1&aff_id=12",
+		"https://url.fog.example/DarBd",
+	])("leaves out an account, a person, a service and a paid visit: %s", async (address) => {
+		expect(await sorted(page(`<a href="${address}">Fog</a>`))).toMatchObject({
+			groups: [],
+			leftOut: [address],
+		});
+	});
+
+	it.each([
+		"https://url.fog.example/",
+		"https://loginsane.example/",
+		"https://fog.example/?staff=1",
+		"https://fog.example/contact/lens-club/",
+		"https://members.fog.example/",
+	])("keeps an address that only looks like one of those: %s", async (address) => {
+		expect((await sorted(page(`<a href="${address}">Fog</a>`))).groups).toHaveLength(1);
+	});
+
+	it.each([
+		["<h2>Sponsoren</h2>", false],
+		["<h3>Our <b>sponsors</b></h3>", false],
+		["<h2>スポンサー</h2>", false],
+		["<h2>Our Affiliates</h2>", true],
+		["<h2>Partners and sponsors</h2>", true],
+		["<h2>We found a new sponsor for the summer party</h2>", true],
+		["<h2>Sponsors</h2><h2>Friends</h2>", true],
+		["<h2>Sponsors</h2></div><footer>", true],
+		['<div class="topSponsors">', false],
+	])("goes by the heading above a link: %s", async (before, isGroup) => {
+		const { groups } = await sorted(
+			page(`<div>${before}<p><a href="https://fog.example/">Foggy Compass</a></p></div>`),
+		);
+		expect(groups).toHaveLength(isGroup ? 1 : 0);
+	});
+
+	it("still knows its own chat below its sponsors", async () => {
+		const { own } = await sorted(
+			page("<h2>Sponsors</h2>", '<a href="https://discord.gg/lantern">Our Discord</a>'),
+		);
+		expect(own).toEqual([{ url: "https://discord.gg/lantern", kind: "chat" }]);
+	});
+
+	it.each([
+		['title="Foggy Compass">Foggy Compass', "Foggy Compass"],
+		['title="Fog on Air">Air', "Fog on Air"],
+		['aria-label="Foggy Compass"><img alt="FOGGY COMPASS">', "Foggy Compass"],
+		['title="fog.example"><img alt="Foggy Compass">', "Foggy Compass"],
+		['title="Fog.example">Fog.example', "Fog.example"],
+		['title="Fog"><img alt="Compass Club">', "Fog Compass Club"],
+	])("says a name once: %s", async (link, name) => {
+		const { groups } = await sorted(page(`<a href="https://fog.example/" ${link}</a>`));
+		expect(groups).toMatchObject([{ name }]);
 	});
 
 	it("takes one address of each site, the shortest", async () => {
@@ -329,6 +395,45 @@ describe("a look at the links", () => {
 			{ url_key: "fog.example", mentioned_by: 1, last_seen_day: today + 3 },
 			{ url_key: "fog.example", mentioned_by: 2, last_seen_day: today },
 		]);
+	});
+
+	it("takes back what it no longer counts as a group, and corrects names", async () => {
+		const before = page(
+			'<a href="https://fog.example/">Fog Fog</a>',
+			'<a href="https://drinks.example/">Drinks</a>',
+			'<a href="https://chairs.example/">Chairs</a>',
+			'<a href="https://kept.example/">Kept</a>',
+		);
+		await look(before, 1);
+		await look(page('<a href="https://chairs.example/">Chairs</a>'), 2);
+		const idOf = "(SELECT id FROM candidates WHERE url_key = ?)";
+		await run(
+			`INSERT INTO looks (candidate_id, looked_at, verdict, reason, pages)
+			VALUES (${idOf}, 5, 'unsure', 'undated', 1)`,
+			"drinks.example",
+		);
+		await run(
+			`INSERT INTO prepared_finds (candidate_id, advice, reason) VALUES (${idOf}, 'approved', 'x')`,
+			"kept.example",
+		);
+		const after = page(
+			'<a href="https://fog.example/">Foggy Compass</a>',
+			"<h2>Sponsors</h2>",
+			'<a href="https://drinks.example/">Drinks</a>',
+			'<a href="https://chairs.example/">Chairs</a>',
+			'<a href="https://kept.example/">Kept</a>',
+		);
+		await look(after, 1);
+		// Another community links to one of the others, and a person worked on the last one.
+		expect(await leads()).toMatchObject([
+			{ url: "https://fog.example/", name: "Foggy Compass" },
+			{ url: "https://chairs.example/" },
+			{ url: "https://kept.example/" },
+		]);
+		expect(await rows("SELECT * FROM looks")).toEqual([]);
+		// A page that just stopped linking to them says nothing about what they are.
+		await look(page('<a href="/rules">Rules</a>'), 1);
+		expect(await leads()).toHaveLength(3);
 	});
 
 	it("writes nothing when nothing changed", async () => {

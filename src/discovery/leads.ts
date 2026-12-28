@@ -4,7 +4,7 @@ import { attachedTo } from "../communities/places.ts";
 import { tagByName } from "./find-tags.ts";
 import { isFilteredFind } from "./looks.ts";
 
-const longestName = 100;
+export const longestName = 100;
 
 /** A group that discovery came across. It waits in `candidates` until a person has looked at it. */
 export interface Lead {

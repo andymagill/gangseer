@@ -1,4 +1,5 @@
 import { siteOf } from "../address.ts";
+import { isLoginAddress } from "../crawler/fetch.ts";
 
 /** A group on a platform that Gangseer only links to and never opens. */
 export interface PlatformGroup {
@@ -127,14 +128,46 @@ const otherSites = new Set(
 	proboards.com wordpress.org wordpress.com joomla.org drupal.org mediawiki.org
 	github.com gitlab.com sourceforge.net cloudflare.com ovh.com ionos.com hetzner.com godaddy.com
 	namecheap.com digitalocean.com bluehost.com dreamhost.com siteground.com
+	teamspeak.com mumble.info ventrilo.com
+	statcounter.com histats.com hitwebcounter.com flagcounter.com amung.us supercounters.com
+	freecounterstat.com
+	fanatical.com greenmangaming.com kinguin.net g2a.com
+	bit.ly tinyurl.com ow.ly is.gd cutt.ly rebrand.ly adf.ly amzn.to amzn.eu lnk.to
+	awin1.com sjv.io pxf.io anrdoezrs.net dpbolvw.net jdoqocy.com kqzyfj.com tkqlhce.com
+	shareasale.com linksynergy.com prf.hn
 	`
 		.trim()
 		.split(/\s+/),
 );
 
-/** Shops that have a domain in many countries, and names that mark a part of a site as a shop. */
-const shop =
-	/(^|\.)(amazon|ebay|aliexpress|etsy)\.([a-z]{2,3}\.)?[a-z]{2,3}$|^(shop|store|merch)\./;
+/** Shops and social networks that have a domain in many countries. */
+const inManyCountries =
+	/(^|\.)(amazon|ebay|aliexpress|etsy|pinterest|google|yahoo)\.([a-z]{2,3}\.)?[a-z]{2,3}$/;
+
+/** Names for a part of a site that serves the rest of it, such as "status.fog.example". */
+const servicePart =
+	/^(shop|store|merch|status|[\w-]*login|sign-?in|sso|auth|accounts?|register|support|help|docs?|api|cdn|static|downloads?|mail|webmail|jobs|careers|press|ads?)\./;
+
+/** Pages about an account, the rules or the company, and nothing else. */
+const servicePage =
+	/\/(register|registration|registrieren|sign-?up|privacy(-?policy)?|terms(-of-(use|service))?|tos|legal|imprint|impressum|datenschutz|cookies?(-policy)?|contact(-us)?|kontakt|careers|jobs|press|donate|checkout|cart|pricing)(\.\w+)?\/?$/i;
+
+/** The page of one person, such as "/@name", which most social networks and servers use. */
+const person = /^\/(@[^/]+|(u|users?|profiles?|members?)\/[^/]+)/i;
+
+/** A short address that only leads on to another one. */
+const shortPart = /^(url|go|out|click|track|trk)\./;
+
+/** Whether an address says that somebody is paid for a visit, or counts it before leading on. */
+function isPaidOrCounted(url: URL): boolean {
+	return (
+		(shortPart.test(siteOf(url)) && /^\/\w{3,12}$/.test(url.pathname)) ||
+		[...url.searchParams].some(
+			([name, value]) =>
+				/(^|[_-]|awin)aff(iliate)?_?(id)?$/i.test(name) || /^https?:\/\//i.test(value),
+		)
+	);
+}
 
 /** A file, or one topic, which says nothing about where the group is. */
 const singlePage =
@@ -142,9 +175,15 @@ const singlePage =
 
 /** Whether a link clearly leads to something other than a community. */
 export function isNoCommunity(url: URL): boolean {
-	const names = siteOf(url).split(".");
+	const site = siteOf(url);
+	const names = site.split(".");
 	return (
-		shop.test(names.join(".")) ||
+		inManyCountries.test(site) ||
+		servicePart.test(site) ||
+		servicePage.test(url.pathname) ||
+		isLoginAddress(url) ||
+		person.test(url.pathname) ||
+		isPaidOrCounted(url) ||
 		singlePage.test(url.pathname) ||
 		names.some((_, index) => otherSites.has(names.slice(index).join(".")))
 	);

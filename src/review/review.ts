@@ -160,9 +160,6 @@ async function decideFind(
 
 	const { obstacles } = before;
 	const typed = readDetails(values);
-	if (values.getAll("shorter").includes("name")) {
-		typed.name = groupName(typed.name) ?? typed.name;
-	}
 	const { details, problems } = checkDetails(typed, tags);
 	const asked = readTypedLegal(values);
 	const isFine = details !== undefined && Object.keys(asked?.problems ?? {}).length === 0;
@@ -350,17 +347,7 @@ async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promis
 				return answer(422, messagePage("Nothing was changed", "Tick at least one find."));
 			}
 			const { items } = await findRecommended(env.DB, { finds, until });
-			// Each find whose box for the shorter name was ticked.
-			const shorter = new Set(values.getAll("shorter"));
-			const named = items.map((item) =>
-				shorter.has(String(item.id))
-					? {
-							...item,
-							details: { ...item.details, name: groupName(item.details.name) ?? item.details.name },
-						}
-					: item,
-			);
-			if (named.length === 0 || !(await list(env.DB, named, "approved"))) {
+			if (items.length === 0 || !(await list(env.DB, items, "approved"))) {
 				return tooLate();
 			}
 			return goToNotice(

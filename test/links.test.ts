@@ -456,6 +456,14 @@ describe("a look at the links", () => {
 		expect(await leads()).toHaveLength(3);
 	});
 
+	it("names a lead after its group, also when it corrects the name", async () => {
+		await look(page('<a href="https://fog.example/">Foggy Compass Forums</a>'));
+		expect(await leads()).toMatchObject([{ name: "Foggy Compass" }]);
+		await run("UPDATE candidates SET name = 'Fog'");
+		await look(page('<a href="https://fog.example/">Foggy Compass - Forum</a>'));
+		expect(await leads()).toMatchObject([{ name: "Foggy Compass" }]);
+	});
+
 	it("writes nothing when nothing changed", async () => {
 		const text = page(
 			'<a href="https://fog.example/">Fog</a>',

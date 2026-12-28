@@ -12,6 +12,7 @@ import {
 	regionNames,
 	webHost,
 } from "../communities/format.ts";
+import { groupName } from "../discovery/page-links.ts";
 import { problems } from "../forms/report.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
@@ -46,6 +47,8 @@ export const notices = {
 	closed: "Report closed. The listing stays as it is.",
 	joined: "Joined. Its address is now part of that listing.",
 	merged: "Merged. The page of the first listing now leads to the other.",
+	renamed: "Renamed. The address of its page stays the same.",
+	"name-kept": "Name kept. It won't be asked about again.",
 	"tag-added": "Tag added.",
 	"tag-saved": "Tag saved.",
 	"tag-merged": "Merged. This tag now covers both.",
@@ -343,6 +346,23 @@ export function forWhat(name: string | null, address: string | null): Html {
 	return html`<span class="sr-only"> ${name ?? address}</span>`;
 }
 
+/**
+ * A box for listing a find without the word that says it is a forum. It starts unticked, because
+ * the forum of a studio or a magazine needs the word. `value` tells the finds of a list apart.
+ */
+function shorterBox(name: string | null, value = "name"): Html | false {
+	const shorter = name === null ? undefined : groupName(name);
+	return (
+		shorter !== undefined &&
+		html`<div class="ticks">
+			<label
+				><input type="checkbox" name="shorter" value="${value}" /> List it as
+				"<bdi>${shorter}</bdi>"</label
+			>
+		</div>`
+	);
+}
+
 /** Says that approving also lets the crawler visit, when it does. */
 const approveLabel = (find: Find): string =>
 	canVisit(find.obstacles) ? "Approve and crawl" : "Approve";
@@ -387,6 +407,7 @@ function decideForm(find: Find): Html {
 		);
 	return html`<form class="review-actions" method="post" action="${findAddress(find)}">
 		${Object.entries(details).map(([name, value]) => html`<input type="hidden" name="${name}" value="${value}" />`)}
+		${possible.some(({ decision }) => makesListing(decision)) && shorterBox(details.name)}
 		${possible.map(
 			({ decision, label }) =>
 				html`<button
@@ -497,6 +518,7 @@ function recommendedItem(find: Find, tags: Array<Tag>): Html {
 			${title(called, details.language || null, findAddress(find))}
 			${url !== null && html`<p>${outside(url)}</p>`}
 			${details.summary !== "" && html`<p dir="auto">${details.summary}</p>`}
+			${shorterBox(called, String(id))}
 		</div>
 		<div>${detailList(details, tags)}</div>
 		<div>
@@ -735,6 +757,7 @@ export function findPage(
 	const hasProblems = Object.keys({ ...problems, ...legalProblems }).length > 0;
 	const form = html`<form class="form" method="post" action="${address}#find">
 		${detailField("name", "Name", "As the community writes it", longestName, typed, problems)}
+		${shorterBox(typed.name)}
 		<div class="field">
 			<label for="summary">Summary (optional)</label>
 			<p class="quiet" id="summary-hint">

@@ -1003,11 +1003,21 @@ async function textOf(find: number): Promise<string> {
 	return (await (await get(`/review/finds/${find}`)).text()).replaceAll(/\s+/g, " ");
 }
 
-/** Approves these finds together, as if the page was opened at `until`. */
-function approveTicked(finds: Array<number>, until = 1000): Promise<Response> {
+/**
+ * Approves these finds together, as if the page was opened at `until`, and `shorter` with the box
+ * for the shorter name ticked.
+ */
+function approveTicked(
+	finds: Array<number>,
+	until = 1000,
+	shorter: Array<number> = [],
+): Promise<Response> {
 	const fields = new URLSearchParams({ until: String(until) });
 	for (const find of finds) {
 		fields.append("find", String(find));
+	}
+	for (const find of shorter) {
+		fields.append("shorter", String(find));
 	}
 	return exports.default.fetch(
 		new Request(`${site}/review/recommended`, {
@@ -1594,5 +1604,121 @@ describe("a find that is a place of a listing", () => {
 		await run("UPDATE communities SET status = 'removed' WHERE id = 1");
 		expect(await waits()).toBe(false);
 		expect(await textOf(4)).toContain("We took this community down");
+	});
+});
+
+/** Who the name of a listing came from. */
+const nameSource = async (listing: unknown) =>
+	(
+		await db
+			.prepare(
+				`SELECT sources.name FROM detail_sources JOIN sources ON sources.id = source_id
+				WHERE community_id = ? AND detail = 'name'`,
+			)
+			.bind(listing)
+			.first<Row>()
+	)?.["name"];
+
+/** The listings page, with one space between words. */
+const listings = async () => (await (await get("/review/listings")).text()).replaceAll(/\s+/g, " ");
+
+/** Renames a listing after its group, or keeps its name. */
+const settle = (listing: number, name: string, action: string) =>
+	post("/review/listings", { listing: String(listing), name, action });
+
+describe("a name after a forum", () => {
+	describe("of a find", () => {
+		beforeEach(async () => {
+			await run("UPDATE candidates SET name = 'Tin Lantern Forums' WHERE id = 1");
+		});
+
+		it("is offered without the word, with a box that starts unticked", async () => {
+			const box = 'name="shorter" value="name" /> List it as "<bdi>Tin Lantern</bdi>"';
+			expect(await textOf(1)).toContain(box);
+			expect(await textOf(1)).not.toContain('name="shorter" value="name" checked');
+			await approve(1, { name: "Tin Lantern Forums" });
+			expect(await listingOf(1)).toMatchObject({ name: "Tin Lantern Forums" });
+			expect(await nameSource((await listingOf(1))?.["id"])).toBe("Suggestion form");
+		});
+
+		it("is listed as the shorter one when the box is ticked, which makes it the owner's", async () => {
+			await approve(1, { name: "Tin Lantern Forums", shorter: "name" });
+			const listing = await listingOf(1);
+			expect(listing).toMatchObject({ name: "Tin Lantern", status: "listed" });
+			expect(await nameSource(listing?.["id"])).toBe("Reviewer");
+		});
+
+		it("is offered for the name as typed, and not for one without the word", async () => {
+			await run("UPDATE candidates SET name = 'Tin Lantern' WHERE id = 1");
+			expect(await textOf(1)).not.toContain('name="shorter"');
+			await approve(1, { name: "Copper Kettle Board", shorter: "name" });
+			expect(await listingOf(1)).toMatchObject({ name: "Copper Kettle" });
+		});
+
+		it("is offered in the queue, and among those approved together", async () => {
+			await prepare(1);
+			const body = (await (await get("/review")).text()).replaceAll(/\s+/g, " ");
+			expect(body).toContain('name="shorter" value="1" /> List it as "<bdi>Tin Lantern</bdi>"');
+			await run(`INSERT INTO candidates (id, url, url_key, name, source_id) VALUES
+				(11, 'https://copper.example/', 'copper.example', 'Copper Kettle Forum', 1)`);
+			await prepare(11);
+			await approveTicked([1, 11], 1000, [11]);
+			expect(await listingOf(1)).toMatchObject({ name: "Tin Lantern Forums" });
+			expect(await listingOf(11)).toMatchObject({ name: "Copper Kettle" });
+		});
+	});
+
+	describe("of a listing with other places", () => {
+		beforeEach(async () => {
+			await run(`INSERT INTO communities (id, url, url_key, name, evidence, status, slug) VALUES
+				(5, 'https://forum.copper.example/', 'forum.copper.example', 'Copper Kettle Forums', 'measured', 'listed', 'copper-kettle-forums'),
+				(6, 'https://pewter.example/', 'pewter.example', 'Pewter Studios Forum', 'measured', 'listed', NULL),
+				(7, 'https://brass.example/', 'brass.example', 'Brass Band Forum', 'measured', 'listed', NULL)`);
+			await run(`INSERT INTO community_links (community_id, url, url_key, kind) VALUES
+				(5, 'https://discord.gg/copper', 'discord.gg/copper', 'chat'),
+				(6, 'https://discord.gg/pewter', 'discord.gg/pewter', 'chat'),
+				(7, 'https://brass.example/wiki/', 'brass.example/wiki', 'wiki')`);
+		});
+
+		it("is checked by the owner, who can rename it", async () => {
+			const body = await listings();
+			expect(body).toContain("Names to check");
+			expect(body).toContain('Rename to "<bdi>Copper Kettle</bdi>"');
+			expect(body).toContain('Rename to "<bdi>Pewter Studios</bdi>"');
+			// A wiki is part of the forum.
+			expect(body).not.toContain("Brass Band");
+			const response = await settle(5, "Copper Kettle Forums", "rename");
+			expect(response.headers.get("Location")).toBe("/review/listings?done=renamed#main");
+			expect(await row("communities", "id = 5")).toMatchObject({
+				name: "Copper Kettle",
+				slug: "copper-kettle-forums",
+			});
+			expect(await nameSource(5)).toBe("Reviewer");
+			expect(await listings()).not.toContain("Copper Kettle");
+			expect((await settle(5, "Copper Kettle Forums", "rename")).status).toBe(409);
+		});
+
+		it("can keep its name, and isn't asked about again", async () => {
+			const response = await settle(6, "Pewter Studios Forum", "keep");
+			expect(response.headers.get("Location")).toBe("/review/listings?done=name-kept#main");
+			expect(await row("communities", "id = 6")).toMatchObject({ name: "Pewter Studios Forum" });
+			expect(await nameSource(6)).toBe("Reviewer");
+			expect(await listings()).not.toContain("Pewter Studios");
+		});
+
+		it("is left alone when the name changed, was chosen, or may not be shown", async () => {
+			expect((await settle(5, "Copper Kettle Forum", "rename")).status).toBe(409);
+			await run(`INSERT INTO sources (name, can_display) VALUES ('Reviewer', 1), ('Private', 0)
+				ON CONFLICT DO NOTHING`);
+			await run(`INSERT INTO detail_sources (community_id, detail, source_id)
+				SELECT iif(name = 'Reviewer', 5, 6), 'name', id FROM sources
+				WHERE name IN ('Reviewer', 'Private')`);
+			const body = await listings();
+			expect(body).not.toContain("Names to check");
+			expect((await settle(5, "Copper Kettle Forums", "rename")).status).toBe(409);
+			expect((await settle(6, "Pewter Studios Forum", "keep")).status).toBe(409);
+			expect(await row("communities", "id = 5")).toMatchObject({ name: "Copper Kettle Forums" });
+			expect((await settle(5, "Copper Kettle Forums", "both")).status).toBe(400);
+		});
 	});
 });

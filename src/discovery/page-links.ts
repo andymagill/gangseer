@@ -232,6 +232,40 @@ export function shortNames(community: string): Array<string> {
 	return [core.join(" "), ...(initials.length < 3 ? [] : [plain(initials.join(""))])];
 }
 
+/** Words at the end of a name that only say that the place is a forum. */
+const forumWords = "forum forums board boards bbs foren foro foros foorumi форум форумы".split(" ");
+/** The same in scripts without spaces, which can follow the name right away. */
+const joinedForumWords = "フォーラム 掲示板 포럼 게시판 论坛 論壇 讨论区 討論區".split(" ");
+
+const forumAtEnd = new RegExp(
+	`[\\s\\p{Pd}|:·•]+(?:(?:discussion|message|bulletin)\\s+)?(?:${forumWords.join("|")})$` +
+		`|(?<=\\S)\\s*(?:${joinedForumWords.join("|")})$`,
+	"iu",
+);
+
+/**
+ * Endings for SQL to look for with LIKE, which may also match names without a shorter one. LIKE
+ * ignores case in A to Z only.
+ */
+export const forumEndings = [
+	...forumWords.flatMap((word) => [
+		word,
+		word.toUpperCase(),
+		word.replace(/^./u, (letter) => letter.toUpperCase()),
+	]),
+	...joinedForumWords,
+];
+
+/**
+ * A shorter name for a group that is named after its forum, such as "Tin Lantern" for "Tin Lantern
+ * Forums". It is only offered, because the forum of a studio or a magazine needs the word. Undefined
+ * when the name says no such thing, or nothing else.
+ */
+export function groupName(name: string): string | undefined {
+	const shorter = name.replace(forumAtEnd, "").trim();
+	return shorter === name.trim() || isEveryday(shorter) ? undefined : shorter;
+}
+
 /** Whether a link has one of these names and no other, such as "The Tin Lantern Discord". */
 function namesOnly(text: string, names: Array<string>): boolean {
 	return names.some((name) => {

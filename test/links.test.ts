@@ -2,7 +2,7 @@ import { applyD1Migrations, runDurableObjectAlarm, runInDurableObject } from "cl
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vite-plus/test";
 import { linkErrands } from "../src/discovery/links.ts";
-import { hasWholeSite, sortLinks } from "../src/discovery/page-links.ts";
+import { groupName, hasWholeSite, sortLinks } from "../src/discovery/page-links.ts";
 import { markUnopened } from "../src/discovery/unopened.ts";
 import { madeUpSettings, saveSettings } from "./made-up.ts";
 
@@ -300,6 +300,26 @@ describe("sorting links", () => {
 	it("knows which addresses share a site", () => {
 		expect(hasWholeSite(new URL("https://tin.example/forum/"))).toBe(true);
 		expect(hasWholeSite(new URL("https://tin.example/lantern/"))).toBe(false);
+	});
+
+	it("knows a shorter name for a group that is named after its forum", () => {
+		expect(groupName("Tin Lantern Forums")).toBe("Tin Lantern");
+		expect(groupName("Tin Lantern - Forum")).toBe("Tin Lantern");
+		expect(groupName("Tin Lantern | Message Boards")).toBe("Tin Lantern");
+		expect(groupName("Tin Lantern 4 BBS")).toBe("Tin Lantern 4");
+		expect(groupName("Blechlaterne Foren")).toBe("Blechlaterne");
+		expect(groupName("Жестяной фонарь Форум")).toBe("Жестяной фонарь");
+		expect(groupName("ブリキの灯籠フォーラム")).toBe("ブリキの灯籠");
+		// Nothing to leave out, or nothing left that says whose it is.
+		for (const name of [
+			"Tin Lantern",
+			"Forum Tin Lantern",
+			"Tinforums",
+			"The Forums",
+			"2001 Forum",
+		]) {
+			expect(groupName(name)).toBeUndefined();
+		}
 	});
 });
 

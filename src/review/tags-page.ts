@@ -1,6 +1,9 @@
 import { plural } from "../communities/format.ts";
 import type { Html } from "../html.ts";
 import { html } from "../html.ts";
+import { kinds } from "../kinds.ts";
+import type { IconName } from "../starts.ts";
+import { iconOf } from "../starts.ts";
 import type { Fact } from "../tag-card.ts";
 import { cartridge, tagCard } from "../tag-card.ts";
 import {
@@ -64,8 +67,44 @@ function suggestions(id: string, names: Array<string>): Html {
 	</datalist>`;
 }
 
-/** Every tag, with forms to add one and to rename a group. */
-export function tagsPage(tags: Array<Tag>, waiting: Waiting, notice?: string): string {
+/** The icons that a group can have, with the one it has picked. The home page shows them. */
+function iconChoices(group: string, own: IconName | undefined): Html {
+	const choices = [
+		{ value: "", label: "None of its own", icon: iconOf(null) },
+		...kinds.map(({ type, label, icon }) => ({ value: type, label, icon })),
+	];
+	return html`<details>
+		<summary>Change the icon<span class="sr-only">: ${group}</span></summary>
+		<form class="form" method="post" action="/review/tags">
+			<input type="hidden" name="group" value="${group}" />
+			<fieldset class="ticks">
+				<legend>Icon beside its tags on the home page</legend>
+				${choices.map(
+					({ value, label, icon }) =>
+						html`<label>
+							<input
+								type="radio"
+								name="icon"
+								value="${value}"
+								${(own ?? "") === value && " checked"}
+							/>
+							<img src="${icon}" alt="" width="32" height="32" />
+							<span>${label}</span>
+						</label>`,
+				)}
+			</fieldset>
+			<button class="button" name="action" value="group-icon">Save icon</button>
+		</form>
+	</details>`;
+}
+
+/** Every tag, with forms to add one, and to rename a group or change its icon. */
+export function tagsPage(
+	tags: Array<Tag>,
+	icons: Map<string, IconName>,
+	waiting: Waiting,
+	notice?: string,
+): string {
 	const groups = byGroup(tags);
 	return shell({
 		tab: "/review/tags",
@@ -79,7 +118,14 @@ export function tagsPage(tags: Array<Tag>, waiting: Waiting, notice?: string): s
 				${groups.map(
 					({ group, tags: own }, index) =>
 						html`<div class="review-item">
-							<h2>${group}</h2>
+							<h2 class="group-heading">
+								<img
+									src="${iconOf(icons.get(group.toLowerCase()) ?? null)}"
+									alt=""
+									width="32"
+									height="32"
+								/>${group}
+							</h2>
 							<ul class="cartridges">
 								${own.map(
 									(tag) =>
@@ -101,6 +147,7 @@ export function tagsPage(tags: Array<Tag>, waiting: Waiting, notice?: string): s
 									<button class="button" name="action" value="rename-group">Rename group</button>
 								</form>
 							</details>
+							${iconChoices(group, icons.get(group.toLowerCase()))}
 						</div>`,
 				)}
 			</section>

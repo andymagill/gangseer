@@ -1,6 +1,8 @@
 -- 10,000 made-up communities, for local development and tests. Never put real ones here.
 -- The first few are written by hand to cover several scripts and missing numbers.
 
+DELETE FROM start_tags;
+DELETE FROM group_icons;
 DELETE FROM community_tags;
 DELETE FROM old_tags;
 DELETE FROM tags;

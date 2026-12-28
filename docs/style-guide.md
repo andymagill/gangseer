@@ -118,11 +118,11 @@ All text pairs above have a contrast of at least 5 to 1. WCAG 2.2 AA asks for 4.
 
 The header is a small city that runs on its own. The full behavior is in [#40](https://github.com/andymagill/gangseer/issues/40) and the sound in [#41](https://github.com/andymagill/gangseer/issues/41).
 
-- Each of the eight storefronts stands for one of the shortcuts on the home page. `src/starts.ts` has the list.
+- Each of the eight storefronts stands for a tag, the languages or the second-hand groups. `src/starts.ts` has the list.
 - The header is about 350 pixels tall on a laptop. Keep the sky short.
 - The clock is part of the city, on the pizza shop's roof. The status label sits at the bottom left, as white text with a dark outline and no box. Pause and sound sit at the bottom right.
 - On narrow screens the menu moves below the street, so that it does not cover the clock and the billboard.
-- Clicking a storefront follows the page's own link to the same list, so the street never does anything that the links can't.
+- Clicking a storefront follows the page's own link to the same list, so the street never does anything that the links can't. The home page shows the biggest tags, which change, so it also gives the street the address of each storefront.
 - The city goes on from page to page during a visit, and with the Back button. The people, vehicles, shops, clouds, raindrops and lit windows stay where they were, and the hour, weather, bus timetable, view, pause button and sound carry over. No time passes in the city between two pages. All of it is kept in the tab's session storage and never sent anywhere. If that is blocked, damaged or from an older version of the site, a new city starts.
 - Switching between day and night moves the city to that time. Everyone stays on the street, and the shops open and shut with their shutters once their customers have left. In a paused city they open and shut at once.
 - When the window changes size, everyone who still fits stays, and only the new space is filled.

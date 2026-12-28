@@ -85,7 +85,8 @@ Visitors narrow the list by picking tags, one after another:
 - Links to the kinds that the list had before tags go to the tag that fits: retro, browser or in-person events. The others go to the whole list.
 - The whole list points out a few tags. Most places go to the tags with the most communities and recent visits. Some always go to tags that get few visits, a different choice each day. A tag with too few communities is never pointed out. How many places there are and how much each part counts is private.
 - For that, opening the first page of a tag's list adds one to a count for that tag and day. Nothing about the visitor is stored. Programs that say what they are, pages that a browser loads ahead, and anyone who doesn't pass the visitor check aren't counted. Merging two tags adds up their counts, and old counts are deleted.
-- The home page has shortcuts to a few tags, which the storefronts on the street lead to as well.
+- The home page has shortcuts to the ten tags with the most listings, the biggest first, and to the languages and the second-hand groups. Every listing that a list can show counts, measured or second-hand, and ties go by name. The order is worked out once a day and stored, so the home page never counts listings. A tag that is renamed, merged or deleted changes there within minutes, and new or removed listings count from the next day. Each tag shows the icon of its group, which the owner picks at `/review/tags` from the icons of the kinds of group. A group without one has the icon for everything.
+- Each storefront on the street stands for a tag of its own, the languages or the second-hand groups. It leads to the same list as a link on the page, or from the home page to that list even when its tag isn't among the ten.
 
 Visitors can also narrow the list by language, region and platform, in menus beside the search. A listing can also be marked as international or as multilingual. International means that the community isn't about specific countries, whatever language it uses. The menus offer that as "All regions" and "All languages", which find only those listings. That isn't the same as an unknown region or language, which no choice finds. There is no filter for size, because few communities say how many members they have. The list can be sorted by members instead. The platform is worked out from the address and isn't stored: a domain such as Steam's or Reddit's, `/c/name` on any server for Lemmy, and "Its own site" for every other address. A listing with [several places](#groups-in-several-places) is found under each of them, apart from its wiki. A group without any address is on no platform. Like the languages and regions, only platforms with a listing are offered.
 
@@ -426,6 +427,7 @@ Scraping can be slowed but not fully prevented, so the site limits what is open 
 | Introductions to each genre, type and language | What the page of a community says: its summary, link, language, tags, numbers and signals |
 | Pages to suggest a community or report a listing | The ranks on the leaderboards |
 | The address of every page, and the name of each community | |
+| The ten tags with the most listings, in order, without their numbers | |
 
 - Pages and addresses are open, and data is not. Search engines can find the page of every community, but see only its name there.
 - A page with community data has a front, which everyone gets before the visitor check: what the page is, for a community its name, and the check. `src/fronts.ts` decides what is on it. Where the source of a name asks for credit, the front has that too.
@@ -434,7 +436,7 @@ Scraping can be slowed but not fully prevented, so the site limits what is open 
 - The site map lists every open page and the page of each community. So the names of all listings can be copied. The rest of the data can't be, except as slowly as the check allows.
 - `robots.txt` closes only badges and the review area, which hold nothing to find.
 - While the visitor check is off, the pages of communities show their data to everyone. They then ask search engines not to list them, and the site map leaves them out.
-- The pages in `src/open/` never read the database, and hold no community names, counts or rankings.
+- The pages in `src/open/` hold no community names, counts or rankings. None of them reads the database, apart from the home page, which reads the stored list of the biggest tags and nothing else.
 - Every page with community data is at or below `/communities`. The visitor check covers those addresses, so that data must never be served anywhere else. There are two exceptions: the review queue, which needs its key, and the one word on a [badge](#badges).
 - There is no public data file and no open data API.
 

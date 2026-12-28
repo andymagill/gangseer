@@ -43,9 +43,15 @@ beforeAll(async () => {
 
 beforeEach(async () => {
 	await run(
-		...["old_tags", "community_tags", "tags", "mentions", "communities", "settings"].map(
-			(table) => `DELETE FROM ${table}`,
-		),
+		...[
+			"start_tags",
+			"old_tags",
+			"community_tags",
+			"tags",
+			"mentions",
+			"communities",
+			"settings",
+		].map((table) => `DELETE FROM ${table}`),
 		"INSERT INTO settings VALUES ('second_hand_shown_for_days', 100)",
 		`INSERT INTO communities (id, url, url_key, name, evidence, status, language) VALUES
 			(1, 'https://a.example', 'a.example', 'Pixel Harbor', 'measured', 'listed', 'en'),
@@ -214,12 +220,20 @@ describe("the page", () => {
 
 	it("lets storefronts find their tag", async () => {
 		expect(await open("/communities")).toMatch(/href="\/communities\?tag=retro" data-kind="retro"/);
-		expect(await open("/")).toMatch(/href="\/communities\?tag=browser" data-kind="web-games"/);
+		// Fighting has a storefront too, and mmo has none.
+		const home = await open("/");
+		expect(home).toMatch(/href="\/communities\?tag=fighting" data-kind="clan"/);
+		expect(home).toMatch(/href="\/communities\?tag=mmo"\s*>/);
 	});
 
 	it("escapes the names of tags and groups", async () => {
 		await run("UPDATE tags SET label = '<script>x', group_name = '<script>y' WHERE tag = 'pc'");
-		for (const path of ["/communities", "/communities?tag=pc", "/communities?q=zebra&tag=pc"]) {
+		for (const path of [
+			"/",
+			"/communities",
+			"/communities?tag=pc",
+			"/communities?q=zebra&tag=pc",
+		]) {
 			expect(await open(path)).not.toMatch(/<script>/);
 		}
 	});

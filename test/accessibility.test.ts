@@ -75,6 +75,7 @@ beforeAll(async () => {
 			(1, 'Suggestion form', NULL, 1), (2, 'Open list', 'Links from the Open list', 1)`,
 		`INSERT INTO tags (tag, label, group_name) VALUES
 			('co-op', 'Co-op', 'Play style'), ('retro', 'Retro', 'Focus'), ('indie', 'Indie', 'Focus')`,
+		"INSERT INTO group_icons VALUES ('Focus', 'retro')",
 		`INSERT INTO communities (id, url, url_key, name, summary, type, language, region, evidence,
 			status, members, posts_total, last_post_day, last_checked_at) VALUES
 			(1, 'https://harbor.example/', 'harbor.example', 'Pixel Harbor', 'Old boats, old games.',

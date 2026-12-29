@@ -35,6 +35,7 @@ export default defineConfig(({ isPreview, mode }) => ({
 			CommunityPages: exports.worker({ cache: { enabled: true } }),
 			FilterOptions: exports.worker({ cache: { enabled: true } }),
 			BadgeWords: exports.worker({ cache: { enabled: true } }),
+			StartTags: exports.worker({ cache: { enabled: true } }),
 			Crawler: exports.durableObject({ storage: "sqlite" }),
 			Allowance: exports.durableObject({ storage: "sqlite" }),
 		},

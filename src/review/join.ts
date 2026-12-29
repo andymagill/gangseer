@@ -14,7 +14,7 @@ import { pageSize, spellings } from "./queue.ts";
 import { reviewer } from "./sources.ts";
 
 /**
- * Joins what the owner recognizes as one community, when the crawler didn't: a waiting find or a
+ * Joins what the reviewer recognizes as one community, when the crawler didn't: a waiting find or a
  * second listing becomes part of a listing. Each join can be undone.
  */
 
@@ -373,7 +373,7 @@ export async function joinFind(db: D1Database, find: number, into: number): Prom
 				SELECT ?2, find.id, json_object(
 					'links', json_array(json_object(
 						'url', find.url, 'key', find.url_key, 'kind', ?3,
-						-- As when it is approved, the address is the owner's if its source can't be displayed.
+						-- As when it is approved, the address is the reviewer's if its source can't be displayed.
 						'source', iif(can_display = 1, ${keptSource("find.source_id")}, NULL)
 					)),
 					'mentions', json((
@@ -402,7 +402,7 @@ export async function joinFind(db: D1Database, find: number, into: number): Prom
 
 /**
  * Whether a listing can get the tags of another: nothing may be added to tags that are withheld, and
- * a list of tags has one source to credit. The owner and our own reading need no credit.
+ * a list of tags has one source to credit. The reviewer and our own reading need no credit.
  */
 const canShareTags = `NOT EXISTS (
 	SELECT 1 FROM detail_sources AS theirs WHERE community_id IN (?1, ?2) AND detail = 'tags' AND (

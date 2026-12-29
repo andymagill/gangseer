@@ -1,10 +1,21 @@
 import { readLegal } from "../legal.ts";
 import { addressKey, isPublicAddress, parseAddress } from "../address.ts";
 import { attachedTo } from "../communities/places.ts";
+import { groupName } from "./page-links.ts";
 import { tagByName } from "./find-tags.ts";
 import { isFilteredFind } from "./looks.ts";
 
-export const longestName = 100;
+const longestName = 100;
+
+/**
+ * The name to give a find: without a word at the end that only says it is a forum, such as "Tin
+ * Lantern" for "Tin Lantern Forums", because a listing is about the whole group. The reviewer can
+ * write the word again in the review queue. Null when there is no name.
+ */
+export function leadName(name: string | undefined): string | null {
+	const spaced = name?.replaceAll(/\s+/g, " ").trim() ?? "";
+	return (groupName(spaced) ?? spaced).slice(0, longestName) || null;
+}
 
 /** A group that discovery came across. It waits in `candidates` until a person has looked at it. */
 export interface Lead {
@@ -39,10 +50,38 @@ export async function hasRoom(db: D1Database): Promise<boolean> {
 }
 
 /**
+ * Notes which other sources turned up finds that were known already, whether they wait or were
+ * decided, with the day. That a group turns up in several directories and searches is a sign that it
+ * is real. Only leads from a lane count: `lead_mentions` keeps the links of communities. Seeing one
+ * again on the same day writes nothing, and nothing from the page is kept.
+ */
+function saveHits(
+	db: D1Database,
+	rows: Array<{ key: string; sourceId: number; laneId: number | null }>,
+	day: number,
+): Array<D1PreparedStatement> {
+	const bySource = Map.groupBy(
+		rows.filter(({ laneId }) => laneId !== null),
+		({ sourceId }) => sourceId,
+	);
+	return [...bySource].map(([sourceId, hits]) =>
+		db
+			.prepare(
+				`WITH hit AS (SELECT '$."' || CAST(?2 AS INTEGER) || '"' AS path)
+				UPDATE candidates SET found_by = json_set(coalesce(found_by, '{}'), hit.path, CAST(?3 AS INTEGER))
+				FROM hit
+				WHERE url_key IN (SELECT value FROM json_each(?1)) AND source_id <> ?2
+					AND coalesce(found_by ->> hit.path, 0) < ?3`,
+			)
+			.bind(JSON.stringify(hits.map(({ key }) => key)), sourceId, day),
+	);
+}
+
+/**
  * Saves the leads that are new, as far as there is room, and returns how many there were. One that
  * is already listed, attached to a listing, waiting, turned down, parked or removed is left out, and
  * so is anything that isn't a public web address. One that still waits gets the source's latest
- * number of active people.
+ * number of active people. One that was known already is noted as found by this source too.
  */
 export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number): Promise<number> {
 	const rows = leads.flatMap(
@@ -55,7 +94,7 @@ export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number)
 						{
 							url: url.href,
 							key,
-							name: name?.replaceAll(/\s+/g, " ").trim().slice(0, longestName) || null,
+							name: leadName(name),
 							...readLegal({ notice, terms }),
 							sourceId,
 							laneId: laneId ?? null,
@@ -70,15 +109,20 @@ export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number)
 		return 0;
 	}
 	const counted = rows.filter(({ people }) => people !== null);
+	const updates = saveHits(db, rows, Math.floor(now / 86_400));
 	if (counted.length > 0) {
-		await db
-			.prepare(
-				`UPDATE candidates SET active_people = lead.value ->> 'people', active_days = lead.value ->> 'days'
-				FROM json_each(?) AS lead
-				WHERE url_key = lead.value ->> 'key' AND decision = 'pending'`,
-			)
-			.bind(JSON.stringify(counted))
-			.run();
+		updates.push(
+			db
+				.prepare(
+					`UPDATE candidates SET active_people = lead.value ->> 'people', active_days = lead.value ->> 'days'
+					FROM json_each(?) AS lead
+					WHERE url_key = lead.value ->> 'key' AND decision = 'pending'`,
+				)
+				.bind(JSON.stringify(counted)),
+		);
+	}
+	if (updates.length > 0) {
+		await db.batch(updates);
 	}
 	const { results } = await db
 		.prepare(

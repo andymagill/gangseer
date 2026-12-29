@@ -562,7 +562,7 @@ describe("saving a suggestion", () => {
 
 	it("leaves a decided or unknown lead alone", async () => {
 		const sorting = await loadSorting(db);
-		await turnDown(db, 1, "rejected");
+		await turnDown(db, 1);
 		expect(await sortFetchedLead(db, sorting, 1, page)).toBeUndefined();
 		expect(await sortFetchedLead(db, sorting, 77, page)).toBeUndefined();
 		expect(await lead()).toMatchObject({ scope: "unclear", scope_reason: null });
@@ -612,8 +612,7 @@ describe("saving a suggestion", () => {
 		await list(db, [{ id: 13, visit: false, details }], "parked");
 		await list(db, [{ id: 14, visit: false, details }], "approved");
 		await list(db, [{ id: 15, visit: false, details }], "parked");
-		await turnDown(db, 16, "rejected");
-		await turnDown(db, 17, "adult");
+		await turnDown(db, 16);
 		await list(db, [{ id: 18, visit: false, details }], "approved");
 		await undoLatest();
 		// Never sorted, so there is nothing to compare.

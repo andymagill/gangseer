@@ -341,7 +341,7 @@ describe("every answer", () => {
 			signIn(key),
 			signIn("wrong"),
 			...forms.flatMap((path) => [post(path), post(path, {}, signedOut)]),
-			post("/review/finds/1", { decision: "adult" }),
+			post("/review/finds/1", { decision: "rejected" }),
 			post("/review/undo", {}, { Origin: "https://elsewhere.example" }),
 			post("/review/undo", { decision: "1".repeat(20_000) }),
 			exports.default.fetch(new Request(`${site}/review`, { method: "PUT" })),
@@ -393,6 +393,8 @@ describe("a form", () => {
 		["/review/finds/1", {}],
 		["/review/finds/1", { decision: "listed" }],
 		["/review/finds/1", { decision: "pending" }],
+		// Adult content is no longer a reason to turn a find down.
+		["/review/finds/1", { decision: "adult" }],
 		["/review/reports", { decision: "close" }],
 		["/review/reports", { report: "x", decision: "close" }],
 		["/review/reports", { report: "1", decision: "approved" }],
@@ -405,7 +407,7 @@ describe("a form", () => {
 
 	it("gets no answer for finds that don't exist", async () => {
 		expect((await approve(999)).status).toBe(404);
-		expect((await post("/review/finds/999", { decision: "adult" })).status).toBe(404);
+		expect((await post("/review/finds/999", { decision: "rejected" })).status).toBe(404);
 		expect((await post("/review/undo", { decision: "999" })).status).toBe(409);
 	});
 });
@@ -737,6 +739,25 @@ describe("a find that approved communities link to", () => {
 		expect(single.indexOf("Foggy Compass")).toBeGreaterThan(single.indexOf("Tin Lantern"));
 	});
 
+	it("shows how well it is backed, counting each site once", async () => {
+		await run(`INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES
+			(3, 'https://marmor.example/forum', 'marmor.example/forum', 'Marmor Forum', 'measured', 'listed')`);
+		await run("INSERT INTO lead_mentions VALUES (5, 3, ?1)", day);
+		// The source that found it first is no other source, so it is left out.
+		await run(
+			`UPDATE candidates SET found_by = json_object('2', ?1, '1', ?1 - 1, '99', ?1) WHERE id = 5`,
+			day,
+		);
+		const body = (await (await get("/review/finds/5")).text()).replaceAll(/\s+/g, " ");
+		expect(body).toContain(
+			"Backing:</strong> Linked from 2 separate sites, found by 1 directory or search.",
+		);
+		expect(body).toMatch(/Also found by <bdi>Mentions<\/bdi> \(last <time datetime="[\d-]+" >/);
+		expect(body).not.toContain("<bdi>Suggestion form</bdi> (last");
+		// One link and one source back nothing beyond themselves.
+		expect(await (await get("/review/finds/1")).text()).not.toContain("Backing:");
+	});
+
 	it.each([
 		"UPDATE communities SET status = 'removed' WHERE id = 2",
 		"UPDATE communities SET status = 'hidden' WHERE id = 2",
@@ -835,7 +856,6 @@ describe("two decisions at once", () => {
 	it("keep the first one when they differ", async () => {
 		await Promise.all([
 			approve(1),
-			post("/review/finds/1", { decision: "adult" }),
 			approve(1, { decision: "parked" }),
 			post("/review/finds/1", { decision: "rejected" }),
 		]);
@@ -872,18 +892,23 @@ describe("two decisions at once", () => {
 });
 
 describe("turning a find down", () => {
-	it.each([
-		["rejected", "Rejected"],
-		["adult", "Marked as adult content"],
-	])("keeps it off the site: %s", async (decision, text) => {
-		const response = await post("/review/finds/1", { decision });
-		expect(response.headers.get("Location")).toBe(`/review?done=${decision}#main`);
-		expect(await row("candidates", "id = 1")).toMatchObject({ decision, community_id: null });
+	it("keeps it off the site", async () => {
+		const response = await post("/review/finds/1", { decision: "rejected" });
+		expect(response.headers.get("Location")).toBe("/review?done=rejected#main");
+		expect(await row("candidates", "id = 1")).toMatchObject({
+			decision: "rejected",
+			community_id: null,
+		});
 		expect(await count("communities")).toBe(1);
 		const body = await (await get("/review/decisions")).text();
-		expect(body).toMatch(new RegExp(`class="made made-${decision}"[^>]*>${text}</span`));
+		expect(body).toMatch(/class="made made-rejected"[^>]*>Rejected<\/span/);
 		expect(body).toMatch(/<time datetime="\d{4}-/);
 		expect(await (await get("/review")).text()).not.toContain("Tin Lantern");
+	});
+
+	it("offers no button for adult content", async () => {
+		expect(await (await get("/review")).text()).not.toContain('value="adult"');
+		expect(await (await get("/review/finds/1")).text()).not.toContain('value="adult"');
 	});
 });
 
@@ -922,8 +947,8 @@ describe("undoing a decision about a find", () => {
 		expect(results.map(({ decision }) => decision)).toEqual(["approved", "undone", "approved"]);
 	});
 
-	it.each(["rejected", "adult"])("puts one that was %s back in the queue", async (decision) => {
-		await post("/review/finds/1", { decision });
+	it("puts one that was rejected back in the queue", async () => {
+		await post("/review/finds/1", { decision: "rejected" });
 		await undoLatest();
 		expect(await (await get("/review")).text()).toContain("Tin Lantern");
 	});
@@ -1145,7 +1170,6 @@ describe("a prepared find", () => {
 	it.each([
 		["parked", "park as single-game"],
 		["rejected", "reject"],
-		["adult", "mark as adult content"],
 	])("can have another recommendation: %s", async (advice, text) => {
 		await prepare(1, { advice });
 		const body = await (await get("/review")).text();
@@ -1156,6 +1180,10 @@ describe("a prepared find", () => {
 		);
 		await press("tin.example", advice);
 		expect(await row("candidates", "id = 1")).toMatchObject({ decision: advice });
+	});
+
+	it("can't recommend leaving out adult content", async () => {
+		await expect(prepare(1, { advice: "adult" })).rejects.toThrow();
 	});
 
 	it("comes before those that aren't prepared", async () => {
@@ -1497,7 +1525,7 @@ describe("the public pages", () => {
 		expect(await publicPages(1, 2, 3, 4)).not.toContain("Secret");
 		await post("/review/finds/1", { decision: "rejected" });
 		await approve(2, { name: "Secret 2", decision: "parked" });
-		await post("/review/finds/3", { decision: "adult" });
+		await post("/review/finds/3", { decision: "rejected" });
 		const ids = [1, 2, 3, 4, (await row("candidates", "id = 2"))?.["community_id"]];
 		expect(await publicPages(...ids)).not.toContain("Secret");
 	});

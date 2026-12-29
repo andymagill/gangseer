@@ -82,6 +82,9 @@ export const findingsOf = (copiedUpTo: number, startedAt: number) => ({
 	weeks: "SELECT lane_id, week, requests, found FROM lane_weeks;",
 	sources: `SELECT source_id, name, enabled, request_day, requests, failures, problem, retry_day
 		FROM discovery_sources JOIN sources ON sources.id = source_id;`,
+	// Known finds that another source turned up during the run, whatever was decided about them.
+	hits: `SELECT url_key, found_by FROM candidates
+		WHERE EXISTS (SELECT 1 FROM json_each(found_by) WHERE value >= ${Math.floor(startedAt / 86_400)});`,
 });
 
 export interface Findings {
@@ -89,6 +92,7 @@ export interface Findings {
 	lanes: Array<Row>;
 	weeks: Array<Row>;
 	sources: Array<Row>;
+	hits: Array<Row>;
 }
 
 const field = (name: string): string => `item.value ->> '${name}'`;
@@ -111,7 +115,10 @@ const grown = (old: Row | undefined, row: Row | undefined, name: string): number
  * copy held at first. The live database may have moved on since, so whatever a person decided there
  * stays, and what it has found by now isn't added again.
  */
-export function saveFindings(before: Omit<Findings, "finds">, after: Findings): Array<string> {
+export function saveFindings(
+	before: Omit<Findings, "finds" | "hits">,
+	after: Findings,
+): Array<string> {
 	const finds = parts(after.finds).flatMap((part) => [
 		`INSERT INTO candidates (url, url_key, name, scope, scope_reason, unopened, notice, terms, source_id,
 			lane_id, found_at, read_for_tags, active_people, active_days)
@@ -184,5 +191,23 @@ export function saveFindings(before: Omit<Findings, "finds">, after: Findings): 
 		FROM json_each(${part}) AS item JOIN lanes ON lanes.id = ${field("lane_id")} WHERE true
 		ON CONFLICT DO UPDATE SET requests = requests + excluded.requests, found = found + excluded.found;`,
 	);
-	return [...finds, ...lanes, ...sources, ...weeks];
+	// After the finds, so that a new one is there. Each source keeps its latest day.
+	const hits = parts(after.hits).map(
+		(part) => `UPDATE candidates SET found_by = (
+			SELECT json_group_object(key, day) FROM (
+				SELECT key, max(day) AS day FROM (
+					SELECT key, value AS day FROM json_each(coalesce(candidates.found_by, '{}'))
+					UNION ALL SELECT key, value FROM json_each(${field("found_by")})
+						WHERE CAST(key AS INTEGER) <> candidates.source_id
+				) GROUP BY key
+			)
+		)
+		FROM json_each(${part}) AS item
+		WHERE candidates.url_key = ${field("url_key")}
+			AND EXISTS (
+				SELECT 1 FROM json_each(${field("found_by")})
+				WHERE CAST(key AS INTEGER) <> candidates.source_id
+			);`,
+	);
+	return [...finds, ...lanes, ...sources, ...weeks, ...hits];
 }

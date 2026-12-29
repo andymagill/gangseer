@@ -31,9 +31,11 @@ import { findFilterOptions } from "./communities/filter-options.ts";
 import { findCommunities, pageSize } from "./communities/query.ts";
 import { countVisit, isAutomatic } from "./communities/highlights.ts";
 import { findSecondHandGroup, findSecondHandGroups, wallSize } from "./communities/second-hand.ts";
+import { nameAfterGroups } from "./communities/group-names.ts";
 import { giveSlugs } from "./communities/slugs.ts";
 import { findTagChoices } from "./communities/tag-choices.ts";
 import { secondHandPage } from "./communities/second-hand-page.ts";
+import { rejectStaleLinks } from "./discovery/stale-links.ts";
 import type { Front, Named } from "./fronts.ts";
 import { findCurrent, findFront, findFrontAddresses, findNamed } from "./fronts.ts";
 import { readReport, report, reportPage } from "./forms/report.ts";
@@ -42,6 +44,8 @@ import { notFoundPage } from "./open/not-found.ts";
 import { canonical, openPage, siteMap } from "./open/pages.ts";
 import { isReview, review } from "./review/review.ts";
 import { readBoardSettings } from "./settings.ts";
+import { findStartTags } from "./start-tags.ts";
+import type { StartTag } from "./starts.ts";
 import { answerCheck, guard } from "./visitors/guard.ts";
 import { readBadgeKey } from "./visitors/keys.ts";
 import { currentVisitorSettings } from "./visitors/settings.ts";
@@ -289,6 +293,31 @@ export class CommunityNames extends WorkerEntrypoint<Env> {
 	}
 }
 
+/**
+ * The tags that the home page shows. Cloudflare caches them here, so that a crawler that opens the
+ * home page again and again rarely needs the database. Only this Worker can call it.
+ */
+export class StartTags extends WorkerEntrypoint<Env> {
+	override async fetch(): Promise<Response> {
+		const tags = await findStartTags(this.env.DB, Math.floor(Date.now() / 86_400_000));
+		return Response.json(tags, { headers: { "Cache-Control": pageCache } });
+	}
+}
+
+/** The home page still opens when the database doesn't answer, with only its fixed shortcuts. */
+async function readStarts(url: URL, ctx: ExecutionContext): Promise<Array<StartTag>> {
+	try {
+		const response = await ctx.exports.StartTags.fetch(new URL("/", url));
+		if (!response.ok) {
+			throw new Error(`The tags for the home page answered ${response.status}`);
+		}
+		return await response.json<Array<StartTag>>();
+	} catch (error) {
+		console.error("The home page shows no tags.", error);
+		return [];
+	}
+}
+
 /** The front of a page with community data, or nothing when there is no such page. */
 function frontOf(url: URL, env: Env, ctx: ExecutionContext): Promise<Front | undefined> {
 	return findFront(url, env.DB, async (handle) => {
@@ -381,7 +410,10 @@ export default {
 			url.pathname === "/communities" ||
 			communityHandle(url) !== undefined ||
 			readBoardView(url) !== undefined;
-		const open = url.pathname === "/sitemap.xml" ? await siteMapOf(url, env) : openPage(url);
+		const open =
+			url.pathname === "/sitemap.xml"
+				? await siteMapOf(url, env)
+				: await openPage(url, () => readStarts(url, ctx));
 		const isForm = forms.has(url.pathname);
 		const badgeAddress = readBadgeAddress(url);
 		if (open === undefined && !isForm && !guarded && badgeAddress === undefined) {
@@ -420,7 +452,10 @@ export default {
 	},
 
 	async scheduled(_controller, env, ctx): Promise<void> {
+		// First, so that a new listing gets its slug from the shorter name.
+		await nameAfterGroups(env.DB);
 		await giveSlugs(env.DB);
+		await rejectStaleLinks(env.DB);
 		await ctx.exports.Crawler.getByName("crawler").wake();
 	},
 } satisfies ExportedHandler<Env>;

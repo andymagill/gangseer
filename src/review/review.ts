@@ -140,7 +140,7 @@ async function decideFind(
 	const secondHand = values.get("decision") === "second-hand";
 	const decision = secondHand
 		? "approved"
-		: (["approved", "parked", "rejected", "adult"] satisfies Array<FindDecision>).find(
+		: (["approved", "parked", "rejected"] satisfies Array<FindDecision>).find(
 				(known) => known === values.get("decision"),
 			);
 	if (decision === undefined) {
@@ -152,8 +152,8 @@ async function decideFind(
 	}
 	const origin = readOrigin(url, tags);
 	const back = origin === undefined ? "/review" : tagAddress(origin.tag, origin.page);
-	if (decision === "rejected" || decision === "adult") {
-		return (await turnDown(env.DB, id, decision)) ? goToNotice(back, decision) : tooLate(back);
+	if (decision === "rejected") {
+		return (await turnDown(env.DB, id)) ? goToNotice(back, decision) : tooLate(back);
 	}
 
 	const { obstacles } = before;
@@ -542,7 +542,7 @@ async function respond(request: Request, url: URL, env: ReviewEnv): Promise<Resp
 			? goTo("/review", { "Set-Cookie": await sessionCookie(key, now) })
 			: answer(403, signInPage("That is not the right key."));
 	}
-	// Everything after this line is only for the owner. Nothing before it reads the database, and
+	// Everything after this line is only for the reviewer. Nothing before it reads the database, and
 	// the answer is the same whether the address exists or not.
 	if (!(await isSignedIn(request, key, now))) {
 		return isPost

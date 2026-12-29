@@ -414,6 +414,24 @@ main {
 	max-width: 42rem;
 }
 
+/* The introduction and the shortcuts on the home page, side by side from the width of a tablet. */
+.home {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 28px;
+}
+
+/* The panels are as tall as each other, and the text of the shorter one stays at the top. */
+.home .intro {
+	align-content: start;
+}
+
+@media (min-width: 641px) {
+	.home {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
 /* Turnstile's flexible size fills its box, so the box sets how wide it is: 300 pixels at least. */
 .check {
 	display: grid;
@@ -450,6 +468,17 @@ h2 {
 	padding: 4px 8px;
 	font: 13px/1.3 var(--pixel-font);
 	text-decoration: none;
+}
+
+/* A tag's name can be one long word. It breaks only when it doesn't fit on a line of its own. */
+.kinds bdi {
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+/* Beside the introduction, the shortcuts need wider columns, so that their names fit. */
+.home .kinds {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
 }
 
 .kinds a:hover {

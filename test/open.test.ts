@@ -1,10 +1,11 @@
 import { applyD1Migrations, createExecutionContext } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { beforeAll, describe, expect, inject, it } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, inject, it, vi } from "vite-plus/test";
 import { isAllowed, parseRobots } from "../src/crawler/robots.ts";
 import worker from "../src/index.ts";
 import { kinds } from "../src/kinds.ts";
 import { openAddresses } from "../src/open/pages.ts";
+import { shopLinks } from "../src/starts.ts";
 
 const db = env.DB;
 const site = "https://gangseer.example";
@@ -43,6 +44,10 @@ beforeAll(async () => {
 		.run();
 });
 
+afterEach(() => {
+	vi.restoreAllMocks();
+});
+
 describe("open pages", () => {
 	it("cover every type of community", () => {
 		expect(openAddresses).toEqual(
@@ -50,7 +55,9 @@ describe("open pages", () => {
 		);
 	});
 
-	it.each([...openAddresses, "/robots.txt"])("never read the database: %s", async (path) => {
+	// The home page counts the biggest tags, which "the home page" below covers.
+	const withoutData = [...openAddresses.filter((path) => path !== "/"), "/robots.txt"];
+	it.each(withoutData)("never read the database: %s", async (path) => {
 		const closed = new Proxy(env.DB, {
 			get: () => {
 				throw new Error("An open page used the database");
@@ -169,6 +176,63 @@ describe("open pages", () => {
 			expect((await request(path)).status).toBe(404);
 		},
 	);
+});
+
+describe("the home page", () => {
+	/** Each request has a host of its own, so that the cached tags of another test don't count. */
+	let homes = 0;
+	async function home(ctx = createExecutionContext()): Promise<string> {
+		homes += 1;
+		const response = await worker.fetch(
+			new Request(`https://home-${homes}.gangseer.example/`),
+			env,
+			ctx,
+		);
+		expect(response.status).toBe(200);
+		return (await response.text()).replaceAll(/\s+/g, " ");
+	}
+
+	/** The names of the shortcuts, in order. */
+	async function shortcuts(): Promise<Array<string>> {
+		const list = /<ul class="kinds">(.*?)<\/ul>/.exec(await home())?.[1] ?? "";
+		return [...list.matchAll(/<bdi>([^<]+)<\/bdi>/g)].map(([, label = ""]) => label);
+	}
+
+	it("shows the biggest tags, and no names, counts or rankings of communities", async () => {
+		await db.batch(
+			[
+				`INSERT INTO tags (tag, label, group_name) VALUES ('retro', 'Retro', 'Focus')
+					ON CONFLICT DO NOTHING`,
+				"INSERT INTO community_tags VALUES (1, 'retro') ON CONFLICT DO NOTHING",
+			].map((sql) => db.prepare(sql)),
+		);
+		const text = await home();
+		expect(text).toContain('href="/communities?tag=retro" data-kind="retro"');
+		expect(text).not.toMatch(/Quartz Harbor|harbor\.example|48,?213/);
+		expect(text).not.toMatch(/\/communities\/\d/);
+		expect(await shortcuts()).toEqual(["Retro", "Languages", "Second-hand"]);
+	});
+
+	it("opens with its fixed shortcuts when the database doesn't answer", async () => {
+		const down = {
+			fetch: (): Promise<Response> => Promise.reject(new Error("The database is down")),
+		};
+		const ctx = createExecutionContext();
+		Object.defineProperty(ctx, "exports", { value: { ...ctx.exports, StartTags: down } });
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		const list = /<ul class="kinds">(.*?)<\/ul>/.exec(await home(ctx))?.[1] ?? "";
+		expect(logged).toHaveBeenCalled();
+		expect(list).toContain('href="/languages"');
+		expect(list).toContain('href="/communities?evidence=second-hand"');
+		expect(list).not.toContain("tag=");
+	});
+
+	it("gives the street an address for every storefront", async () => {
+		const shops = /data-shops="([^"]+)"/.exec(await home())?.[1] ?? "";
+		expect(shops.replaceAll("&quot;", '"').replaceAll("&amp;", "&")).toBe(
+			JSON.stringify(shopLinks),
+		);
+	});
 });
 
 describe("robots.txt", () => {

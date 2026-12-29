@@ -285,9 +285,9 @@ describe("a find that is part of a listing", () => {
 
 	it("can't be turned down in another tab while it is joined", async () => {
 		await joinFind(db, 1, 1);
-		expect(await turnDown(db, 1, "rejected")).toBe(false);
+		expect(await turnDown(db, 1)).toBe(false);
 		expect(await undoLatest()).toBe(true);
-		expect(await turnDown(db, 1, "rejected")).toBe(true);
+		expect(await turnDown(db, 1)).toBe(true);
 	});
 
 	it("can be joined to another listing when the first is no longer approved", async () => {
@@ -510,11 +510,11 @@ describe("tags of a merged listing", () => {
 
 	it.each([
 		["nobody's", undefined, undefined, true],
-		["the owner's", 3, undefined, true],
+		["the reviewer's", 3, undefined, true],
 		["our own", 2, 4, true],
 		["those of the same directory", 4, 4, true],
 		["those of a directory", 4, undefined, false],
-		["those of a directory, next to the owner's", 4, 3, false],
+		["those of a directory, next to the reviewer's", 4, 3, false],
 	])("are shared when no credit gets lost: %s", async (_, theirs, own, isShared) => {
 		if (theirs !== undefined) {
 			await setTagSource(2, theirs);

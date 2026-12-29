@@ -139,6 +139,11 @@ describe("a suggestion", () => {
 		expect(await db.prepare("SELECT count(*) AS n FROM communities").first("n")).toBe(2);
 	});
 
+	it("names the find after the group, not its forum", async () => {
+		await send("/submit", { address: "https://tin.example/", name: "Tin Lantern Forums" });
+		expect(await rows("candidates")).toMatchObject([{ name: "Tin Lantern" }]);
+	});
+
 	it("never contacts the site itself", async () => {
 		await send("/submit", { address: "https://tin.example" });
 		const urls = vi.mocked(fetch).mock.calls.map(([input]) => new Request(input).url);

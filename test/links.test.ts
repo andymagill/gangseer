@@ -2,7 +2,7 @@ import { applyD1Migrations, runDurableObjectAlarm, runInDurableObject } from "cl
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vite-plus/test";
 import { linkErrands } from "../src/discovery/links.ts";
-import { hasWholeSite, sortLinks } from "../src/discovery/page-links.ts";
+import { groupName, hasWholeSite, sortLinks } from "../src/discovery/page-links.ts";
 import { markUnopened } from "../src/discovery/unopened.ts";
 import { madeUpSettings, saveSettings } from "./made-up.ts";
 
@@ -326,6 +326,26 @@ describe("sorting links", () => {
 		expect(hasWholeSite(new URL("https://tin.example/forum/"))).toBe(true);
 		expect(hasWholeSite(new URL("https://tin.example/lantern/"))).toBe(false);
 	});
+
+	it("knows a shorter name for a group that is named after its forum", () => {
+		expect(groupName("Tin Lantern Forums")).toBe("Tin Lantern");
+		expect(groupName("Tin Lantern - Forum")).toBe("Tin Lantern");
+		expect(groupName("Tin Lantern | Message Boards")).toBe("Tin Lantern");
+		expect(groupName("Tin Lantern 4 BBS")).toBe("Tin Lantern 4");
+		expect(groupName("Blechlaterne Foren")).toBe("Blechlaterne");
+		expect(groupName("Жестяной фонарь Форум")).toBe("Жестяной фонарь");
+		expect(groupName("ブリキの灯籠フォーラム")).toBe("ブリキの灯籠");
+		// Nothing to leave out, or nothing left that says whose it is.
+		for (const name of [
+			"Tin Lantern",
+			"Forum Tin Lantern",
+			"Tinforums",
+			"The Forums",
+			"2001 Forum",
+		]) {
+			expect(groupName(name)).toBeUndefined();
+		}
+	});
 });
 
 const planned = async (day = today, limit = 9): Promise<Array<string>> =>
@@ -459,6 +479,14 @@ describe("a look at the links", () => {
 		// A page that just stopped linking to them says nothing about what they are.
 		await look(page('<a href="/rules">Rules</a>'), 1);
 		expect(await leads()).toHaveLength(3);
+	});
+
+	it("names a lead after its group, also when it corrects the name", async () => {
+		await look(page('<a href="https://fog.example/">Foggy Compass Forums</a>'));
+		expect(await leads()).toMatchObject([{ name: "Foggy Compass" }]);
+		await run("UPDATE candidates SET name = 'Fog'");
+		await look(page('<a href="https://fog.example/">Foggy Compass - Forum</a>'));
+		expect(await leads()).toMatchObject([{ name: "Foggy Compass" }]);
 	});
 
 	it("writes nothing when nothing changed", async () => {

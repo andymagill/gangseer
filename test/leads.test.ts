@@ -43,6 +43,19 @@ describe("saving leads", () => {
 		});
 	});
 
+	it("names a find after its group, not its forum", async () => {
+		const leads = [
+			{ url: "https://tin.example/", name: "Tin Lantern Forums", sourceId: 1 },
+			{ url: "https://copper.example/", name: "The Forums", sourceId: 1 },
+			{ url: "https://pewter.example/", sourceId: 1 },
+		];
+		expect(await saveLeads(db, leads, now)).toBe(3);
+		const { results } = await db
+			.prepare("SELECT name FROM candidates ORDER BY url_key")
+			.all<{ name: string | null }>();
+		expect(results.map(({ name }) => name)).toEqual(["The Forums", null, "Tin Lantern"]);
+	});
+
 	it("leaves out the places of a listing, until its approval is undone", async () => {
 		await db.batch([
 			db.prepare(
@@ -102,6 +115,75 @@ describe("saving leads", () => {
 			),
 		).toBe(2);
 		expect(await saveLeads(db, [], now)).toBe(0);
+	});
+});
+
+/** Each find, and the other sources that found it. */
+async function foundBy(): Promise<Array<[string, unknown]>> {
+	const { results } = await db
+		.prepare("SELECT url_key, found_by FROM candidates ORDER BY url_key")
+		.all<{ url_key: string; found_by: string | null }>();
+	return results.map(({ url_key: key, found_by: by }) => [
+		key,
+		by === null ? null : (JSON.parse(by) as unknown),
+	]);
+}
+
+describe("finding a known address again", () => {
+	const day = Math.floor(now / 86_400);
+
+	beforeEach(async () => {
+		await db.batch([
+			db.prepare("INSERT INTO sources (id, name) VALUES (3, 'Made-up search')"),
+			db.prepare("INSERT INTO lanes (id, source_id, phrase) VALUES (4, 3, 'made up')"),
+			db.prepare(
+				`INSERT INTO candidates (url, url_key, source_id, decision, found_at, decided_at) VALUES
+					('https://waits.example/', 'waits.example', 1, 'pending', 1, NULL),
+					('https://no.example/', 'no.example', 1, 'rejected', 1, 1),
+					('https://parked.example/', 'parked.example', 1, 'parked', 1, 1)`,
+			),
+		]);
+	});
+
+	it("notes each other source that found it, with the latest day, whatever was decided", async () => {
+		const leads = ["https://waits.example/", "https://no.example/", "http://www.parked.example"];
+		expect(
+			await saveLeads(
+				db,
+				leads.map((url) => ({ url, sourceId: 3, laneId: 4 })),
+				now,
+			),
+		).toBe(0);
+		const once = [
+			["no.example", { 3: day }],
+			["parked.example", { 3: day }],
+			["waits.example", { 3: day }],
+		];
+		expect(await foundBy()).toEqual(once);
+		// The same day writes nothing, a later one moves the day on.
+		await saveLeads(db, [{ url: leads[0] ?? "", sourceId: 3, laneId: 4 }], now + 60);
+		expect(await foundBy()).toEqual(once);
+		await saveLeads(db, [{ url: leads[0] ?? "", sourceId: 3, laneId: 4 }], now + 86_400);
+		expect((await foundBy())[2]).toEqual(["waits.example", { 3: day + 1 }]);
+	});
+
+	it("leaves out the source that found it first, links of communities, and a new find", async () => {
+		await saveLeads(
+			db,
+			[
+				{ url: "https://waits.example/", sourceId: 1, laneId: 2 },
+				// From a link, which lead_mentions keeps.
+				{ url: "https://no.example/", sourceId: 3 },
+				{ url: "https://new.example/", sourceId: 3, laneId: 4 },
+			],
+			now,
+		);
+		expect(await foundBy()).toEqual([
+			["new.example", null],
+			["no.example", null],
+			["parked.example", null],
+			["waits.example", null],
+		]);
 	});
 });
 

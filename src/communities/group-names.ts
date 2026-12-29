@@ -1,0 +1,55 @@
+import { forumEndings, groupName } from "../discovery/page-links.ts";
+import { reviewer } from "../review/sources.ts";
+
+/** SQL for whether the reviewer typed the name of `listing`, which is never changed. */
+const isTyped = `EXISTS (
+	SELECT 1 FROM detail_sources AS known
+	WHERE known.community_id = listing.id AND known.detail = 'name' AND known.source_id = ${reviewer}
+)`;
+
+/** SQL for whether a name may end in a word that only says it is a forum. ?1 is `forumEndings`. */
+const mayEndInForum = (name: string): string =>
+	`EXISTS (SELECT 1 FROM json_each(?1) WHERE ${name} LIKE '%' || value)`;
+
+/**
+ * Names listings and waiting finds after their group, such as "Tin Lantern" for "Tin Lantern
+ * Forums", as new finds are named. A listing whose approval was undone counts too, and so does a
+ * waiting find, because approving it again takes the name of the find. It runs once an hour, so
+ * one that fails is only late. The address of a page stays the same.
+ */
+export async function nameAfterGroups(db: D1Database): Promise<void> {
+	try {
+		const { results } = await db
+			.prepare(
+				`SELECT 'listing' AS kind, id, name FROM communities AS listing
+				WHERE ${mayEndInForum("name")} AND NOT ${isTyped}
+				UNION ALL
+				SELECT 'find', id, name FROM candidates
+				WHERE decision = 'pending' AND name IS NOT NULL AND ${mayEndInForum("name")}`,
+			)
+			.bind(JSON.stringify(forumEndings))
+			.all<{ kind: "listing" | "find"; id: number; name: string }>();
+		const renamed = results.flatMap((row) => {
+			const shorter = groupName(row.name);
+			return shorter === undefined ? [] : { ...row, shorter };
+		});
+		if (renamed.length === 0) {
+			return;
+		}
+		// Each one only while its name is still the same, and nobody typed it in the meantime.
+		await db.batch(
+			renamed.map(({ kind, id, name, shorter }) =>
+				db
+					.prepare(
+						kind === "listing"
+							? `UPDATE communities AS listing SET name = ?3
+								WHERE id = ?1 AND name = ?2 AND NOT ${isTyped}`
+							: "UPDATE candidates SET name = ?3 WHERE id = ?1 AND name = ?2 AND decision = 'pending'",
+					)
+					.bind(id, name, shorter),
+			),
+		);
+	} catch (error) {
+		console.error("Could not name every listing after its group", error);
+	}
+}

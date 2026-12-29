@@ -35,7 +35,7 @@ export function aboutPage(): string {
 				its country. A series counts as one game.
 			</p>
 			<p>
-				For now, we leave out communities about a single game and those with adult content. The
+				For now, we leave out communities about a single game. The
 				<a href="/types">types of community</a> page describes each kind.
 			</p>
 			<h2>What we don't collect</h2>
@@ -49,8 +49,10 @@ export function aboutPage(): string {
 			<p>
 				Search engines can find every page here, and the name of each community. What we know about
 				it, such as its summary, tags and numbers, opens only after a short check that a person is
-				visiting. That makes it harder to copy the data in bulk. The check is the same for every
-				crawler, search engines included, and none of them gets to see more than anyone else. The
+				visiting. That makes it harder to copy the data in bulk. The home page is the one exception:
+				it shows which tags have the most communities, but not how many. The check is the same for
+				every crawler, search engines included, and none of them gets to see more than anyone else.
+				The
 				<a href="/terms">terms for the community data</a> say what you may copy and reuse.
 			</p>
 			<h2>Who makes it</h2>

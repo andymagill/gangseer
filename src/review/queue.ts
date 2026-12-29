@@ -1,5 +1,7 @@
 import { attachedTo } from "../communities/places.ts";
 import type { Legal } from "../legal.ts";
+import type { Backing } from "../discovery/backing.ts";
+import { findBacking, noBacking } from "../discovery/backing.ts";
 import type { LeadMentions } from "../discovery/mentions.ts";
 import { findLeadMentions, isLeftOut, mentionedBySeveral } from "../discovery/mentions.ts";
 import type { Problem } from "../forms/report.ts";
@@ -65,6 +67,10 @@ export interface Find extends Legal {
 	active_days: number | null;
 	/** The approved communities that link to it. */
 	mentions: LeadMentions;
+	/** The lane that found it first. Empty when no directory or search did. */
+	lane_id: number | null;
+	/** How many separate sites link to it, and how many sources found it. */
+	backing: Backing;
 	duplicates: Duplicates;
 	/** What stands in the way of listing it. */
 	obstacles: Obstacles;
@@ -79,7 +85,7 @@ export interface Find extends Legal {
 /** What the database says about a find by itself. */
 export type PlainFind = Omit<
 	Find,
-	"duplicates" | "mentions" | "obstacles" | "details" | "advice" | "ownTags"
+	"duplicates" | "mentions" | "backing" | "obstacles" | "details" | "advice" | "ownTags"
 >;
 
 /** Something we already know that could be the same community. */
@@ -153,7 +159,7 @@ export async function countWaiting(db: D1Database): Promise<Waiting> {
 
 const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.scope, find.scope_reason,
 		find.found_at, find.decision, find.community_id, find.unopened, find.notice, find.terms,
-		find.active_people, find.active_days,
+		find.active_people, find.active_days, find.lane_id,
 		sources.name AS source, license, license_url, credit_text, sources.terms AS source_terms, sources.can_display,
 		origin.id AS from_id, origin.slug AS from_slug,
 		origin.name AS from_name, origin.language AS from_language, origin.status AS from_status
@@ -299,9 +305,10 @@ async function withDetails(db: D1Database, finds: Array<PlainFind>): Promise<Arr
 		return [];
 	}
 	const ids = finds.map(({ id }) => id);
-	const [duplicates, mentions, obstacles, prepared] = await Promise.all([
+	const [duplicates, mentions, backing, obstacles, prepared] = await Promise.all([
 		findDuplicates(db, finds),
 		findLeadMentions(db, ids),
+		findBacking(db, finds),
 		findObstacles(db, ids),
 		findPrepared(db, ids),
 	]);
@@ -313,6 +320,7 @@ async function withDetails(db: D1Database, finds: Array<PlainFind>): Promise<Arr
 			: {
 					...find,
 					mentions: mentions.get(find.id) ?? { shown: [], total: 0 },
+					backing: backing.get(find.id) ?? noBacking,
 					duplicates: duplicates.get(find.id) ?? { shown: [], more: false },
 					obstacles: inTheWay,
 					...known,

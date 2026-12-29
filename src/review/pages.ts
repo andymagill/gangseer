@@ -21,7 +21,7 @@ import type { FindDecision } from "./decide.ts";
 import type { Problems, TypedDetails } from "./details.ts";
 import { longestName, longestSummary } from "./details.ts";
 import type { Join } from "./join.ts";
-import { mentionPanel } from "./mentioned.ts";
+import { backingPanel, mentionPanel } from "./mentioned.ts";
 import { madeByFilter } from "./filter.ts";
 import { canVisit, findStatuses, hasEvidence, obstacle } from "./obstacle.ts";
 import type { Duplicate, Find, Made, Waiting, WaitingReport } from "./queue.ts";
@@ -39,7 +39,6 @@ export const notices = {
 		"Approved, except for some that changed or were decided after you opened the page.",
 	parked: "Parked. It is saved as a single-game community and not shown.",
 	rejected: "Rejected.",
-	adult: "Marked as adult content. It is not listed.",
 	undone: "Undone. A find waits for a decision again, and a listing is as it was.",
 	"taken-down": "Taken down. The listing is off the site and won't be added again.",
 	restored: "Back in the queue. The filter won't take it out again.",
@@ -65,7 +64,7 @@ export function signInPage(problem?: string): string {
 		title: `${problem === undefined ? "" : "Not sent: "}Sign in - Gangseer`,
 		content: html`<section class="panel intro">
 			<h1>Sign in</h1>
-			<p>This page is for the owner of the site.</p>
+			<p>This page is for the reviewer of the site.</p>
 			<form class="form" method="post" action="/review/sign-in#main">
 				<div class="field">
 					<label for="key">Key</label>
@@ -324,7 +323,8 @@ function about(find: Find, known: Array<Tag>, all = false): Html {
 			</p>`
 		}
 		${find.can_display === 0 && html`<p>This source is not for display, so the name that it gives${find.name !== null && html`, <bdi>${find.name}</bdi>,`} is not used. If you approve the find, its address and details count as yours.</p>`}
-		${legalPanel(find, all)} ${mentionPanel(find)} ${suggestion(find)} ${playStyle(find, known)}
+		${legalPanel(find, all)} ${mentionPanel(find)} ${backingPanel(find)} ${suggestion(find)}
+		${playStyle(find, known)}
 		${find.community_id !== null && html`<p>It had a listing before. Approving it brings that back, with its number and history.</p>`}
 		${
 			find.duplicates.shown.length > 0 &&
@@ -351,17 +351,15 @@ const decisions: Array<{ decision: FindDecision; label: string | ((find: Find) =
 	{ decision: "approved", label: approveLabel },
 	{ decision: "parked", label: "Park as single-game" },
 	{ decision: "rejected", label: "Reject" },
-	{ decision: "adult", label: "Adult content" },
 ];
 
 /** Approving and parking make a listing. */
 const makesListing = (decision: FindDecision): boolean =>
 	decision === "approved" || decision === "parked";
 
-function turnDownButtons(find: Find): Html {
+function rejectButton(find: Find): Html {
 	const what = forWhat(find.name, find.url);
-	return html`<button class="button" name="decision" value="rejected">Reject${what}</button>
-		<button class="button" name="decision" value="adult">Adult content${what}</button>`;
+	return html`<button class="button" name="decision" value="rejected">Reject${what}</button>`;
 }
 
 /** Whether it can become part of a listing, which takes an address that is still free. */
@@ -407,7 +405,6 @@ export const adviceTexts: Record<FindDecision, string> = {
 	approved: "approve",
 	parked: "park as single-game",
 	rejected: "reject",
-	adult: "mark as adult content",
 };
 
 function adviceLine({ advice }: Find): Html | false {
@@ -816,7 +813,7 @@ ${typed.summary}</textarea>
 				obstacles.placeOf === null &&
 				html`<h2>Or leave it out</h2>
 					<form class="review-actions" method="post" action="${address}">
-						${turnDownButtons(find)}
+						${rejectButton(find)}
 					</form>`
 			}
 		</section>`,
@@ -991,7 +988,7 @@ function joinRow(join: Join): Html {
 	</tr>`;
 }
 
-/** What the owner joined to a listing. It has its own pages, beside those of the decisions. */
+/** What the reviewer joined to a listing. It has its own pages, beside those of the decisions. */
 function joinedPanel(joins: Array<Join>, page: number, decisions: number): Html | false {
 	const address = `/review/decisions${decisions > 1 ? `?page=${decisions}` : ""}`;
 	return (

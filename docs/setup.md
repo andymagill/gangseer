@@ -419,7 +419,7 @@ ON CONFLICT DO UPDATE SET advice = excluded.advice, reason = excluded.reason, na
   region = excluded.region, tags = excluded.tags, prepared_at = unixepoch();
 ```
 
-`advice` is `approved`, `parked`, `rejected` or `adult`. Leave a detail empty when it isn't known. Without a name, the find's own is used, or else its address. `tags` is a JSON list of words from the `tag` column of `tags`. A find with another word can't be approved until you edit it. **Approve all** lists every find with the advice `approved` that has an address and valid details, unless something stands in the way.
+`advice` is `approved`, `parked` or `rejected`. Adult content is no reason to reject a find. Leave a detail empty when it isn't known. Without a name, the find's own is used, or else its address. `tags` is a JSON list of words from the `tag` column of `tags`. A find with another word can't be approved until you edit it. **Approve all** lists every find with the advice `approved` that has an address and valid details, unless something stands in the way.
 
 What each decision does:
 
@@ -428,7 +428,7 @@ What each decision does:
 | Approve | The listing is on the site. A group without an address is listed as second-hand, and only if a community mentioned it. |
 | Approve as second-hand | The same, but labeled as second-hand, with the communities that link to it. Offered for a find that the crawler can't open and that an approved community links to. |
 | Park as single-game | Saved, but not shown |
-| Reject, or adult content | Not listed, and not suggested again |
+| Reject | Not listed, and not suggested again |
 | Part of a listing, for a find | The address of the find becomes one of the listing's places, and the find leaves the queue |
 | Merge into another listing | The listing leaves the site, and its page leads to the other one. That one keeps its own details and gains the address, links, tags and mentions of the first. |
 | Take down, for a report | The listing is off the site and isn't added again. This deletes every report about it. |

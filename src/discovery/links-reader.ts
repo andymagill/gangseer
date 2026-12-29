@@ -1,7 +1,6 @@
-import { matches } from "../crawler/robots.ts";
 import { decodeEntities } from "../sorting/text.ts";
 import type { FoundLead, Reader } from "./reader.ts";
-import { fillAddress } from "./reader.ts";
+import { fillAddress, leadsTo } from "./reader.ts";
 
 /** Longer texts are not names. It also keeps a page made to be slow from being slow. */
 const longestText = 300;
@@ -11,7 +10,8 @@ const mostLinks = 5000;
  * A page whose links are the leads, such as a directory.
  *
  * - `links`: a CSS selector for the links to take. Without it, all of them.
- * - `matching`: what their addresses start with, where * stands for anything and $ for the end.
+ * - `matching`: what their addresses start with, where * stands for anything and $ for the end. Of
+ *   several with a space between them, one is enough.
  * - `next`: a CSS selector for the link to the next page. Without it, the one marked rel="next".
  */
 export const linksReader: Reader = {
@@ -29,9 +29,7 @@ export const linksReader: Reader = {
 				element(link) {
 					const url = link.hasAttribute("href") ? complete(link) : undefined;
 					taking =
-						url !== undefined &&
-						found.length < mostLinks &&
-						matches(options["matching"] ?? "", url);
+						url !== undefined && found.length < mostLinks && leadsTo(url, options["matching"]);
 					if (taking && url !== undefined) {
 						found.push({ url, text: "" });
 					}

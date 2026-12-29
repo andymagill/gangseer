@@ -603,6 +603,67 @@ describe("a reader", () => {
 		expect((await finds()).map((find) => find["url"])).toEqual(["https://tin.example/forum/"]);
 	});
 
+	it("of links takes those with any of several forms", async () => {
+		const options = { matching: "*://chat.example/invite/ *://*/forum/$" };
+		await addSource(1, { options: JSON.stringify(options) });
+		answers[`${home}/list`] = page(`<a href="http://chat.example/invite/tin">Tin</a>
+			<a href="https://copper.example/forum/">Copper</a>
+			<a href="https://chat.example/about">About</a>
+			<a href="https://pewter.example/">Pewter</a>`);
+		await crawl();
+		expect((await finds()).map((find) => find["name"])).toEqual(["Tin", "Copper"]);
+	});
+
+	it("of JSON takes only addresses with the chosen form", async () => {
+		const options = { url: "chat", matching: "https://chat.example/" };
+		await addSource(1, { reader: "json", options: JSON.stringify(options) });
+		answers[`${home}/list`] = () =>
+			Response.json([
+				{ name: "tin", chat: "https://chat.example/tin" },
+				{ name: "copper", chat: "https://copper.example/" },
+				{ name: "pewter", chat: "" },
+			]);
+		await crawl();
+		expect((await finds()).map((find) => find["name"])).toEqual(["tin"]);
+	});
+
+	it("of JSON takes only what is about the phrase of the lane", async () => {
+		const options = { url: "domain", name: "domain", about: "title description.short" };
+		await addSource(1, { reader: "json", options: JSON.stringify(options) });
+		await run("UPDATE lanes SET phrase = 'Lantern games'");
+		answers[`${home}/list`] = () =>
+			Response.json([
+				{ domain: "tin.example", description: { short: "All about lantern GAMES" } },
+				{ domain: "copper.example", title: "Lantern games", description: null },
+				{ domain: "pewter.example", title: "Lanterns", description: { short: "No games" } },
+				{ domain: "zinc.example" },
+			]);
+		await crawl();
+		expect((await finds()).map((find) => find["name"])).toEqual(["tin.example", "copper.example"]);
+	});
+
+	it("saves addresses without what follows visitors around", async () => {
+		await addSource(1);
+		answers[`${home}/list`] = page(
+			`<a href="https://tin.example/forum?utm_source=list&amp;board=2&amp;fbclid=x#new">Tin</a>`,
+		);
+		await crawl();
+		expect(await finds()).toMatchObject([{ url: "https://tin.example/forum?board=2#new" }]);
+	});
+
+	it("saves one address for each group on a platform", async () => {
+		await addSource(1);
+		answers[`${home}/list`] = page(
+			`<a href="https://m.facebook.com/groups/tin-lantern/?locale=nl_NL">Tin Lantern</a>
+			<a href="https://facebook.com/groups/tin-lantern">Tin Lantern again</a>`,
+		);
+		await crawl();
+		expect(await finds()).toMatchObject([
+			{ url: "https://www.facebook.com/groups/tin-lantern", name: "Tin Lantern" },
+		]);
+		expect(await finds()).toHaveLength(1);
+	});
+
 	it("of JSON takes the list and the next page from where they are", async () => {
 		const options = { items: "answer.items", url: "link.to", name: "title", next: "answer.next" };
 		await addSource(1, { reader: "json", options: JSON.stringify(options) });

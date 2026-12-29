@@ -1,4 +1,4 @@
-import { addressKey, isPublicAddress, parseAddress, siteOf } from "../address.ts";
+import { addressKey, isPublicAddress, parseAddress, siteOf, withoutTracking } from "../address.ts";
 import type { Errand, ErrandKind } from "../crawler/errands.ts";
 import type { Problem } from "../crawler/fetch.ts";
 import { sourceName as suggestions } from "../forms/submit.ts";
@@ -15,7 +15,7 @@ import {
 	varyLanes,
 } from "./loop.ts";
 import { saveCounted } from "./looks.ts";
-import { sharedFolder } from "./platforms.ts";
+import { platformGroup, sharedFolder } from "./platforms.ts";
 import type { FoundLead } from "./reader.ts";
 import type { SourceLane } from "./sources.ts";
 import {
@@ -68,8 +68,10 @@ function cleanName(name: string): string {
 function pickLeads(found: Array<FoundLead>, site: string): Map<string, FoundLead> {
 	const leads = new Map<string, FoundLead>();
 	for (const { url: address, name = "", notice, terms, active } of found) {
-		const url = parseAddress(address);
-		const key = addressKey(address);
+		const link = parseAddress(address);
+		// Every link to one group on a platform gives the same address, so it is found only once.
+		const url = link && parseAddress(platformGroup(link)?.url ?? withoutTracking(link));
+		const key = url && addressKey(url.href);
 		if (
 			leads.size < mostLeads &&
 			url !== undefined &&

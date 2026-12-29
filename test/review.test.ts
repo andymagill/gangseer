@@ -1,6 +1,7 @@
 import { applyD1Migrations, createExecutionContext } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vite-plus/test";
+import { nameAfterGroups } from "../src/communities/group-names.ts";
 import worker from "../src/index.ts";
 import { review } from "../src/review/review.ts";
 import { sessionCookie } from "../src/review/session.ts";
@@ -139,6 +140,8 @@ const pages = [
 	"/review",
 	"/review/reports",
 	"/review/decisions",
+	"/review/crawler",
+	"/review/crawler/2023-11-14",
 	"/review/finds/1",
 	"/review/tags",
 	"/review/tags/retro",
@@ -1622,5 +1625,154 @@ describe("a find that is a place of a listing", () => {
 		await run("UPDATE communities SET status = 'removed' WHERE id = 1");
 		expect(await waits()).toBe(false);
 		expect(await textOf(4)).toContain("We took this community down");
+	});
+});
+
+const saveEdit = (fields: Record<string, string>): Promise<Response> =>
+	approve(1, { decision: "edited", ...fields });
+const sourceOfDetail = (detail: string): Promise<string | null> =>
+	db
+		.prepare(
+			`SELECT sources.name FROM detail_sources JOIN sources ON sources.id = source_id
+			WHERE community_id = (SELECT community_id FROM candidates WHERE id = 1) AND detail = ?`,
+		)
+		.bind(detail)
+		.first<string>("name");
+
+const decisionsText = async (): Promise<string> => (await get("/review/decisions")).text();
+
+describe("editing an approved listing", () => {
+	it("is offered beside the latest approval, while the listing is on the site", async () => {
+		const link = 'href="/review/finds/tin.example"';
+		await approve(1);
+		expect((await decisionsText()).split(link)).toHaveLength(2);
+		await undoLatest();
+		expect(await decisionsText()).not.toContain(link);
+		await approve(1, { decision: "parked" });
+		expect(await decisionsText()).not.toContain(link);
+		await undoLatest();
+		await approve(1);
+		expect((await decisionsText()).split(link)).toHaveLength(2);
+		await run("UPDATE communities SET status = 'removed' WHERE url_key = 'tin.example'");
+		expect(await decisionsText()).not.toContain(link);
+	});
+
+	it("starts with what the listing says now", async () => {
+		await approve(1, { tags: "retro" });
+		await run("UPDATE communities SET region = 'PT' WHERE url_key = 'tin.example'");
+		const page = await (await get("/review/finds/tin.example")).text();
+		expect(page).toContain("<h1>Edit listing</h1>");
+		expect(page).toContain("Old games by lamplight.");
+		expect(page).toContain('value="PT"');
+		expect(page).toMatch(/value="retro"\s+checked/);
+		expect(page).toContain('href="/communities/tin-lantern"');
+		expect(page).not.toContain("Someone decided this already");
+	});
+
+	it("changes what the listing says, and nothing else", async () => {
+		await approve(1, { tags: "retro" });
+		const listing = await listingOf(1);
+		const id = listing?.["id"];
+		await run("UPDATE communities SET members = 12, last_checked_at = 99 WHERE id = ?", id);
+		const find = await row("candidates", "id = 1");
+		const checks = await row("checks", `community_id = ${id}`);
+		const response = await saveEdit({
+			name: "Tin Lamp",
+			summary: "Newer words.",
+			type: "genre",
+			language: "de",
+			region: "",
+			tags: "cozy pc",
+			notice: "Lit by hand",
+			terms: "Ask first",
+		});
+		expect(response.status).toBe(303);
+		expect(response.headers.get("Location")).toBe("/review/decisions?done=edited#main");
+		expect(await listingOf(1)).toEqual({
+			...listing,
+			name: "Tin Lamp",
+			summary: "Newer words.",
+			type: "genre",
+			language: "de",
+			region: null,
+			members: 12,
+			last_checked_at: 99,
+		});
+		const { results: tags } = await db
+			.prepare("SELECT tag FROM community_tags WHERE community_id = ? ORDER BY tag")
+			.bind(id)
+			.all();
+		expect(tags).toEqual([{ tag: "cozy" }, { tag: "pc" }]);
+		expect(await row("candidates", "id = 1")).toEqual({
+			...find,
+			notice: "Lit by hand",
+			terms: "Ask first",
+		});
+		expect(await row("checks", `community_id = ${id}`)).toEqual(checks);
+		expect(await count("decisions")).toBe(1);
+		const page = await (await get("/communities/tin-lantern", {})).text();
+		expect(page).toContain("Tin Lamp");
+		expect(page).not.toContain("Ask first");
+	});
+
+	it("credits the reviewer for what changed only", async () => {
+		await approve(1);
+		await run("INSERT INTO sources (id, name, can_display) VALUES (7, 'Lamp list', 1)");
+		await run("UPDATE detail_sources SET source_id = 7");
+		await saveEdit({ language: "de" });
+		expect(await sourceOfDetail("language")).toBe("Reviewer");
+		expect(await sourceOfDetail("region")).toBe("Lamp list");
+		expect(await sourceOfDetail("name")).toBe("Lamp list");
+	});
+
+	it("keeps a word that the reviewer puts back in the name", async () => {
+		await run("UPDATE candidates SET name = 'Tin Lantern Forums' WHERE id = 1");
+		await approve(1, { name: "Tin Lantern Forums" });
+		await nameAfterGroups(db);
+		expect(await listingOf(1)).toMatchObject({ name: "Tin Lantern" });
+		await saveEdit({ name: "Tin Lantern Forums" });
+		await nameAfterGroups(db);
+		expect(await listingOf(1)).toMatchObject({ name: "Tin Lantern Forums" });
+	});
+
+	it("works for a second-hand group without an address, which stays one", async () => {
+		await approve(2, { name: "Whisper Den" });
+		expect(await (await get("/review/decisions")).text()).toContain('href="/review/finds/2"');
+		expect((await approve(2, { decision: "edited", name: "Whisper Hall" })).status).toBe(303);
+		expect(await listingOf(2)).toMatchObject({
+			name: "Whisper Hall",
+			evidence: "second-hand",
+			status: "listed",
+		});
+	});
+
+	it("is refused with a reason, and nothing typed is lost", async () => {
+		await approve(1);
+		const before = await listingOf(1);
+		const response = await saveEdit({
+			name: "Typed name",
+			language: "english",
+			terms: "x",
+			notice: "y",
+		});
+		expect(response.status).toBe(422);
+		const page = await response.text();
+		expect(page).toContain("<title>Not sent: ");
+		expect(page).toContain('id="language-problem"');
+		expect(page).toContain("Typed name");
+		expect(page).toContain("Save changes");
+		expect(await listingOf(1)).toEqual(before);
+	});
+
+	it("is refused when the listing isn't approved, or was taken off the site", async () => {
+		expect((await saveEdit({ name: "Too soon" })).status).toBe(409);
+		expect(await count("communities")).toBe(1);
+		await approve(1);
+		await undoLatest();
+		expect((await saveEdit({ name: "Too late" })).status).toBe(409);
+		await approve(1);
+		await run("UPDATE communities SET status = 'removed' WHERE url_key = 'tin.example'");
+		expect((await saveEdit({ name: "Taken down" })).status).toBe(409);
+		expect(await listingOf(1)).toMatchObject({ name: "Tin Lantern" });
 	});
 });

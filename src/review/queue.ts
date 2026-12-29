@@ -12,7 +12,7 @@ import type { Reason } from "../discovery/verdict.ts";
 import type { Scope } from "../sorting/scope.ts";
 import { heldCount } from "./holds.ts";
 import type { Obstacles } from "./decide.ts";
-import { findObstacles, isLatest } from "./decide.ts";
+import { findObstacles, isEditable, isLatest } from "./decide.ts";
 import type { TypedDetails } from "./details.ts";
 import type { Advice, OwnTags } from "./prepared.ts";
 import { findPrepared } from "./prepared.ts";
@@ -136,6 +136,11 @@ export interface Made {
 	language: string | null;
 	address: string | null;
 	can_undo: number;
+	/** The find that it was about, for the address of its page. */
+	find_id: number | null;
+	find_key: string | null;
+	/** 1 for the approval of a listing that is on the site now. */
+	can_edit: number;
 }
 
 export async function countWaiting(db: D1Database): Promise<Waiting> {
@@ -404,7 +409,9 @@ export async function decisionsMade(db: D1Database, page: number): Promise<Array
 				iif(find.decision = 'pending', NULL, looks.reason) AS filter_reason, looks.is_check,
 				coalesce(listing.name, find.name) AS name, listing.language,
 				coalesce(find.url, made.removal_key) AS address,
-				made.decision = coalesce(find.decision, removals.status) AND ${isLatest} AS can_undo
+				made.decision = coalesce(find.decision, removals.status) AND ${isLatest} AS can_undo,
+				find.id AS find_id, find.url_key AS find_key,
+				coalesce(made.decision = 'approved' AND ${isEditable} AND ${isLatest}, 0) AS can_edit
 			FROM (SELECT * FROM decisions ORDER BY id DESC LIMIT ? OFFSET ?) AS made
 			LEFT JOIN candidates AS find ON find.id = made.candidate_id
 			LEFT JOIN looks ON looks.candidate_id = made.candidate_id

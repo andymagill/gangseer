@@ -37,6 +37,7 @@ export const notices = {
 	recommended: "Approved. The listings are on the site.",
 	"recommended-in-part":
 		"Approved, except for some that changed or were decided after you opened the page.",
+	edited: "Saved. The listing says this now.",
 	parked: "Parked. It is saved as a single-game community and not shown.",
 	rejected: "Rejected.",
 	undone: "Undone. A find waits for a decision again, and a listing is as it was.",
@@ -103,6 +104,7 @@ const tabs = [
 	{ address: "/review/decisions", label: "Decisions", count: undefined },
 	{ address: "/review/listings", label: "Listings", count: undefined },
 	{ address: "/review/tags", label: "Tags", count: undefined },
+	{ address: "/review/crawler", label: "Crawler", count: undefined },
 	{ address: "/review/boards", label: "Leaderboards", count: "held" },
 ] as const;
 
@@ -714,24 +716,15 @@ export function findAddress(
 	return `/review/finds/${handle}${from}`;
 }
 
-/** The details of a find, with the form that lists it. */
-export function findPage(
-	find: Find,
+/** The fields for what a listing says, which are the same before and after it is approved. */
+function detailFields(
 	tags: Array<Tag>,
-	waiting: Waiting,
-	origin?: Origin,
-	typed: TypedDetails = find.details,
-	problems: Problems = {},
-	legal: Legal = find,
-	legalProblems: LegalProblems = {},
-): string {
-	const address = findAddress(find, origin);
-	const { obstacles } = find;
-	const blocked = obstacle(obstacles);
-	const canApprove = hasEvidence(obstacles);
-	const hasProblems = Object.keys({ ...problems, ...legalProblems }).length > 0;
-	const form = html`<form class="form" method="post" action="${address}#find">
-		${detailField("name", "Name", "As the community writes it", longestName, typed, problems)}
+	typed: TypedDetails,
+	problems: Problems,
+	legal: Legal,
+	legalProblems: LegalProblems,
+): Html {
+	return html`${detailField("name", "Name", "As the community writes it", longestName, typed, problems)}
 		<div class="field">
 			<label for="summary">Summary (optional)</label>
 			<p class="quiet" id="summary-hint">
@@ -770,7 +763,27 @@ ${typed.summary}</textarea>
 		${detailField("region", "Country or region (optional)", "Two letters, such as BR, or 001 for an international community. Leave it empty when it is unknown.", 3, typed, problems)}
 		${tagBoxes(tags, typed, problems.tags)}
 		${longField("notice", "Notice (optional)", "A credit or legal line for this community alone. It is public, and shown wherever the listing is. Write a link as [text](https://...). The credit for the source is added by itself.", longestNotice, legal.notice, legalProblems.notice)}
-		${longField("terms", "Special terms (optional)", "Conditions that apply to this community alone. Only you see them.", longestTerms, legal.terms, legalProblems.terms)}
+		${longField("terms", "Special terms (optional)", "Conditions that apply to this community alone. Only you see them.", longestTerms, legal.terms, legalProblems.terms)}`;
+}
+
+/** The details of a find, with the form that lists it. */
+export function findPage(
+	find: Find,
+	tags: Array<Tag>,
+	waiting: Waiting,
+	origin?: Origin,
+	typed: TypedDetails = find.details,
+	problems: Problems = {},
+	legal: Legal = find,
+	legalProblems: LegalProblems = {},
+): string {
+	const address = findAddress(find, origin);
+	const { obstacles } = find;
+	const blocked = obstacle(obstacles);
+	const canApprove = hasEvidence(obstacles);
+	const hasProblems = Object.keys({ ...problems, ...legalProblems }).length > 0;
+	const form = html`<form class="form" method="post" action="${address}#find">
+		${detailFields(tags, typed, problems, legal, legalProblems)}
 		${!canApprove && html`<p>We have no address for it and no mention that we can show, so there is nothing to base a listing on. It can only be parked.</p>`}
 		<div class="review-actions">
 			${canApprove && html`<button class="button main-button" name="decision" value="approved">${approveLabel(find)}</button>`}
@@ -820,6 +833,43 @@ ${typed.summary}</textarea>
 	});
 }
 
+/** The form that changes what the listing of an approved find says. */
+export function editPage(
+	find: Find,
+	listing: { id: number; slug: string | null },
+	tags: Array<Tag>,
+	waiting: Waiting,
+	typed: TypedDetails = find.details,
+	problems: Problems = {},
+	legal: Legal = find,
+	legalProblems: LegalProblems = {},
+): string {
+	return shell({
+		tab: "/review/decisions",
+		title: "Edit listing",
+		lead: html`This changes what the listing says. Its approval, the address of its page and its
+		numbers stay. A summary that Gangseer wrote is removed when you change what it is based on, and
+		written again later. ${delay}`,
+		notSent: Object.keys({ ...problems, ...legalProblems }).length > 0,
+		waiting,
+		moreFonts: anyNeedMoreFonts([...findTexts(find), typed.name, typed.summary]),
+		content: html`<section class="panel intro" id="find" aria-labelledby="find-heading">
+			<h2 id="find-heading">About this listing</h2>
+			${title(find.details.name, find.details.language || null)}
+			${find.url === null ? html`<p>No address, known only by name</p>` : html`<p>${outside(find.url)}</p>`}
+			<p><a href="${communityAddress(listing.slug ?? listing.id)}">See its page here</a></p>
+			${legalPanel(find, true)}
+			<form class="form" method="post" action="${findAddress(find)}#find">
+				${detailFields(tags, typed, problems, legal, legalProblems)}
+				<div class="review-actions">
+					<button class="button main-button" name="decision" value="edited">Save changes</button>
+					<a class="button" href="/review/decisions">Cancel</a>
+				</div>
+			</form>
+		</section>`,
+	});
+}
+
 export function reportsPage(
 	reports: Array<WaitingReport>,
 	waiting: Waiting,
@@ -830,9 +880,8 @@ export function reportsPage(
 		tab: "/review/reports",
 		title: "Reports",
 		lead: html`${howMany(waiting.reports, "report", "reports")} Nothing changes until you decide.
-			Both buttons delete the report and its note for good. To correct a listing, undo its approval
-			under <a href="/review/decisions">Decisions</a> and approve it again with the right details,
-			or change it in the database. Then close the report. ${delay}`,
+			Both buttons delete the report and its note for good. To correct a listing, choose Edit beside
+			its approval under <a href="/review/decisions">Decisions</a>, then close the report. ${delay}`,
 		waiting,
 		notice,
 		moreFonts: anyNeedMoreFonts(reports.flatMap(({ name, note }) => [name, note])),
@@ -936,21 +985,32 @@ function madeRow(item: Made): Html {
 		${cell(
 			item.can_undo === 1 &&
 				decision !== "undone" &&
-				html`<form method="post" action="/review/undo">
-					<button class="button" name="decision" value="${id}">
-						Undo${forWhat(name, address)}
-					</button>
-				</form>`,
+				html`<div class="row-actions">
+					${
+						item.can_edit === 1 &&
+						item.find_id !== null &&
+						html`<a
+							class="button"
+							href="${findAddress({ id: item.find_id, url_key: item.find_key })}"
+							>Edit${forWhat(name, address)}</a
+						>`
+					}
+					<form method="post" action="/review/undo">
+						<button class="button" name="decision" value="${id}">
+							Undo${forWhat(name, address)}
+						</button>
+					</form>
+				</div>`,
 		)}
 	</tr>`;
 }
 
 /** The roles repeat what the elements mean, because they get lost where a phone shows no table. */
 function madeTable(made: Array<Made>): Html {
-	return html`<table class="decisions" role="table" aria-labelledby="decisions">
+	return html`<table class="decisions with-edit" role="table" aria-labelledby="decisions">
 		<thead role="rowgroup">
 			<tr role="row">
-				${["Community", "Decision", "Date", "Suggested", "Undo"].map((heading) => html`<th role="columnheader" scope="col">${heading}</th>`)}
+				${["Community", "Decision", "Date", "Suggested", "Change"].map((heading) => html`<th role="columnheader" scope="col">${heading}</th>`)}
 			</tr>
 		</thead>
 		<tbody role="rowgroup">
@@ -1025,8 +1085,9 @@ export function decisionsPage(
 	return shell({
 		tab: "/review/decisions",
 		title: "Decisions",
-		lead: html`Undo puts a find back in the queue and takes its listing off the site, or brings back
-		a listing that was taken down. It also takes apart what you joined. ${delay}`,
+		lead: html`Edit changes what an approved listing says, and leaves it on the site. Undo puts a
+		find back in the queue and takes its listing off the site, or brings back a listing that was
+		taken down. It also takes apart what you joined. ${delay}`,
 		waiting,
 		notice,
 		moreFonts: anyNeedMoreFonts([

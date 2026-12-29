@@ -1,7 +1,9 @@
 import { readTypedLegal } from "../legal.ts";
 import { restore } from "../discovery/looks.ts";
 import type { FindDecision } from "./decide.ts";
-import { closeReport, list, takeDown, turnDown, undo } from "./decide.ts";
+import { closeReport, edit, editableListing, list, takeDown, turnDown, undo } from "./decide.ts";
+import { crawlDay, crawlDays, crawlState, failingSites, searchWeeks } from "./crawl.ts";
+import { crawlDayPage, crawlPage } from "./crawl-page.ts";
 import { checkDetails, readDetails } from "./details.ts";
 import { compareFilter, filteredFinds } from "./filter.ts";
 import { filteredPage } from "./filter-page.ts";
@@ -23,6 +25,7 @@ import { canVisit, hasEvidence, obstacle } from "./obstacle.ts";
 import type { Notice, Origin } from "./pages.ts";
 import {
 	decisionsPage,
+	editPage,
 	findPage,
 	findsPage,
 	messagePage,
@@ -131,12 +134,40 @@ function readOrigin(url: URL, tags: Array<Tag>): Origin | undefined {
 	return tag && { ...tag, page: wholeNumber(url.searchParams.get("finds")) ?? 1 };
 }
 
+/** Saves what was typed about a listing that was approved. */
+async function editListing(env: ReviewEnv, id: number, values: URLSearchParams): Promise<Response> {
+	const back = "/review/decisions";
+	const tags = await findTags(env.DB);
+	const typed = readDetails(values);
+	const { details, problems } = checkDetails(typed, tags);
+	const asked = readTypedLegal(values);
+	if (details !== undefined && Object.keys(asked?.problems ?? {}).length === 0) {
+		return (await edit(env.DB, id, details, asked?.legal))
+			? goToNotice(back, "edited")
+			: tooLate(back);
+	}
+	const [find, listing, waiting] = await Promise.all([
+		oneFind(env.DB, id),
+		editableListing(env.DB, id),
+		countWaiting(env.DB),
+	]);
+	return find === undefined || listing === undefined
+		? tooLate(back)
+		: answer(
+				422,
+				editPage(find, listing, tags, waiting, typed, problems, asked?.legal, asked?.problems),
+			);
+}
+
 async function decideFind(
 	url: URL,
 	env: ReviewEnv,
 	id: number,
 	values: URLSearchParams,
 ): Promise<Response> {
+	if (values.get("decision") === "edited") {
+		return editListing(env, id, values);
+	}
 	const secondHand = values.get("decision") === "second-hand";
 	const decision = secondHand
 		? "approved"
@@ -411,13 +442,20 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 	const handle = readFindPath(url);
 	if (handle !== undefined) {
 		const number = await findFind(env.DB, handle);
-		const [find, tags] = await Promise.all([
+		const [find, tags, listing] = await Promise.all([
 			number === undefined ? undefined : oneFind(env.DB, number),
 			findTags(env.DB),
+			number === undefined ? undefined : editableListing(env.DB, number),
 		]);
-		return find === undefined
-			? notFound()
-			: answer(200, findPage(find, tags, waiting, readOrigin(url, tags)));
+		if (find === undefined) {
+			return notFound();
+		}
+		return answer(
+			200,
+			listing === undefined
+				? findPage(find, tags, waiting, readOrigin(url, tags))
+				: editPage(find, listing, tags, waiting),
+		);
 	}
 	const word = tagPath.exec(url.pathname)?.[1];
 	if (word !== undefined) {
@@ -446,6 +484,14 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 			200,
 			tagPage(tag, tags, { tagged, page }, { finds, page: findsPage }, waiting, notice),
 		);
+	}
+	const dayText = /^\/review\/crawler\/(\d{4}-\d{2}-\d{2})$/.exec(url.pathname)?.[1];
+	if (dayText !== undefined) {
+		const day = Date.parse(dayText) / 86_400_000;
+		const found = Number.isInteger(day) ? await crawlDay(env.DB, day, page) : undefined;
+		return found === undefined || (found.finds.length === 0 && page > 1)
+			? notFound()
+			: answer(200, crawlDayPage(day, found, waiting, page));
 	}
 	/** The last find on a page may just have been decided, so an empty page leads to the first. */
 	const listPage = <Item>(items: Array<Item>, body: () => string): Response =>
@@ -480,6 +526,31 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 			return answer(200, listingsPage(await readSearch(url, env), waiting, notice));
 		case "/review/tags":
 			return answer(200, tagsPage(await findTags(env.DB), waiting, notice));
+		case "/review/crawler": {
+			const searchesPage = wholeNumber(url.searchParams.get("searches")) ?? 1;
+			const failingPage = wholeNumber(url.searchParams.get("failing")) ?? 1;
+			const [state, days, searches, failing] = await Promise.all([
+				crawlState(env.DB),
+				crawlDays(env.DB, page),
+				searchWeeks(env.DB, searchesPage),
+				failingSites(env.DB, failingPage),
+			]);
+			if (
+				(searches.length === 0 && searchesPage > 1) ||
+				(failing.length === 0 && failingPage > 1)
+			) {
+				return goTo(url.pathname);
+			}
+			return listPage(days, () =>
+				crawlPage(
+					state,
+					{ days, page },
+					{ searches, page: searchesPage },
+					{ failing, page: failingPage },
+					waiting,
+				),
+			);
+		}
 		case "/review/boards": {
 			if (waiting.held === null) {
 				return notFound();

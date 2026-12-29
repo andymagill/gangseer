@@ -15,16 +15,19 @@ export type SourceProblem =
 	| "removed";
 
 /**
- * When a source may be opened: it is switched on, its rules are written down, a person read its
- * terms, those allow the results to be kept, and it isn't left alone after a problem. An empty
- * credit text says that it asks for no credit. A missing one means that nobody looked.
+ * Whether the rules of a source are written down, a person read its terms, and those allow the
+ * results to be kept. An empty credit text says that it asks for no credit. A missing one means that
+ * nobody looked.
  */
-const usable = (today: string): string => `(enabled = 1 AND can_keep = 1
-	AND terms_read_day IS NOT NULL AND coalesce(retry_day, 0) <= ${today}
+export const isCleared = `(can_keep = 1 AND terms_read_day IS NOT NULL
 	AND EXISTS (
 		SELECT 1 FROM sources WHERE sources.id = source_id AND trim(coalesce(license, '')) <> ''
 		AND license_url IS NOT NULL AND credit_text IS NOT NULL AND trim(coalesce(terms, '')) <> ''
 	))`;
+
+/** When a source may be opened: it is on, it is cleared, and it isn't left alone after a problem. */
+const usable = (today: string): string =>
+	`(enabled = 1 AND ${isCleared} AND coalesce(retry_day, 0) <= ${today})`;
 
 interface LaneRow extends Lane {
 	id: number;

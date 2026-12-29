@@ -139,6 +139,21 @@ beforeAll(async () => {
 			`INSERT INTO decisions (candidate_id, removal_key, decision, suggested) VALUES
 				(5, NULL, 'approved', 'multi'), (6, NULL, 'parked', 'single'), (7, NULL, 'adult', NULL),
 				(4, NULL, 'undone', 'unclear'), (NULL, 'gone.example', 'approved', NULL)`,
+			// An approval that can be edited, found by a search on the second day of 1970.
+			`INSERT INTO communities (id, url, url_key, name, language, evidence, status) VALUES
+				(22, 'https://reed.example/', 'reed.example', '葦の舟', 'ja', 'measured', 'listed')`,
+			`INSERT INTO discovery_sources (source_id, reader, address, requests_per_day, pages_per_lane,
+				repeat_days, failures, problem, retry_day)
+				VALUES (2, 'links', 'https://list.example/', 9, 9, 9, 1, 'busy', 99999)`,
+			"INSERT INTO lanes (id, source_id, phrase, language) VALUES (1, 2, 'teapots', 'ja')",
+			"INSERT INTO lane_weeks (lane_id, week, requests, found) VALUES (1, 0, 5, 1)",
+			`INSERT INTO candidates (id, url, url_key, name, source_id, lane_id, found_from, found_at,
+				decision, decided_at, community_id) VALUES
+				(8, 'https://reed.example/', 'reed.example', '葦の舟', 2, 1, 1, 90000, 'approved', 1, 22)`,
+			"INSERT INTO decisions (candidate_id, decision) VALUES (8, 'approved')",
+			"INSERT INTO crawl_days VALUES (1, 9, 8, 2, 1, 40, 5000000, 9, 9)",
+			`INSERT INTO checks (community_id, failures, problem, retry_day, moved_to)
+				VALUES (1, 3, 'moved', 99999, 'https://pier.example/')`,
 			// One join that can be undone, one that can't while the first holds, and one that was.
 			`INSERT INTO communities (id, url, url_key, name, language, evidence, status) VALUES
 				(21, 'https://attic.example/', 'attic.example', '屋根裏', 'ja', 'measured', 'hidden')`,
@@ -237,6 +252,10 @@ describe("accessibility", () => {
 		"/review/tags/retro",
 		"/review/finds/1?tag=retro",
 		"/review/boards",
+		"/review/crawler",
+		"/review/crawler/1970-01-02",
+		"/review/crawler/1970-01-03",
+		"/review/finds/8",
 		"/review/join?find=1",
 		"/review/join?find=1&q=harbor",
 		"/review/join?find=1&q=nothing+like+this",
@@ -260,6 +279,19 @@ describe("accessibility", () => {
 		}
 		expect(page).toContain("Taken down after a report");
 		expect(page).toContain("The filter's verdict was");
+	});
+
+	it("covers the form for an approved listing, also with a problem", async () => {
+		const headers = { Cookie: reviewCookie };
+		const decisions = await (await send("/review/decisions", { headers })).text();
+		expect(decisions).toContain('href="/review/finds/reed.example"');
+		const response = await post(
+			"/review/finds/8",
+			{ decision: "edited", name: "", language: "nope" },
+			reviewCookie,
+		);
+		expect(response.status).toBe(422);
+		await expectNoProblems(response, "/review/finds/8");
 	});
 
 	it("covers every kind of join", async () => {

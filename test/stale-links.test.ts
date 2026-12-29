@@ -1,7 +1,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, expect, inject, it, vi } from "vite-plus/test";
-import { sourceName } from "../src/discovery/links.ts";
+import { sourceName } from "../src/discovery/mentions.ts";
 import { rejectStaleLinks } from "../src/discovery/stale-links.ts";
 
 const db = env.DB;
@@ -59,11 +59,11 @@ it("rejects waiting finds from links that count as no group, as decisions", asyn
 		"pending",
 	]);
 	const { results } = await db
-		.prepare("SELECT candidate_id, decision FROM decisions ORDER BY candidate_id")
+		.prepare("SELECT candidate_id, decision, reason FROM decisions ORDER BY candidate_id")
 		.all();
 	expect(results).toEqual([
-		{ candidate_id: 1, decision: "rejected" },
-		{ candidate_id: 2, decision: "rejected" },
+		{ candidate_id: 1, decision: "rejected", reason: "no-group" },
+		{ candidate_id: 2, decision: "rejected", reason: "no-group" },
 	]);
 });
 

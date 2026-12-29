@@ -649,20 +649,23 @@ h2 {
 }
 
 .view :focus-visible,
-.sort :focus-visible {
+:is(.sort, .reject) :focus-visible {
 	z-index: 1;
 }
 
-.sort {
+:is(.sort, .reject) {
 	position: relative;
 }
 
-.sort summary {
+:is(.sort, .reject) summary {
 	list-style: none;
+}
+
+.sort summary {
 	font-size: 12px;
 }
 
-.sort summary::after {
+:is(.sort, .reject) summary::after {
 	width: 14px;
 	height: 14px;
 	margin-left: 10px;
@@ -671,20 +674,23 @@ h2 {
 	content: "";
 }
 
-.sort summary::-webkit-details-marker {
+:is(.sort, .reject) summary::-webkit-details-marker {
 	display: none;
 }
 
-.sort ul {
+:is(.sort, .reject) ul {
 	position: absolute;
 	z-index: 2;
 	top: calc(100% + 6px);
-	right: 0;
 	min-width: 100%;
 	border: 3px solid;
 	border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
 	background: var(--panel);
 	box-shadow: 0 0 0 3px var(--outline);
+}
+
+.sort ul {
+	right: 0;
 }
 
 .sort a {
@@ -2061,6 +2067,64 @@ h3:has(+ .chips) {
 
 .review-item .review-actions {
 	margin-top: 6px;
+}
+
+/* The list lies over what is below it, as that of a select does. On a line of its own, the button is
+   always at the start, so that the list fits on a phone. */
+.reject {
+	flex-basis: 100%;
+}
+
+/* While the list is open, this covers the rest of the page, so that a press anywhere else only
+   closes it. Otherwise it could decide about another find. */
+.reject[open] summary::before {
+	position: fixed;
+	z-index: 1;
+	inset: 0;
+	cursor: default;
+	content: "";
+}
+
+/* A filter would keep the cover inside the button. */
+.reject[open] summary {
+	filter: none;
+}
+
+.reject ul {
+	left: 0;
+	min-width: 200px;
+}
+
+.reject ul button {
+	width: 100%;
+	min-height: 44px;
+	padding: 6px 14px;
+	border: 0;
+	background: none;
+	color: var(--text);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.reject ul button:hover {
+	background: var(--selected);
+}
+
+.reject li:last-child {
+	border-top: 3px solid var(--slot);
+}
+
+@media (min-width: 861px) {
+	.reject ul button {
+		min-height: 36px;
+	}
+}
+
+/* The tables of rejected finds, for each source and each search. */
+#rejected ~ h3 {
+	margin-top: 22px;
+	font-size: 14px;
 }
 
 .review-text {

@@ -2,7 +2,14 @@ import { readTypedLegal } from "../legal.ts";
 import { restore } from "../discovery/looks.ts";
 import type { FindDecision } from "./decide.ts";
 import { closeReport, edit, editableListing, list, takeDown, turnDown, undo } from "./decide.ts";
-import { crawlDay, crawlDays, crawlState, failingSites, searchWeeks } from "./crawl.ts";
+import {
+	countRejections,
+	crawlDay,
+	crawlDays,
+	crawlState,
+	failingSites,
+	searchWeeks,
+} from "./crawl.ts";
 import { crawlDayPage, crawlPage } from "./crawl-page.ts";
 import { checkDetails, readDetails } from "./details.ts";
 import { compareFilter, filteredFinds } from "./filter.ts";
@@ -46,6 +53,7 @@ import {
 	waitingFinds,
 	waitingReports,
 } from "./queue.ts";
+import { readReason } from "./reject-reasons.ts";
 import type { ReviewEnv } from "./session.ts";
 import { endedCookie, isRightKey, isSignedIn, readKey, sessionCookie } from "./session.ts";
 import { countAgreement } from "./suggestion.ts";
@@ -168,11 +176,17 @@ async function decideFind(
 	if (values.get("decision") === "edited") {
 		return editListing(env, id, values);
 	}
+	// A button with a reason rejects by itself, so there is no other decision beside it.
+	const typedReason = values.get("reason");
+	const reason = typedReason === null ? undefined : readReason(typedReason);
+	if (typedReason !== null && (reason === undefined || values.has("decision"))) {
+		return invalid();
+	}
 	const secondHand = values.get("decision") === "second-hand";
 	const decision = secondHand
 		? "approved"
 		: (["approved", "parked", "rejected"] satisfies Array<FindDecision>).find(
-				(known) => known === values.get("decision"),
+				(known) => known === (reason === undefined ? values.get("decision") : "rejected"),
 			);
 	if (decision === undefined) {
 		return invalid();
@@ -184,7 +198,7 @@ async function decideFind(
 	const origin = readOrigin(url, tags);
 	const back = origin === undefined ? "/review" : tagAddress(origin.tag, origin.page);
 	if (decision === "rejected") {
-		return (await turnDown(env.DB, id)) ? goToNotice(back, decision) : tooLate(back);
+		return (await turnDown(env.DB, id, reason)) ? goToNotice(back, decision) : tooLate(back);
 	}
 
 	const { obstacles } = before;
@@ -529,15 +543,19 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 		case "/review/crawler": {
 			const searchesPage = wholeNumber(url.searchParams.get("searches")) ?? 1;
 			const failingPage = wholeNumber(url.searchParams.get("failing")) ?? 1;
-			const [state, days, searches, failing] = await Promise.all([
+			const rejectedPage = wholeNumber(url.searchParams.get("rejected")) ?? 1;
+			const [state, days, searches, failing, bySource, bySearch] = await Promise.all([
 				crawlState(env.DB),
 				crawlDays(env.DB, page),
 				searchWeeks(env.DB, searchesPage),
 				failingSites(env.DB, failingPage),
+				countRejections(env.DB, "source"),
+				countRejections(env.DB, "search", rejectedPage),
 			]);
 			if (
 				(searches.length === 0 && searchesPage > 1) ||
-				(failing.length === 0 && failingPage > 1)
+				(failing.length === 0 && failingPage > 1) ||
+				(bySearch.length === 0 && rejectedPage > 1)
 			) {
 				return goTo(url.pathname);
 			}
@@ -547,6 +565,7 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 					{ days, page },
 					{ searches, page: searchesPage },
 					{ failing, page: failingPage },
+					{ bySource, bySearch, page: rejectedPage },
 					waiting,
 				),
 			);

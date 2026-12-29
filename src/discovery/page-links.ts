@@ -9,6 +9,8 @@ interface PageLink {
 	text: string;
 	/** False for a sponsor, or when the page asks search engines not to count the link. */
 	vouched: boolean;
+	/** Whether it stands in a part of the page for partners or friends. */
+	isFriend: boolean;
 }
 
 /** Another place of the community itself. */
@@ -23,6 +25,8 @@ export interface LinkedGroup {
 	name?: string;
 	/** True on a platform that we link to but never open. */
 	neverOpened: boolean;
+	/** True when the page calls it a partner or friend. */
+	isFriend: boolean;
 }
 
 export interface SortedLinks {
@@ -61,19 +65,27 @@ const sponsorWords =
 const joinedSponsorWords = /スポンサー|広告|스폰서|후원|광고|赞助|贊助|广告|廣告/;
 /** Groups that link to each other call themselves this. */
 const friendWords = "partner affiliat friend freund ami amis amigos".split(" ");
+/** The same as whole words, because "Amiga" is no friend. */
+const friendWord = /^(partner.*|affiliat.*|friends?|freund(e|en|in|innen)?|amis?|amigos?)$/;
+/** The same for the name of a part of the page, where "friendly" is about something else. */
+const befriended = ["class", "id"]
+	.map((name) => `body [${name}*="partner" i] a, body [${name}*="friends" i] a`)
+	.join(", ");
 /** The heading of a post can mention a sponsor too, but has more to say. */
 const mostHeadingWords = 5;
 
-/** Whether a heading says that what follows was paid for. */
-function isForSponsors(heading: string): boolean {
+/** Whether a heading says that what follows was paid for, or that it is about partners or friends. */
+function readHeading(heading: string): { isForSponsors: boolean; isForFriends: boolean } {
 	const words = plain(decodeEntities(heading)).split(" ");
 	const has = (starts: Array<string>): boolean =>
 		words.some((word) => starts.some((start) => word.startsWith(start)));
-	return (
-		words.length <= mostHeadingWords &&
-		(has(sponsorWords) || joinedSponsorWords.test(heading)) &&
-		!has(friendWords)
-	);
+	const isShort = words.length <= mostHeadingWords;
+	const namesSponsors = has(sponsorWords) || joinedSponsorWords.test(heading);
+	return {
+		isForSponsors: isShort && namesSponsors && !has(friendWords),
+		// Below "Sponsors and partners", nothing says which of the two a link is.
+		isForFriends: isShort && !namesSponsors && words.some((word) => friendWord.test(word)),
+	};
 }
 
 /**
@@ -110,6 +122,8 @@ async function readLinks(page: Pick<Page, "url" | "text">): Promise<Array<PageLi
 	let isPaid = false;
 	let heading = "";
 	let isBelowSponsors = false;
+	let isBelowFriends = false;
+	let isFriend = false;
 	const add = (part: "label" | "words" | "images", text: string | null): void => {
 		if (open !== undefined && text !== null && open[part].length < longestText) {
 			open[part] += text.slice(0, longestText);
@@ -121,14 +135,16 @@ async function readLinks(page: Pick<Page, "url" | "text">): Promise<Array<PageLi
 		.on("footer, nav, main, aside, section", {
 			element() {
 				isBelowSponsors = false;
+				isBelowFriends = false;
 			},
 		})
 		.on("h1, h2, h3, h4, h5, h6", {
 			element(element) {
 				heading = "";
 				isBelowSponsors = false;
+				isBelowFriends = false;
 				element.onEndTag(() => {
-					isBelowSponsors = isForSponsors(heading);
+					({ isForSponsors: isBelowSponsors, isForFriends: isBelowFriends } = readHeading(heading));
 				});
 			},
 			text(chunk) {
@@ -142,6 +158,12 @@ async function readLinks(page: Pick<Page, "url" | "text">): Promise<Array<PageLi
 				open = undefined;
 				isCredit = false;
 				isPaid = isBelowSponsors;
+				isFriend = isBelowFriends;
+			},
+		})
+		.on(befriended, {
+			element() {
+				isFriend = true;
 			},
 		})
 		.on(sponsored, {
@@ -170,7 +192,7 @@ async function readLinks(page: Pick<Page, "url" | "text">): Promise<Array<PageLi
 				const url = URL.parse(decodeEntities(href), page.url);
 				if (url !== null && isPublicAddress(url)) {
 					const vouched = !isPaid && !/\snofollow\s/.test(rel);
-					open = { url, label: "", words: "", images: "", vouched };
+					open = { url, label: "", words: "", images: "", vouched, isFriend: vouched && isFriend };
 					links.push(open);
 					add("label", element.getAttribute("aria-label") ?? element.getAttribute("title"));
 				}
@@ -186,9 +208,10 @@ async function readLinks(page: Pick<Page, "url" | "text">): Promise<Array<PageLi
 		})
 		.transform(new Response(page.text.replaceAll(/<\/?noscript>/gi, "")))
 		.arrayBuffer();
-	return links.map(({ url, vouched, label, words, images }) => ({
+	return links.map(({ url, vouched, isFriend, label, words, images }) => ({
 		url,
 		vouched,
+		isFriend,
 		text: joinParts([label, words, images], url),
 	}));
 }
@@ -332,7 +355,7 @@ function isOwnWiki(url: URL, community: URL, domain: string): boolean {
 /** The groups on one platform that the page links to, by address. */
 type PlatformGroups = Map<
 	string,
-	{ kind: OwnPlace["kind"]; texts: Array<string>; vouched: boolean }
+	{ kind: OwnPlace["kind"]; texts: Array<string>; vouched: boolean; isFriend: boolean }
 >;
 
 /**
@@ -360,10 +383,10 @@ function sortPlatform(
 	const own = isOnSharedSite || named.length > 0 || nameless.length > 1 ? named : nameless;
 	return {
 		own: own.map(({ url, kind }) => ({ url, kind })),
-		groups: all.flatMap(({ url, texts, vouched, isNamed, isNameless }) =>
+		groups: all.flatMap(({ url, texts, vouched, isFriend, isNamed, isNameless }) =>
 			isNamed || isNameless || !vouched
 				? []
-				: { url, name: texts.find((text) => !isEveryday(text)), neverOpened: true },
+				: { url, name: texts.find((text) => !isEveryday(text)), neverOpened: true, isFriend },
 		),
 	};
 }
@@ -385,16 +408,22 @@ export async function sortLinks(
 	const sites = new Map<string, LinkedGroup>();
 	const leftOut: Array<string> = [];
 	const links = await readLinks(page);
-	for (const { url, text, vouched } of links) {
+	for (const { url, text, vouched, isFriend } of links) {
 		const site = siteOf(url);
 		const group = platformGroup(url);
 		if (group !== undefined) {
 			const others = platforms.get(group.platform) ?? new Map<never, never>();
 			platforms.set(group.platform, others);
-			const known = others.get(group.url) ?? { kind: group.kind, texts: [], vouched: false };
+			const known = others.get(group.url) ?? {
+				kind: group.kind,
+				texts: [],
+				vouched: false,
+				isFriend: false,
+			};
 			others.set(group.url, known);
 			known.texts.push(text);
 			known.vouched ||= vouched;
+			known.isFriend ||= isFriend;
 		} else if (site === domain || site.endsWith(`.${domain}`) || domain.endsWith(`.${site}`)) {
 			if (isOwnWiki(url, community.url, domain)) {
 				url.hash = "";
@@ -415,8 +444,14 @@ export async function sortLinks(
 			const name = isEveryday(text) || /^(https?:|www\.)/i.test(text) ? undefined : text;
 			const known = sites.get(site);
 			if (known === undefined || url.href.length < known.url.length) {
-				sites.set(site, { url: url.href, name: name ?? sameName(known, url), neverOpened: false });
+				sites.set(site, {
+					url: url.href,
+					name: name ?? sameName(known, url),
+					neverOpened: false,
+					isFriend: isFriend || known?.isFriend === true,
+				});
 			} else {
+				known.isFriend ||= isFriend;
 				known.name ??= addressKey(known.url) === addressKey(url.href) ? name : undefined;
 			}
 		} else {

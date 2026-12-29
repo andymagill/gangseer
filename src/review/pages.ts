@@ -26,6 +26,7 @@ import { madeByFilter } from "./filter.ts";
 import { canVisit, findStatuses, hasEvidence, obstacle } from "./obstacle.ts";
 import type { Duplicate, Find, Made, Waiting, WaitingReport } from "./queue.ts";
 import { pageSize } from "./queue.ts";
+import { givenReasons, reasonText } from "./reject-reasons.ts";
 import type { Agreement } from "./suggestion.ts";
 import { agreementPanel, scopeNames, suggestion } from "./suggestion.ts";
 import type { Tag } from "./tags.ts";
@@ -359,9 +360,26 @@ const decisions: Array<{ decision: FindDecision; label: string | ((find: Find) =
 const makesListing = (decision: FindDecision): boolean =>
 	decision === "approved" || decision === "parked";
 
-function rejectButton(find: Find): Html {
-	const what = forWhat(find.name, find.url);
-	return html`<button class="button" name="decision" value="rejected">Reject${what}</button>`;
+/**
+ * Opens the reasons, and picking one rejects the find. The last one is for no reason, because that is
+ * never needed. It works without a script, and opening another one closes it.
+ */
+function rejectMenu(find: Find, isAdvised = false): Html {
+	const what = forWhat(find.details.name || find.name, find.url);
+	const { reject_reason: before } = find;
+	const choice = (name: string, value: string, label: string): Html =>
+		html`<li>
+			<button name="${name}" value="${value}">
+				<span class="sr-only">Reject, </span>${label}${what}
+			</button>
+		</li>`;
+	return html`<details class="reject" name="reject">
+		<summary class="button${isAdvised && " main-button"}">Reject${what}</summary>
+		<ul>
+			${Object.entries(givenReasons).map(([reason, label]) => choice("reason", reason, label))}
+			${choice("decision", "rejected", before === null ? "No reason" : `As before: ${reasonText(before)}`)}
+		</ul>
+	</details>`;
 }
 
 /** Whether it can become part of a listing, which takes an address that is still free. */
@@ -372,7 +390,7 @@ function joinLink({ id }: Find, what?: Html): Html {
 	return html`<a class="button" href="/review/join?find=${id}">Part of a listing${what}</a>`;
 }
 
-/** Decides with one press. The details that go with it are the ones that the page shows. */
+/** Decides with one press, or two to reject. The details that go with it are the ones that the page shows. */
 function decideForm(find: Find): Html {
 	const { details, obstacles, advice } = find;
 	const what = forWhat(details.name || find.name, find.url);
@@ -387,16 +405,18 @@ function decideForm(find: Find): Html {
 		);
 	return html`<form class="review-actions" method="post" action="${findAddress(find)}">
 		${Object.entries(details).map(([name, value]) => html`<input type="hidden" name="${name}" value="${value}" />`)}
-		${possible.map(
-			({ decision, label }) =>
-				html`<button
-					class="button${decision === advice?.decision && " main-button"}"
-					name="decision"
-					value="${decision}"
-				>
-					${typeof label === "string" ? label : label(find)}${what}
-				</button>`,
-		)}
+		${possible.map(({ decision, label }) => {
+			const isAdvised = decision === advice?.decision;
+			return decision === "rejected"
+				? rejectMenu(find, isAdvised)
+				: html`<button
+						class="button${isAdvised && " main-button"}"
+						name="decision"
+						value="${decision}"
+					>
+						${typeof label === "string" ? label : label(find)}${what}
+					</button>`;
+		})}
 		${obstacles.canBeSecondHand === 1 && !blocked && html`<button class="button" name="decision" value="second-hand">Approve as second-hand${what}</button>`}
 		<a class="button" href="${findAddress(find)}">Edit first${what}</a>
 		${canJoin(find) && joinLink(find, what)}
@@ -825,9 +845,7 @@ export function findPage(
 				find.decision === "pending" &&
 				obstacles.placeOf === null &&
 				html`<h2>Or leave it out</h2>
-					<form class="review-actions" method="post" action="${address}">
-						${rejectButton(find)}
-					</form>`
+					<form class="review-actions" method="post" action="${address}">${rejectMenu(find)}</form>`
 			}
 		</section>`,
 	});
@@ -975,7 +993,10 @@ function madeRow(item: Made): Html {
 			</div>
 			${name !== null && address !== null && html`<div class="quiet">${address}</div>`}
 		</th>
-		${cell(html`<span class="made made-${kind}" data-sign="${signs[kind]}">${madeText(item)}</span>`)}
+		${cell(
+			html`<span class="made made-${kind}" data-sign="${signs[kind]}">${madeText(item)}</span>
+				${item.reason !== null && html`<div class="quiet">${reasonText(item.reason)}</div>`}`,
+		)}
 		${cell(date(item.decided_at))}
 		${cell(
 			(suggested !== null || byFilter !== false) &&

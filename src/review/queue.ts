@@ -16,6 +16,7 @@ import { findObstacles, isEditable, isLatest } from "./decide.ts";
 import type { TypedDetails } from "./details.ts";
 import type { Advice, OwnTags } from "./prepared.ts";
 import { findPrepared } from "./prepared.ts";
+import { lastReason } from "./reject-reasons.ts";
 
 import { tagsOfFinds } from "./tags.ts";
 
@@ -46,6 +47,8 @@ export interface Find extends Legal {
 	decision: string;
 	/** The listing it had before a decision was undone. */
 	community_id: number | null;
+	/** Why the reviewer rejected it before that was undone. */
+	reject_reason: string | null;
 	source: string;
 	/** The rules of its source. A credit is empty when none is asked for, and null when nobody looked. */
 	license: string | null;
@@ -125,6 +128,8 @@ export interface Made {
 	id: number;
 	decision: "approved" | "parked" | "rejected" | "adult" | "undone";
 	decided_at: number;
+	/** Why it was rejected, if that is known. */
+	reason: string | null;
 	/** What sorting had suggested by then. */
 	suggested: Scope | null;
 	is_removal: number;
@@ -152,7 +157,7 @@ export async function countWaiting(db: D1Database): Promise<Waiting> {
 			)
 			SELECT (
 					SELECT count(*) FROM candidates
-					WHERE decision = 'pending' AND NOT ${isFilteredFind("candidates.id")}
+					WHERE decision = 'pending' AND unbacked = 0 AND NOT ${isFilteredFind("candidates.id")}
 						AND ${attachedTo("candidates.url_key")} IS NULL
 				) AS finds, n AS filtered,
 				(SELECT count(*) FROM reports) AS reports, ${heldCount} AS held
@@ -164,7 +169,7 @@ export async function countWaiting(db: D1Database): Promise<Waiting> {
 
 const findColumns = `SELECT find.id, find.url, find.url_key, find.name, find.scope, find.scope_reason,
 		find.found_at, find.decision, find.community_id, find.unopened, find.notice, find.terms,
-		find.active_people, find.active_days, find.lane_id,
+		find.active_people, find.active_days, find.lane_id, ${lastReason("find.id")} AS reject_reason,
 		sources.name AS source, license, license_url, credit_text, sources.terms AS source_terms, sources.can_display,
 		origin.id AS from_id, origin.slug AS from_slug,
 		origin.name AS from_name, origin.language AS from_language, origin.status AS from_status
@@ -199,9 +204,11 @@ const known = {
 	},
 	find: {
 		table: "candidates",
-		columns:
-			"known.id, NULL AS slug, known.name, NULL AS language, known.url, known.url_key, iif(known.decision = 'pending' AND " +
-			`${isFilteredFind("known.id")}, 'filtered', known.decision) AS status`,
+		columns: `known.id, NULL AS slug, known.name, NULL AS language, known.url, known.url_key, CASE
+				WHEN known.decision = 'pending' AND known.unbacked = 1 THEN 'unbacked'
+				WHEN known.decision = 'pending' AND ${isFilteredFind("known.id")} THEN 'filtered'
+				ELSE known.decision
+			END AS status`,
 		other: "known.id <> wanted.find",
 	},
 	removal: {
@@ -346,7 +353,8 @@ export async function waitingFinds(
 ): Promise<Array<Find>> {
 	const { results } = await db
 		.prepare(
-			`${findColumns} WHERE find.decision = 'pending' AND NOT ${isFilteredFind("find.id")}
+			`${findColumns} WHERE find.decision = 'pending' AND find.unbacked = 0
+			AND NOT ${isFilteredFind("find.id")}
 			AND ${attachedTo("find.url_key")} IS NULL
 			AND find.id NOT IN (SELECT value FROM json_each(?4))
 			AND (?3 IS NULL OR find.id IN (SELECT find FROM (${tagsOfFinds}) WHERE tag = ?3))
@@ -404,7 +412,7 @@ export async function waitingReports(db: D1Database, page: number): Promise<Arra
 export async function decisionsMade(db: D1Database, page: number): Promise<Array<Made>> {
 	const { results } = await db
 		.prepare(
-			`SELECT made.id, made.decision, made.decided_at, made.suggested,
+			`SELECT made.id, made.decision, made.decided_at, made.reason, made.suggested,
 				made.removal_key IS NOT NULL AS is_removal,
 				iif(find.decision = 'pending', NULL, looks.reason) AS filter_reason, looks.is_check,
 				coalesce(listing.name, find.name) AS name, listing.language,

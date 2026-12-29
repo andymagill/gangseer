@@ -3,6 +3,7 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vite-plus/test";
 import { nameAfterGroups } from "../src/communities/group-names.ts";
 import worker from "../src/index.ts";
+import { givenReasons, lastReason } from "../src/review/reject-reasons.ts";
 import { review } from "../src/review/review.ts";
 import { sessionCookie } from "../src/review/session.ts";
 
@@ -728,7 +729,10 @@ describe("a find that approved communities link to", () => {
 			(2, 'https://marmor.example/', 'marmor.example', 'Marmor', 'measured', 'listed', 'de')`);
 		await run(`INSERT INTO candidates (id, url, url_key, name, source_id, found_from, unopened) VALUES
 			(5, 'https://fog.example/', 'fog.example', 'Foggy Compass', 1, 1, 'login')`);
-		await run("INSERT INTO lead_mentions VALUES (5, 1, ?1), (5, 2, ?1 - 3)", day);
+		await run(
+			"INSERT INTO lead_mentions (candidate_id, mentioned_by, last_seen_day) VALUES (5, 1, ?1), (5, 2, ?1 - 3)",
+			day,
+		);
 	});
 
 	it("comes first when there are several, with who mentioned it and when", async () => {
@@ -745,7 +749,10 @@ describe("a find that approved communities link to", () => {
 	it("shows how well it is backed, counting each site once", async () => {
 		await run(`INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES
 			(3, 'https://marmor.example/forum', 'marmor.example/forum', 'Marmor Forum', 'measured', 'listed')`);
-		await run("INSERT INTO lead_mentions VALUES (5, 3, ?1)", day);
+		await run(
+			"INSERT INTO lead_mentions (candidate_id, mentioned_by, last_seen_day) VALUES (5, 3, ?1)",
+			day,
+		);
 		// The source that found it first is no other source, so it is left out.
 		await run(
 			`UPDATE candidates SET found_by = json_object('2', ?1, '1', ?1 - 1, '99', ?1) WHERE id = 5`,
@@ -912,6 +919,93 @@ describe("turning a find down", () => {
 	it("offers no button for adult content", async () => {
 		expect(await (await get("/review")).text()).not.toContain('value="adult"');
 		expect(await (await get("/review/finds/1")).text()).not.toContain('value="adult"');
+	});
+});
+
+async function reasonsKept(): Promise<Array<unknown>> {
+	const { results } = await db.prepare("SELECT reason FROM decisions ORDER BY id").all<Row>();
+	return results.map(({ reason }) => reason);
+}
+
+describe("the reason for turning a find down", () => {
+	it.each(Object.entries(givenReasons))(
+		"can be %s, picked from the button to reject",
+		async (reason, label) => {
+			const button = `name="reason" value="${reason}"`;
+			expect(await (await get("/review")).text()).toContain(button);
+			expect(await (await get("/review/finds/1")).text()).toContain(button);
+			const response = await post("/review/finds/1", { reason });
+			expect(response.headers.get("Location")).toBe("/review?done=rejected#main");
+			expect(await row("candidates", "id = 1")).toMatchObject({ decision: "rejected" });
+			expect(await row("decisions", "true")).toMatchObject({ decision: "rejected", reason });
+			expect(await (await get("/review/decisions")).text()).toContain(
+				`<div class="quiet">${label}</div>`,
+			);
+		},
+	);
+
+	it("is never needed, but the button always opens the choice", async () => {
+		for (const path of ["/review", "/review/finds/1"]) {
+			const body = await (await get(path)).text();
+			const menus = body.match(/<details class="reject".*?<\/details>/gs) ?? [];
+			expect(menus[0]).toMatch(/<summary class="button[^"]*">Reject</);
+			expect(menus[0]).toMatch(/value="rejected">.*No reason/s);
+			// There is no other way to reject.
+			expect(body.split('value="rejected"')).toHaveLength(menus.length + 1);
+		}
+		await post("/review/finds/1", { decision: "rejected" });
+		expect(await reasonsKept()).toEqual([null]);
+	});
+
+	it.each([
+		{ reason: "" },
+		{ reason: "they were rude" },
+		{ reason: "toString" },
+		// Only the system gives this one.
+		{ reason: "no-group" },
+		{ reason: "shop", decision: "approved" },
+	])("is one of the fixed words and comes alone: %o", async (fields) => {
+		expect((await post("/review/finds/1", { ...details, decision: "", ...fields })).status).toBe(
+			400,
+		);
+		expect(await count("decisions")).toBe(0);
+	});
+
+	it("stays when the decision is undone and made again, until there is a new one", async () => {
+		await post("/review/finds/1", { reason: "shop" });
+		await undoLatest();
+		expect(await (await get("/review")).text()).toContain("As before: Shop or company");
+		await post("/review/finds/1", { decision: "rejected" });
+		await undoLatest();
+		await post("/review/finds/1", { reason: "quiet" });
+		await undoLatest();
+		await post("/review/finds/1", { decision: "rejected" });
+		// Another find has none of it.
+		await post("/review/finds/3", { decision: "rejected" });
+		expect(await reasonsKept()).toEqual(["shop", null, "shop", null, "quiet", null, "quiet", null]);
+	});
+
+	it("isn't taken over from the system", async () => {
+		await run(
+			"INSERT INTO decisions (candidate_id, decision, reason) VALUES (1, 'rejected', 'no-group')",
+		);
+		expect(await (await get("/review")).text()).not.toContain("As before");
+		await post("/review/finds/1", { decision: "rejected" });
+		expect(await reasonsKept()).toEqual(["no-group", null]);
+		expect(await (await get("/review/decisions")).text()).toContain("Address of no group");
+	});
+
+	it("only goes with the rejection of a find", async () => {
+		await expect(
+			run("INSERT INTO decisions (candidate_id, decision, reason) VALUES (1, 'approved', 'shop')"),
+		).rejects.toThrow("CHECK");
+	});
+
+	it("is looked up without reading every decision", async () => {
+		const { results } = await db
+			.prepare(`EXPLAIN QUERY PLAN SELECT ${lastReason("find.id")} FROM candidates AS find`)
+			.all<{ detail: string }>();
+		expect(results.map(({ detail }) => detail).join("\n")).toContain("INDEX decisions_reason");
 	});
 });
 
@@ -1179,7 +1273,9 @@ describe("a prepared find", () => {
 		expect(body).toContain(`Recommended: ${text}.`);
 		expect(body).not.toContain("/review/recommended");
 		expect(body).toMatch(
-			new RegExp(`class="button main-button"\\s+name="decision"\\s+value="${advice}"`),
+			advice === "rejected"
+				? /<summary class="button main-button">Reject</
+				: new RegExp(`class="button main-button"\\s+name="decision"\\s+value="${advice}"`),
 		);
 		await press("tin.example", advice);
 		expect(await row("candidates", "id = 1")).toMatchObject({ decision: advice });

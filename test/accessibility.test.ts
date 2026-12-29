@@ -124,7 +124,7 @@ beforeAll(async () => {
 	const signedIn = await post("/review/sign-in", { key });
 	reviewCookie = signedIn.headers.get("Set-Cookie")?.split(";")[0] ?? "";
 	// A decision, so that the page of decisions has one to show.
-	const decided = await post("/review/finds/3", { decision: "rejected" }, reviewCookie);
+	const decided = await post("/review/finds/3", { reason: "shop" }, reviewCookie);
 	expect(decided.status).toBeLessThan(400);
 	// The others straight in the database, so that the page shows each kind.
 	await db.batch(
@@ -278,6 +278,7 @@ describe("accessibility", () => {
 			expect(page).toContain(`class="made made-${kind}"`);
 		}
 		expect(page).toContain("Taken down after a report");
+		expect(page).toContain("Shop or company");
 		expect(page).toContain("The filter's verdict was");
 	});
 

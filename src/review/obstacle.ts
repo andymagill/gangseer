@@ -6,6 +6,7 @@ import type { Obstacles } from "./decide.ts";
 export const findStatuses: Record<string, string> = {
 	pending: "waiting",
 	filtered: "filtered out",
+	unbacked: "only a link so far",
 	approved: "approved",
 	parked: "parked as single-game",
 	rejected: "rejected",

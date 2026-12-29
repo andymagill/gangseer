@@ -115,6 +115,7 @@ Tunable numbers are rows in the `settings` table of the live database, never in 
 | `second_hand_shown_for_days` | How long a second-hand group is shown after its latest mention. Without this setting, none are shown. The crawler doesn't need it. |
 | `links_per_day` | How many communities' front pages it opens in a day to [look for links](#links-from-communities). Without it, none. |
 | `links_every_days` | Days between two looks at the links of one community. Without it, there are none. |
+| `links_backing_sites` | On how many separate sites approved communities have to link to a group before it becomes a find, at least 2 to make a difference. Links among partners or friends need no other. Without it, or at 0, every link becomes a find. [Compare it with your decisions](#links-from-communities) first. |
 | `submissions_waiting` | How many suggestions can wait for review before the form takes no more. Without it, the form takes none. |
 | `reports_waiting` | How many reports can wait before the form takes no more. Without it, the form takes none. |
 | `looks_per_day` | How many new finds the crawler takes a [first look](#filtering-finds) at in a day. Without it, or with 0, it looks at none. |
@@ -195,6 +196,28 @@ INSERT INTO sources (name, can_display) VALUES ('Links from communities', 1);
 ```
 
 It only opens listed communities that have a row in `checks`, and none that failed its last check and is waiting for the next try. `link_looks` shows when each was last looked at. To have one looked at again sooner, delete its row there.
+
+Without `links_backing_sites`, every link to another group becomes a find. With it, a link that nothing backs is only kept as a mention, as [the spec](spec.md#links-from-approved-communities) describes. Before you set it, see what it would have done to the finds that you decided:
+
+1. Wait until every page was looked at once more, which takes `links_every_days`. Only then is it known which links stand among partners or friends.
+2. Count your decisions by what backs each find. `sites` is how many sites link to it, and `friends` is 1 when one of them calls it a partner or friend, and empty when that isn't known. Links that turned up after your decision aren't counted:
+
+```sql
+SELECT decision, sites, friends, count(*) AS finds FROM (
+  SELECT find.decision, max(from_friends) AS friends,
+    count(DISTINCT substr(origin.url_key, 1, instr(replace(origin.url_key, '?', '/') || '/', '/') - 1)) AS sites
+  FROM candidates AS find
+  JOIN sources ON sources.id = find.source_id AND sources.name = 'Links from communities'
+  JOIN lead_mentions ON candidate_id = find.id
+  JOIN communities AS origin ON origin.id = mentioned_by
+  WHERE find.decision <> 'pending'
+  GROUP BY find.id
+) GROUP BY decision, sites, friends;
+```
+
+3. Approved finds with too few sites and no friends are what the rule would have kept back. Rejected ones like that are what it would have stopped.
+
+Once it is set, waiting links that nothing backs leave the queue within the hour. Deleting the setting brings them back.
 
 To keep the links of a listing as you set them, mark them as corrected. Leads are still collected:
 
@@ -428,7 +451,7 @@ What each decision does:
 | Approve | The listing is on the site. A group without an address is listed as second-hand, and only if a community mentioned it. |
 | Approve as second-hand | The same, but labeled as second-hand, with the communities that link to it. Offered for a find that the crawler can't open and that an approved community links to. |
 | Park as single-game | Saved, but not shown |
-| Reject | Not listed, and not suggested again |
+| Reject | Not listed, and not suggested again. The small buttons below do the same and also record why, which **Crawler** counts for each source and search. |
 | Part of a listing, for a find | The address of the find becomes one of the listing's places, and the find leaves the queue |
 | Merge into another listing | The listing leaves the site, and its page leads to the other one. That one keeps its own details and gains the address, links, tags and mentions of the first. |
 | Take down, for a report | The listing is off the site and isn't added again. This deletes every report about it. |

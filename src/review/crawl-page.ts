@@ -16,6 +16,7 @@ import type {
 	DayFind,
 	FailingSite,
 	FoundOnDay,
+	Rejections,
 	SearchWeek,
 } from "./crawl.ts";
 import { daysShown } from "./crawl.ts";
@@ -24,6 +25,7 @@ import { anyNeedMoreFonts, date, findAddress, outside, pages, shell } from "./pa
 import type { Waiting } from "./queue.ts";
 import { pageSize } from "./queue.ts";
 import { visitProblems } from "./reasons.ts";
+import { reasonText } from "./reject-reasons.ts";
 
 const address = "/review/crawler";
 
@@ -98,19 +100,39 @@ function dayRow(item: CrawlDay): Html {
 const languageOf = (code: string | null): string =>
 	code === null || code === "" ? "" : nameOf(languageNames, code);
 
+/** The heading of a row about one search. */
+function searchName(source: string, phrase: string, code: string | null): Html {
+	const language = languageOf(code);
+	return rowName(
+		html`<bdi>${phrase || source}</bdi>`,
+		html`${phrase !== "" && html`<bdi>${source}</bdi>`}${phrase !== "" && language !== "" && ", "}${language}`,
+		needsMoreFonts(phrase || source),
+	);
+}
+
+function rejectionRow({ source, phrase, language, ...counts }: Rejections): Html {
+	const { decided, rejected, reasons } = counts;
+	const texts = reasons.map(
+		({ reason, finds }) =>
+			`${reason === null ? "No reason given" : reasonText(reason)}: ${wholeNumber.format(finds)}`,
+	);
+	return html`${
+		phrase === null
+			? rowName(html`<bdi>${source}</bdi>`, false, needsMoreFonts(source))
+			: searchName(source, phrase, language)
+	}
+	${cell("Rejected", `${wholeNumber.format(rejected)} of ${wholeNumber.format(decided)} decided`)}
+	${cell("Reasons", texts.join("; "))}`;
+}
+
 function searchRow(item: SearchWeek): Html {
 	const { source, phrase, week, requests, found, approved, waiting } = item;
-	const language = languageOf(item.language);
 	const results = [
 		wholeNumber.format(found),
 		found > 0 && `${wholeNumber.format(approved)} approved`,
 		waiting > 0 && `${wholeNumber.format(waiting)} waiting`,
 	].filter((text) => text !== false);
-	return html`${rowName(
-		html`<bdi>${phrase || source}</bdi>`,
-		html`${phrase !== "" && html`<bdi>${source}</bdi>`}${phrase !== "" && language !== "" && ", "}${language}`,
-		needsMoreFonts(phrase || source),
-	)}
+	return html`${searchName(source, phrase, item.language)}
 	${cell("Week", html`<time datetime="${isoDay(week * 7)}">${dayRange(week * 7, week * 7 + 6)}</time>`)}
 	${cell("New finds", results.join(", "))} ${cell("Requests", wholeNumber.format(requests))}`;
 }
@@ -164,12 +186,52 @@ function panel(id: string, heading: string, lead: string, content: Html | string
 	</section>`;
 }
 
+/** What goes wrong with the finds of each source and search, by the reviewer's own decisions. */
+function rejectionsPanel({
+	bySource,
+	bySearch,
+	page,
+}: {
+	bySource: Array<Rejections>;
+	bySearch: Array<Rejections>;
+	page: number;
+}): Html {
+	return panel(
+		"rejected",
+		"Rejected finds",
+		"Why the finds of each source and search were rejected, by the decisions as they are now. Those with the most rejected finds come first.",
+		bySource.length === 0
+			? none("No find has been rejected yet.")
+			: html`<h3 id="rejected-sources">By source</h3>
+					${table(
+						"rejected-sources",
+						["Source", "Rejected", "Reasons"],
+						bySource.map((item) => rejectionRow(item)),
+					)}
+					${
+						bySearch.length > 0 &&
+						html`<h3 id="rejected-searches">By search</h3>
+							${table(
+								"rejected-searches",
+								["Search", "Rejected", "Reasons"],
+								bySearch.slice(0, pageSize).map((item) => rejectionRow(item)),
+							)}
+							${pages(address, page, bySearch.length > pageSize, {
+								word: "rejected",
+								label: "Pages of searches with rejected finds",
+								at: "#rejected-searches",
+							})}`
+					}`,
+	);
+}
+
 /** What the crawler did lately, what each search led to, and what goes wrong. */
 export function crawlPage(
 	{ isOn, sources }: CrawlState,
 	{ days, page }: { days: Array<CrawlDay>; page: number },
 	{ searches, page: searchesPage }: { searches: Array<SearchWeek>; page: number },
 	{ failing, page: failingPage }: { failing: Array<FailingSite>; page: number },
+	rejections: { bySource: Array<Rejections>; bySearch: Array<Rejections>; page: number },
 	waiting: Waiting,
 ): string {
 	const today = Math.floor(Date.now() / 86_400_000);
@@ -183,6 +245,8 @@ export function crawlPage(
 			...sources.map(({ name }) => name),
 			...searches.flatMap(({ phrase, source }) => [phrase, source]),
 			...failing.map(({ name }) => name),
+			...rejections.bySource.map(({ source }) => source),
+			...rejections.bySearch.flatMap(({ phrase, source }) => [phrase, source]),
 		]),
 		content: html`${panel(
 			"days",
@@ -226,6 +290,7 @@ export function crawlPage(
 						sources.map((source) => sourceRow(source, today)),
 					),
 		)}
+		${rejectionsPanel(rejections)}
 		${panel(
 			"failing",
 			"Communities that can't be read",

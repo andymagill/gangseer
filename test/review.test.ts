@@ -3,6 +3,7 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vite-plus/test";
 import { nameAfterGroups } from "../src/communities/group-names.ts";
 import worker from "../src/index.ts";
+import { givenReasons, lastReason } from "../src/review/reject-reasons.ts";
 import { review } from "../src/review/review.ts";
 import { sessionCookie } from "../src/review/session.ts";
 
@@ -912,6 +913,82 @@ describe("turning a find down", () => {
 	it("offers no button for adult content", async () => {
 		expect(await (await get("/review")).text()).not.toContain('value="adult"');
 		expect(await (await get("/review/finds/1")).text()).not.toContain('value="adult"');
+	});
+});
+
+async function reasonsKept(): Promise<Array<unknown>> {
+	const { results } = await db.prepare("SELECT reason FROM decisions ORDER BY id").all<Row>();
+	return results.map(({ reason }) => reason);
+}
+
+describe("the reason for turning a find down", () => {
+	it.each(Object.entries(givenReasons))("can be %s, with one press", async (reason, label) => {
+		const button = `name="reason" value="${reason}"`;
+		expect(await (await get("/review")).text()).toContain(button);
+		expect(await (await get("/review/finds/1")).text()).toContain(button);
+		const response = await post("/review/finds/1", { reason });
+		expect(response.headers.get("Location")).toBe("/review?done=rejected#main");
+		expect(await row("candidates", "id = 1")).toMatchObject({ decision: "rejected" });
+		expect(await row("decisions", "true")).toMatchObject({ decision: "rejected", reason });
+		expect(await (await get("/review/decisions")).text()).toContain(
+			`<div class="quiet">${label}</div>`,
+		);
+	});
+
+	it("is never needed", async () => {
+		await post("/review/finds/1", { decision: "rejected" });
+		expect(await reasonsKept()).toEqual([null]);
+	});
+
+	it.each([
+		{ reason: "" },
+		{ reason: "they were rude" },
+		{ reason: "toString" },
+		// Only the system gives this one.
+		{ reason: "no-group" },
+		{ reason: "shop", decision: "approved" },
+	])("is one of the fixed words and comes alone: %o", async (fields) => {
+		expect((await post("/review/finds/1", { ...details, decision: "", ...fields })).status).toBe(
+			400,
+		);
+		expect(await count("decisions")).toBe(0);
+	});
+
+	it("stays when the decision is undone and made again, until there is a new one", async () => {
+		await post("/review/finds/1", { reason: "shop" });
+		await undoLatest();
+		expect(await (await get("/review")).text()).toContain("before as “Shop or company”");
+		await post("/review/finds/1", { decision: "rejected" });
+		await undoLatest();
+		await post("/review/finds/1", { reason: "quiet" });
+		await undoLatest();
+		await post("/review/finds/1", { decision: "rejected" });
+		// Another find has none of it.
+		await post("/review/finds/3", { decision: "rejected" });
+		expect(await reasonsKept()).toEqual(["shop", null, "shop", null, "quiet", null, "quiet", null]);
+	});
+
+	it("isn't taken over from the system", async () => {
+		await run(
+			"INSERT INTO decisions (candidate_id, decision, reason) VALUES (1, 'rejected', 'no-group')",
+		);
+		expect(await (await get("/review")).text()).not.toContain("You rejected it before");
+		await post("/review/finds/1", { decision: "rejected" });
+		expect(await reasonsKept()).toEqual(["no-group", null]);
+		expect(await (await get("/review/decisions")).text()).toContain("Address of no group");
+	});
+
+	it("only goes with the rejection of a find", async () => {
+		await expect(
+			run("INSERT INTO decisions (candidate_id, decision, reason) VALUES (1, 'approved', 'shop')"),
+		).rejects.toThrow("CHECK");
+	});
+
+	it("is looked up without reading every decision", async () => {
+		const { results } = await db
+			.prepare(`EXPLAIN QUERY PLAN SELECT ${lastReason("find.id")} FROM candidates AS find`)
+			.all<{ detail: string }>();
+		expect(results.map(({ detail }) => detail).join("\n")).toContain("INDEX decisions_reason");
 	});
 });
 

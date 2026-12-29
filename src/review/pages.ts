@@ -26,6 +26,7 @@ import { madeByFilter } from "./filter.ts";
 import { canVisit, findStatuses, hasEvidence, obstacle } from "./obstacle.ts";
 import type { Duplicate, Find, Made, Waiting, WaitingReport } from "./queue.ts";
 import { pageSize } from "./queue.ts";
+import { givenReasons, reasonText } from "./reject-reasons.ts";
 import type { Agreement } from "./suggestion.ts";
 import { agreementPanel, scopeNames, suggestion } from "./suggestion.ts";
 import type { Tag } from "./tags.ts";
@@ -364,6 +365,22 @@ function rejectButton(find: Find): Html {
 	return html`<button class="button" name="decision" value="rejected">Reject${what}</button>`;
 }
 
+/** Rejects with one press too, and says why. Picking a reason is never needed. */
+function reasonButtons(find: Find): Html {
+	const { id, reject_reason: before } = find;
+	const what = forWhat(find.details.name || find.name, find.url);
+	return html`<div class="reject-reasons" role="group" aria-labelledby="reasons-${id}">
+		<p class="quiet" id="reasons-${id}">Or reject with a reason:</p>
+		${Object.entries(givenReasons).map(
+			([reason, label]) =>
+				html`<button class="tag" name="reason" value="${reason}">
+					<span class="sr-only">Reject, </span>${label}${what}
+				</button>`,
+		)}
+		${before !== null && html`<p class="quiet">You rejected it before as “${reasonText(before)}”. Without a new reason, that one stays.</p>`}
+	</div>`;
+}
+
 /** Whether it can become part of a listing, which takes an address that is still free. */
 const canJoin = ({ url, obstacles }: Find): boolean =>
 	url !== null && obstacle(obstacles) === undefined;
@@ -399,7 +416,7 @@ function decideForm(find: Find): Html {
 		)}
 		${obstacles.canBeSecondHand === 1 && !blocked && html`<button class="button" name="decision" value="second-hand">Approve as second-hand${what}</button>`}
 		<a class="button" href="${findAddress(find)}">Edit first${what}</a>
-		${canJoin(find) && joinLink(find, what)}
+		${canJoin(find) && joinLink(find, what)} ${reasonButtons(find)}
 	</form>`;
 }
 
@@ -826,7 +843,7 @@ export function findPage(
 				obstacles.placeOf === null &&
 				html`<h2>Or leave it out</h2>
 					<form class="review-actions" method="post" action="${address}">
-						${rejectButton(find)}
+						${rejectButton(find)} ${reasonButtons(find)}
 					</form>`
 			}
 		</section>`,
@@ -975,7 +992,10 @@ function madeRow(item: Made): Html {
 			</div>
 			${name !== null && address !== null && html`<div class="quiet">${address}</div>`}
 		</th>
-		${cell(html`<span class="made made-${kind}" data-sign="${signs[kind]}">${madeText(item)}</span>`)}
+		${cell(
+			html`<span class="made made-${kind}" data-sign="${signs[kind]}">${madeText(item)}</span>
+				${item.reason !== null && html`<div class="quiet">${reasonText(item.reason)}</div>`}`,
+		)}
 		${cell(date(item.decided_at))}
 		${cell(
 			(suggested !== null || byFilter !== false) &&

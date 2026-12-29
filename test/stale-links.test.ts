@@ -59,11 +59,11 @@ it("rejects waiting finds from links that count as no group, as decisions", asyn
 		"pending",
 	]);
 	const { results } = await db
-		.prepare("SELECT candidate_id, decision FROM decisions ORDER BY candidate_id")
+		.prepare("SELECT candidate_id, decision, reason FROM decisions ORDER BY candidate_id")
 		.all();
 	expect(results).toEqual([
-		{ candidate_id: 1, decision: "rejected" },
-		{ candidate_id: 2, decision: "rejected" },
+		{ candidate_id: 1, decision: "rejected", reason: "no-group" },
+		{ candidate_id: 2, decision: "rejected", reason: "no-group" },
 	]);
 });
 

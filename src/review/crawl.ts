@@ -103,6 +103,74 @@ export async function searchWeeks(db: D1Database, page: number): Promise<Array<S
 	return results;
 }
 
+/** How the finds of one source, or of one search of it, were decided. */
+export interface Rejections {
+	source: string;
+	/** Empty for a whole source. */
+	phrase: string | null;
+	language: string | null;
+	decided: number;
+	rejected: number;
+	/** How many were rejected for each reason, most first. Those without one have an empty reason. */
+	reasons: Array<{ reason: string | null; finds: number }>;
+}
+
+/**
+ * Goes by the decisions as they are now, so an undone one doesn't count. Those with the most
+ * rejected finds come first. One more than fit on a page, to show whether there is a next, or all of
+ * them without a page.
+ */
+export async function countRejections(
+	db: D1Database,
+	by: "source" | "search",
+	page?: number,
+): Promise<Array<Rejections>> {
+	const [column, columns, names] =
+		by === "source"
+			? [
+					"source_id",
+					"NULL AS phrase, NULL AS language",
+					"JOIN sources ON sources.id = shown.place",
+				]
+			: [
+					"lane_id",
+					"phrase, lanes.language",
+					"JOIN lanes ON lanes.id = shown.place JOIN sources ON sources.id = source_id",
+				];
+	const { results } = await db
+		.prepare(
+			// With max(), the reason comes from the latest rejection, which is the one that stands.
+			`WITH shown AS (
+				SELECT ${column} AS place, count(*) AS decided,
+					count(*) FILTER (WHERE decision = 'rejected') AS rejected
+				FROM candidates WHERE decision <> 'pending' AND ${column} IS NOT NULL
+				GROUP BY 1 HAVING rejected > 0
+				ORDER BY rejected DESC, decided, place LIMIT ?1 OFFSET ?2
+			), stands AS (
+				SELECT max(id), candidate_id, reason FROM decisions
+				WHERE decision = 'rejected' AND candidate_id IS NOT NULL GROUP BY candidate_id
+			), counted AS (
+				SELECT ${column} AS place, reason, count(*) AS finds
+				FROM candidates LEFT JOIN stands ON candidate_id = candidates.id
+				WHERE decision = 'rejected' AND ${column} IN (SELECT place FROM shown) GROUP BY 1, 2
+			)
+			SELECT sources.name AS source, ${columns}, decided, rejected,
+				(
+					SELECT json_group_array(
+						json_object('reason', reason, 'finds', finds) ORDER BY reason IS NULL, finds DESC, reason
+					) FROM counted WHERE counted.place = shown.place
+				) AS reasons
+			FROM shown ${names} ORDER BY rejected DESC, decided, shown.place`,
+		)
+		.bind(...(page === undefined ? [-1, 0] : [pageSize + 1, (page - 1) * pageSize]))
+		.all<Omit<Rejections, "reasons"> & { reasons: string }>();
+	return results.map((item) => ({
+		...item,
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The query above made it.
+		reasons: JSON.parse(item.reasons) as Rejections["reasons"],
+	}));
+}
+
 /** A directory or search service that discovery can read. */
 export interface CrawlSource {
 	name: string;

@@ -67,6 +67,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
 	const tables = [
+		"decisions",
 		"looks",
 		"joins",
 		"candidates",
@@ -127,6 +128,7 @@ describe("the crawler page", () => {
 			"No search has been made yet.",
 			"No source is set up yet.",
 			"The latest check of every community went well.",
+			"No find has been rejected yet.",
 		]) {
 			expect(page).toContain(text);
 		}
@@ -190,6 +192,62 @@ describe("the crawler page", () => {
 		expect(latest).toMatch(/^purple teapots Lamp list, Brazilian Portuguese Week: /);
 		expect(latest).toMatch(/New finds: 4, 1 approved, 1 waiting Requests: 40$/);
 		expect(before).toMatch(/^brass kettles Lamp list Week: .* New finds: 0 Requests: 7$/);
+	});
+
+	it("counts why finds were rejected, for each source and each search", async () => {
+		const reject = async (id: number, reason: string | null, more = {}): Promise<void> => {
+			await find(id, { decision: "rejected", decided_at: 1, ...more });
+			await run(
+				"INSERT INTO decisions (candidate_id, decision, reason) VALUES (?, 'rejected', ?)",
+				id,
+				reason,
+			);
+		};
+		await reject(1, "shop");
+		await reject(2, "quiet");
+		await reject(3, "quiet");
+		await reject(4, null);
+		await reject(5, "mirror", { lane_id: 2 });
+		// Only the reason that stands counts.
+		await run(`INSERT INTO decisions (candidate_id, decision, reason) VALUES
+			(3, 'undone', NULL), (3, 'rejected', 'shop')`);
+		// An undone rejection doesn't count, and neither does a find that waits.
+		await reject(6, "other");
+		await run("UPDATE candidates SET decision = 'pending', decided_at = NULL WHERE id = 6");
+		await find(7, { decision: "approved", decided_at: 1, community_id: 1 });
+		await run(
+			`INSERT INTO candidates (id, url, url_key, source_id, found_at, decision, decided_at)
+			VALUES (8, 'https://soda.example/', 'soda.example', 3, ?, 'rejected', 1)`,
+			at,
+		);
+		await run(
+			"INSERT INTO decisions (candidate_id, decision, reason) VALUES (8, 'rejected', 'no-group')",
+		);
+		expect(await rowsOf("/review/crawler", "rejected-sources")).toEqual([
+			"Lamp list Rejected: 5 of 6 decided Reasons: Shop or company: 2; Mirror: 1; Too quiet: 1; No reason given: 1",
+			"Links from communities Rejected: 1 of 1 decided Reasons: Address of no group, by itself: 1",
+		]);
+		expect(await rowsOf("/review/crawler", "rejected-searches")).toEqual([
+			"purple teapots Lamp list, Brazilian Portuguese Rejected: 4 of 5 decided Reasons: Shop or company: 2; Too quiet: 1; No reason given: 1",
+			"brass kettles Lamp list Rejected: 1 of 1 decided Reasons: Mirror: 1",
+		]);
+	});
+
+	it("has pages of searches with rejected finds", async () => {
+		for (let id = 1; id <= 25; id += 1) {
+			await run(
+				"INSERT INTO lanes (id, source_id, phrase, language) VALUES (?1, 2, ?1, 'en')",
+				id + 9,
+			);
+			await find(id, { lane_id: id + 9, decision: "rejected", decided_at: 1 });
+		}
+		expect(await rowsOf("/review/crawler", "rejected-searches")).toHaveLength(24);
+		expect(await (await get("/review/crawler")).text()).toContain(
+			"/review/crawler?rejected=2#rejected-searches",
+		);
+		expect(await rowsOf("/review/crawler?rejected=2", "rejected-searches")).toHaveLength(1);
+		const beyond = await get("/review/crawler?rejected=3");
+		expect(beyond.headers.get("Location")).toBe("/review/crawler");
 	});
 
 	it.each([

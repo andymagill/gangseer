@@ -1,4 +1,5 @@
 import { attachedTo } from "../communities/places.ts";
+import { noGroup } from "../review/reject-reasons.ts";
 import { sourceName } from "./links.ts";
 import { isNoCommunity, platformGroup } from "./platforms.ts";
 
@@ -6,7 +7,7 @@ import { isNoCommunity, platformGroup } from "./platforms.ts";
  * Rejects waiting finds from links whose address now counts as no group, such as a shop or the page
  * of one person, as the filters grow. A later look at the page that linked to one would take it back
  * too, but that can be weeks away. One that a person worked on stays, as with `dropLeads`. Each one
- * is a decision, so it can be undone. It runs once an hour, so one that fails is only late.
+ * is a decision with a reason of its own, so it can be told apart and undone. It runs once an hour, so one that fails is only late.
  */
 export async function rejectStaleLinks(db: D1Database): Promise<void> {
 	try {
@@ -39,11 +40,11 @@ export async function rejectStaleLinks(db: D1Database): Promise<void> {
 		await db.batch([
 			db
 				.prepare(
-					`INSERT INTO decisions (candidate_id, decision, suggested)
-					SELECT id, 'rejected', iif(scope_reason IS NOT NULL, scope, NULL) FROM candidates
-					WHERE id IN (SELECT value FROM json_each(?)) AND decision = 'pending'`,
+					`INSERT INTO decisions (candidate_id, decision, suggested, reason)
+					SELECT id, 'rejected', iif(scope_reason IS NOT NULL, scope, NULL), ?2 FROM candidates
+					WHERE id IN (SELECT value FROM json_each(?1)) AND decision = 'pending'`,
 				)
-				.bind(ids),
+				.bind(ids, noGroup),
 			db
 				.prepare(
 					`UPDATE candidates SET decision = 'rejected', decided_at = unixepoch()

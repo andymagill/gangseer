@@ -266,13 +266,15 @@ The reviewer decides about finds and reports at `/review`. There are no accounts
 - Below them, any other finds that are recommended for approval come first, then other prepared ones. Among each, those that several approved communities link to lead, then the oldest. Each shows who links to it and when that was last seen.
 - A find with an address becomes a measured listing. One that the crawler can't open can become a second-hand listing instead, if an approved community links to it. One known only by name is always second-hand, and needs a mention by another community.
 - What an approved listing says can be edited from its row on the page with decisions, without undoing the approval. The listing stays on the site, with its address, numbers and visits by the crawler. What changed is then the reviewer's, so nothing overwrites it. An edit is not a decision and isn't recorded as one.
+- Rejecting can say why, with one press on one of a few fixed reasons: not about games, a shop or company, a sponsor, a mirror, too quiet, one game only, a duplicate, or other. A reason is never needed, and approving several finds at once doesn't ask for any. It is never free text, so no personal details end up in it. When the system rejects a find by itself, that has a reason of its own.
+- The reason stands beside the decision. It stays there when the decision is undone, and rejecting the find again without a reason keeps the one that the reviewer gave before. The page about the crawler counts the reasons for each source and each search, so that a weak one shows what goes wrong. Undone decisions don't count.
 - Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
 - The page with decisions counts how often the reviewer agreed with the suggestions, so that their accuracy is known. Undone decisions and rejected finds don't count.
 - When the reviewer sees that a find belongs to a community that is listed already, it can become part of that listing. Its address becomes one of the listing's places, and the find leaves the queue.
 - When two listings are the same community, one can be merged into the other. The other keeps its own details and numbers, and gains the address, links, tags and mentions of the first. The first leaves the site. Its page leads to the other one, for visitors and search engines alike, also when that one is merged again later.
 - Both can be undone, which takes out only what the listing gained by it. A listing with a waiting report can't be merged until the report is handled.
 - Finds that the filter left out are on a page of their own, with the reason and a button to restore each. The same page compares the filter with the decisions.
-- The page about the crawler shows what each day of crawling and each search cost and found, the state of every source, and which communities can't be read and why. A day opens to its finds and what became of them. It is all worked out from what is stored anyway. It doesn't show what the filter made of a find that still waits.
+- The page about the crawler shows what each day of crawling and each search cost and found, the state of every source, why the finds of each source and search were rejected, and which communities can't be read and why. A day opens to its finds and what became of them. It is all worked out from what is stored anyway. It doesn't show what the filter made of a find that still waits.
 - Approving a find as a measured listing also lets the crawler visit it, and the button says so. The exceptions are sites that refused the crawler before and platforms that are never opened, such as chat servers. Parking or approving as second-hand never lets it visit. Undoing the approval stops the visits.
 
 ## Calculated signals
@@ -380,7 +382,7 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `find_tags` | The tags that a find got by itself, and which signs each goes by. Never text from a page. |
 | `prepared_finds` | What was worked out about a find before the reviewer sees it: the details of its listing, a recommendation and why |
 | `joins` | Which finds and listings the reviewer made part of another listing and when, with what that listing gained, so that undoing takes out only that. Undone ones included. |
-| `decisions` | What was decided in the review queue and when, undone decisions included, and what the sorting had suggested |
+| `decisions` | What was decided in the review queue and when, undone decisions included, what the sorting had suggested, and why a find was rejected |
 | `discovery_sources` | How discovery reads a source: the reader, the address, the limits, whether its results may be kept, and the latest problem |
 | `lanes` | Each combination of source, search phrase and language that discovery can use, the tag it is meant for, the lane it is a variation of, and how far it has got |
 | `lane_weeks` | What each lane cost and produced, in one row per week |

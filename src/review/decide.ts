@@ -6,6 +6,8 @@ import { keepForPerson } from "../discovery/looks.ts";
 import type { Unopened } from "../discovery/unopened.ts";
 import type { Details } from "./details.ts";
 import type { Legal } from "../legal.ts";
+import type { GivenReason } from "./reject-reasons.ts";
+import { lastReason } from "./reject-reasons.ts";
 import { recordSources } from "./sources.ts";
 
 /**
@@ -295,18 +297,19 @@ export async function edit(
 	return true;
 }
 
-export function turnDown(db: D1Database, id: number): Promise<boolean> {
+/** Rejects a find. Without a reason, it keeps the one that was given for it before, if any. */
+export function turnDown(db: D1Database, id: number, reason?: GivenReason): Promise<boolean> {
 	return decide(db, [
 		db
 			.prepare(
-				`INSERT INTO decisions (candidate_id, decision, suggested) VALUES (
+				`INSERT INTO decisions (candidate_id, decision, suggested, reason) VALUES (
 					(
 						SELECT id FROM candidates AS find WHERE id = ?1 AND decision = 'pending'
 							AND ${attachedTo("find.url_key")} IS NULL
-					), 'rejected', ${suggested}
+					), 'rejected', ${suggested}, coalesce(?2, ${lastReason("?1")})
 				)`,
 			)
-			.bind(id),
+			.bind(id, reason ?? null),
 		db
 			.prepare("UPDATE candidates SET decision = 'rejected', decided_at = unixepoch() WHERE id = ?")
 			.bind(id),

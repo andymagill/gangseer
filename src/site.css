@@ -2063,6 +2063,34 @@ h3:has(+ .chips) {
 	margin-top: 6px;
 }
 
+/* Each rejects with a reason. Smaller than the other buttons, because a reason is never needed. */
+.reject-reasons {
+	display: flex;
+	flex-wrap: wrap;
+	flex-basis: 100%;
+	gap: 6px;
+}
+
+/* On a line of its own, also where a panel limits how wide a text gets. */
+.reject-reasons p {
+	flex-basis: 100%;
+	max-width: none;
+}
+
+.reject-reasons .tag {
+	border: 0;
+	color: var(--text);
+	font: inherit;
+	font-size: 15px;
+	cursor: pointer;
+}
+
+/* The tables of rejected finds, for each source and each search. */
+#rejected ~ h3 {
+	margin-top: 22px;
+	font-size: 14px;
+}
+
 .review-text {
 	display: grid;
 	gap: 8px;
@@ -2081,6 +2109,10 @@ h3:has(+ .chips) {
 		min-height: 40px;
 		padding: 0 12px;
 		font-size: 11px;
+	}
+
+	.with-buttons .reject-reasons .tag {
+		min-height: 30px;
 	}
 }
 

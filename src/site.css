@@ -653,7 +653,7 @@ h2 {
 	z-index: 1;
 }
 
-.sort {
+:is(.sort, .reject) {
 	position: relative;
 }
 
@@ -678,16 +678,19 @@ h2 {
 	display: none;
 }
 
-.sort ul {
+:is(.sort, .reject) ul {
 	position: absolute;
 	z-index: 2;
 	top: calc(100% + 6px);
-	right: 0;
 	min-width: 100%;
 	border: 3px solid;
 	border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
 	background: var(--panel);
 	box-shadow: 0 0 0 3px var(--outline);
+}
+
+.sort ul {
+	right: 0;
 }
 
 .sort a {
@@ -2066,39 +2069,56 @@ h3:has(+ .chips) {
 	margin-top: 6px;
 }
 
-/* On a line of its own, so that the button stays in place when the reasons open below it. They push
-   the rest down instead of covering it, or the next press could reject another find. */
+/* The list lies over what is below it, as that of a select does. On a line of its own, the button is
+   always at the start, so that the list fits on a phone. */
 .reject {
 	flex-basis: 100%;
 }
 
-.reject ul {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 6px;
-	max-width: 370px;
-	margin-top: 10px;
+/* While the list is open, this covers the rest of the page, so that a press anywhere else only
+   closes it. Otherwise it could decide about another find. */
+.reject[open] summary::before {
+	position: fixed;
+	z-index: 1;
+	inset: 0;
+	cursor: default;
+	content: "";
 }
 
-.reject button {
+/* A filter would keep the cover inside the button. */
+.reject[open] summary {
+	filter: none;
+}
+
+.reject ul {
+	left: 0;
+	min-width: 200px;
+}
+
+.reject ul button {
 	width: 100%;
 	min-height: 44px;
-	padding: 6px 12px;
+	padding: 6px 14px;
 	border: 0;
-	background: var(--slot);
+	background: none;
 	color: var(--text);
 	font: inherit;
-	font-size: 15px;
 	text-align: start;
 	cursor: pointer;
 }
 
-.reject button:hover {
-	text-decoration: underline;
+.reject ul button:hover {
+	background: var(--selected);
 }
 
 .reject li:last-child {
-	grid-column: 1 / -1;
+	border-top: 3px solid var(--slot);
+}
+
+@media (min-width: 861px) {
+	.reject ul button {
+		min-height: 36px;
+	}
 }
 
 /* The tables of rejected finds, for each source and each search. */

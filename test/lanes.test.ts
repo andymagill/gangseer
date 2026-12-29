@@ -614,6 +614,23 @@ describe("a reader", () => {
 		expect((await finds()).map((find) => find["name"])).toEqual(["Tin", "Copper"]);
 	});
 
+	it("of links names each one after the heading above it", async () => {
+		await addSource(1, { options: JSON.stringify({ heading: "h2, h3" }) });
+		answers[`${home}/list`] = page(`<a href="https://lead.example/">Lead</a>
+			<h2>Tin &amp; Bay:</h2><a href="https://tin.example/">Chat</a>
+			<h3>Copper</h3><a href="https://copper.example/">https://copper.example/</a>
+			<h3>Pewter Players (chat)</h3><a href="https://pewter.example/">Pewter Players</a>
+			<h3><a href="https://zinc.example/">Zinc</a></h3>`);
+		await crawl();
+		expect((await finds()).map((find) => find["name"])).toEqual([
+			"Lead",
+			"Tin & Bay: Chat",
+			"Copper",
+			"Pewter Players (chat)",
+			"Zinc",
+		]);
+	});
+
 	it("of JSON takes only addresses with the chosen form", async () => {
 		const options = { url: "chat", matching: "https://chat.example/" };
 		await addSource(1, { reader: "json", options: JSON.stringify(options) });

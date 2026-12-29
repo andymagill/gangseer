@@ -12,26 +12,42 @@ const mostLinks = 5000;
  * - `links`: a CSS selector for the links to take. Without it, all of them.
  * - `matching`: what their addresses start with, where * stands for anything and $ for the end. Of
  *   several with a space between them, one is enough.
+ * - `heading`: a CSS selector for the texts that say whose links follow, such as the name of a town.
+ *   Each one goes in front of the names of the links after it. Without it, a link has its own text.
  * - `next`: a CSS selector for the link to the next page. Without it, the one marked rel="next".
  */
 export const linksReader: Reader = {
-	options: ["links", "matching", "next"],
+	options: ["links", "matching", "heading", "next"],
 	firstPage: fillAddress,
 	async read(page, { options }) {
-		const found: Array<{ url: string; text: string }> = [];
+		const found: Array<{ url: string; text: string; heading: { text: string } | undefined }> = [];
+		let heading: { text: string } | undefined;
 		let taking = false;
 		let next: string | undefined;
 		const complete = (link: Element): string | undefined =>
 			URL.parse(decodeEntities(link.getAttribute("href") ?? ""), page.url)?.href;
 
-		await new HTMLRewriter()
+		const rewriter = new HTMLRewriter();
+		if (options["heading"] !== undefined) {
+			rewriter.on(options["heading"], {
+				element() {
+					heading = { text: "" };
+				},
+				text(chunk) {
+					if (heading !== undefined && heading.text.length < longestText) {
+						heading.text += chunk.text;
+					}
+				},
+			});
+		}
+		await rewriter
 			.on(options["links"] ?? "a[href]", {
 				element(link) {
 					const url = link.hasAttribute("href") ? complete(link) : undefined;
 					taking =
 						url !== undefined && found.length < mostLinks && leadsTo(url, options["matching"]);
 					if (taking && url !== undefined) {
-						found.push({ url, text: "" });
+						found.push({ url, text: "", heading });
 					}
 				},
 				text(chunk) {
@@ -48,7 +64,18 @@ export const linksReader: Reader = {
 			})
 			.transform(new Response(page.text))
 			.arrayBuffer();
-		const leads = found.map(({ url, text }): FoundLead => ({ url, name: decodeEntities(text) }));
+		const leads = found.map(({ url, text, heading: above }): FoundLead => ({
+			url,
+			name: nameUnder(decodeEntities(above?.text ?? "").trim(), decodeEntities(text).trim()),
+		}));
 		return { leads, next };
 	},
 };
+
+/** Such as "Springfield: Discord". A heading says enough for a link that only shows its address. */
+function nameUnder(heading: string, text: string): string {
+	if (heading === "" || heading.includes(text) || URL.canParse(text)) {
+		return heading || text;
+	}
+	return `${heading.replace(/:$/, "")}: ${text}`;
+}

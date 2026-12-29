@@ -27,6 +27,8 @@ This is the public specification. It describes the product and the method. Tunab
 
 ## Which communities are listed
 
+A community is a place where players communicate with each other, such as a forum, a social server, or a group on Discord, Reddit, Steam, Facebook, Telegram or WhatsApp. A calendar of events, a shop, a news site or a club's website that only presents the club isn't one, but it can lead to one.
+
 The first release lists communities that span several games. Any size, country or language qualifies.
 
 | Type | Meaning |

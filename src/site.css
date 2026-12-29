@@ -2006,6 +2006,54 @@ h3:has(+ .chips) {
 	}
 }
 
+/* The latest approvals have two buttons. */
+.row-actions {
+	display: flex;
+	gap: 8px;
+	justify-content: flex-end;
+}
+
+@media (min-width: 641px) {
+	.with-edit th:nth-child(5) {
+		width: 172px;
+	}
+}
+
+@media (max-width: 640px) {
+	.row-actions {
+		flex-direction: column;
+	}
+}
+
+/* The same table without buttons: every column has its share, and a phone shows a line for each. */
+.plain {
+	margin-top: 14px;
+}
+
+@media (min-width: 641px) {
+	.plain th:nth-child(n + 2) {
+		width: auto;
+	}
+
+	.plain th:first-child {
+		width: 30%;
+	}
+
+	.plain :is(th, td):last-child {
+		text-align: start;
+	}
+}
+
+@media (max-width: 640px) {
+	.plain tbody th,
+	.plain tbody td,
+	.plain tbody td:last-child {
+		flex: 1 1 100%;
+		order: 0;
+		width: 100%;
+	}
+}
+
 .review-item h4,
 #find h4 {
 	margin: 0 0 4px;

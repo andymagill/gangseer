@@ -263,12 +263,14 @@ The reviewer decides about finds and reports at `/review`. There are no accounts
 - Finds that are recommended for approval are in a list of their own, at most 50 at once. Each has a box that starts ticked, and shows what its listing would say, the reason, and possible duplicates. Nothing is approved that the page didn't show.
 - Below them, any other finds that are recommended for approval come first, then other prepared ones. Among each, those that several approved communities link to lead, then the oldest. Each shows who links to it and when that was last seen.
 - A find with an address becomes a measured listing. One that the crawler can't open can become a second-hand listing instead, if an approved community links to it. One known only by name is always second-hand, and needs a mention by another community.
+- What an approved listing says can be edited from its row on the page with decisions, without undoing the approval. The listing stays on the site, with its address, numbers and visits by the crawler. What changed is then the reviewer's, so nothing overwrites it. An edit is not a decision and isn't recorded as one.
 - Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
 - The page with decisions counts how often the reviewer agreed with the suggestions, so that their accuracy is known. Undone decisions and rejected finds don't count.
 - When the reviewer sees that a find belongs to a community that is listed already, it can become part of that listing. Its address becomes one of the listing's places, and the find leaves the queue.
 - When two listings are the same community, one can be merged into the other. The other keeps its own details and numbers, and gains the address, links, tags and mentions of the first. The first leaves the site. Its page leads to the other one, for visitors and search engines alike, also when that one is merged again later.
 - Both can be undone, which takes out only what the listing gained by it. A listing with a waiting report can't be merged until the report is handled.
 - Finds that the filter left out are on a page of their own, with the reason and a button to restore each. The same page compares the filter with the decisions.
+- The page about the crawler shows what each day of crawling and each search cost and found, the state of every source, and which communities can't be read and why. A day opens to its finds and what became of them. It is all worked out from what is stored anyway. It doesn't show what the filter made of a find that still waits.
 - Approving a find as a measured listing also lets the crawler visit it, and the button says so. The exceptions are sites that refused the crawler before and platforms that are never opened, such as chat servers. Parking or approving as second-hand never lets it visit. Undoing the approval stops the visits.
 
 ## Calculated signals

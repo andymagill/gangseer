@@ -21,8 +21,15 @@ export function addReviewer(db: D1Database): D1PreparedStatement {
  * either way.
  *
  * A detail that stays the same keeps the source it has. If none was recorded, none is made up.
+ *
+ * With `isEdit`, a name that changes is always the reviewer's, also when the find has the same one.
+ * Otherwise a word such as "Forums" that they put back would be taken off again.
  */
-export function recordSources(db: D1Database, items: string): Array<D1PreparedStatement> {
+export function recordSources(
+	db: D1Database,
+	items: string,
+	isEdit = false,
+): Array<D1PreparedStatement> {
 	const listing = `FROM json_each(?1) AS item JOIN candidates AS find ON find.id = item.value ->> 'id'
 		JOIN communities AS listing ON listing.id = find.community_id
 		JOIN sources ON sources.id = find.source_id JOIN json_each(item.value) AS typed
@@ -35,13 +42,16 @@ export function recordSources(db: D1Database, items: string): Array<D1PreparedSt
 			.prepare(
 				`INSERT INTO detail_sources (community_id, detail, source_id)
 				SELECT listing.id, typed.key,
-					iif(can_display = 1 AND typed.value = find.name, find.source_id, ${reviewer})
+					iif(
+						can_display = 1 AND typed.value = find.name AND NOT (?2 AND typed.value <> listing.name),
+						find.source_id, ${reviewer}
+					)
 				${listing}
 				WHERE typed.key = 'name'
 					AND (known.detail IS NULL OR known.withheld = 1 OR typed.value <> listing.name)
 				${save}`,
 			)
-			.bind(items),
+			.bind(items, Number(isEdit)),
 		db
 			.prepare(
 				`INSERT INTO detail_sources (community_id, detail, source_id)

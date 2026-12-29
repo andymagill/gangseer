@@ -104,6 +104,58 @@ export interface Item {
 	legal?: Legal;
 }
 
+/** The same as JSON for the statements below, which find the address of a listing by themselves. */
+const asItems = (finds: Array<Item>): string =>
+	JSON.stringify(finds.map(({ id, details, visit }) => ({ id, address: null, visit, ...details })));
+
+/** Gives the listings of these finds their details, and records where each detail came from. */
+function saveDetails(
+	db: D1Database,
+	finds: Array<Item>,
+	isEdit = false,
+): Array<D1PreparedStatement> {
+	const items = asItems(finds);
+	return [
+		db
+			.prepare(
+				`UPDATE candidates SET notice = item.value ->> 'notice', terms = item.value ->> 'terms'
+				FROM json_each(?) AS item WHERE candidates.id = item.value ->> 'id'`,
+			)
+			.bind(JSON.stringify(finds.flatMap(({ id, legal }) => (legal ? [{ id, ...legal }] : [])))),
+		// Before the details change, because this compares them with what was typed.
+		...recordSources(db, items, isEdit),
+		db
+			.prepare(
+				`UPDATE communities
+				SET name = item.value ->> 'name', summary = item.value ->> 'summary',
+					type = item.value ->> 'type', language = item.value ->> 'language',
+					region = item.value ->> 'region'
+				FROM json_each(?) AS item JOIN candidates AS find ON find.id = item.value ->> 'id'
+				WHERE communities.id = find.community_id`,
+			)
+			.bind(items),
+		db
+			.prepare(
+				`DELETE FROM community_tags WHERE (community_id, tag) IN (
+					SELECT community_id, old.tag
+					FROM json_each(?) AS item JOIN candidates AS find ON find.id = item.value ->> 'id'
+					JOIN community_tags AS old USING (community_id)
+					WHERE old.tag NOT IN (SELECT value FROM json_each(item.value, '$.tags'))
+				)`,
+			)
+			.bind(items),
+		db
+			.prepare(
+				`INSERT INTO community_tags (community_id, tag)
+				SELECT find.community_id, typed.value
+				FROM json_each(?) AS item JOIN candidates AS find ON find.id = item.value ->> 'id'
+				JOIN json_each(item.value, '$.tags') AS typed
+				WHERE true ON CONFLICT DO NOTHING`,
+			)
+			.bind(items),
+	];
+}
+
 /**
  * Approves finds, or parks them as single-game: all of them, or none if one can't be. The listing
  * of each is new, or the one it had before an earlier decision was undone, which keeps its number
@@ -123,9 +175,7 @@ export async function list(
 ): Promise<boolean> {
 	const approved = decision === "approved";
 	const ids = finds.map(({ id }) => id);
-	const items = JSON.stringify(
-		finds.map(({ id, details, visit }) => ({ id, address: null, visit, ...details })),
-	);
+	const items = asItems(finds);
 	const isDone = await decide(db, [
 		// A group known only by name needs a mention, which is all the evidence there is for it.
 		db
@@ -160,53 +210,24 @@ export async function list(
 				WHERE id IN (SELECT value FROM json_each(?1))`,
 			)
 			.bind(JSON.stringify(ids), decision),
-		db
-			.prepare(
-				`UPDATE candidates SET notice = item.value ->> 'notice', terms = item.value ->> 'terms'
-				FROM json_each(?) AS item WHERE candidates.id = item.value ->> 'id'`,
-			)
-			.bind(JSON.stringify(finds.flatMap(({ id, legal }) => (legal ? [{ id, ...legal }] : [])))),
-		// Before the details change, because this compares them with what was typed.
-		...recordSources(db, items),
+		...saveDetails(db, finds),
 		db
 			.prepare(
 				`UPDATE communities
-				SET name = item.value ->> 'name', summary = item.value ->> 'summary',
-					type = item.value ->> 'type', language = item.value ->> 'language',
-					region = item.value ->> 'region', scope = ?2, status = ?3,
-					evidence = CASE
-						WHEN ?4 THEN 'second-hand'
-						WHEN find.url IS NOT NULL THEN 'measured'
-						ELSE communities.evidence
-					END
-				FROM json_each(?1) AS item JOIN candidates AS find ON find.id = item.value ->> 'id'
+				SET scope = ?2, status = ?3, evidence = CASE
+					WHEN ?4 THEN 'second-hand'
+					WHEN find.url IS NOT NULL THEN 'measured'
+					ELSE communities.evidence
+				END
+				FROM json_each(?1) AS item JOIN candidates AS find ON find.id = item.value
 				WHERE communities.id = find.community_id`,
 			)
 			.bind(
-				items,
+				JSON.stringify(ids),
 				approved ? "multi" : "single",
 				approved ? "listed" : "parked",
 				Number(secondHand),
 			),
-		db
-			.prepare(
-				`DELETE FROM community_tags WHERE (community_id, tag) IN (
-					SELECT community_id, old.tag
-					FROM json_each(?) AS item JOIN candidates AS find ON find.id = item.value ->> 'id'
-					JOIN community_tags AS old USING (community_id)
-					WHERE old.tag NOT IN (SELECT value FROM json_each(item.value, '$.tags'))
-				)`,
-			)
-			.bind(items),
-		db
-			.prepare(
-				`INSERT INTO community_tags (community_id, tag)
-				SELECT find.community_id, typed.value
-				FROM json_each(?) AS item JOIN candidates AS find ON find.id = item.value ->> 'id'
-				JOIN json_each(item.value, '$.tags') AS typed
-				WHERE true ON CONFLICT DO NOTHING`,
-			)
-			.bind(items),
 		db
 			.prepare(
 				`INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day, source_id)
@@ -235,6 +256,43 @@ export async function list(
 		await giveSlugs(db);
 	}
 	return isDone;
+}
+
+/** SQL for whether the listing of an approved find is on the site, where its details can be changed. */
+export const isEditable = "find.decision = 'approved' AND listing.status = 'listed'";
+
+/** The listing of an approved find, or nothing when it isn't on the site any more. */
+export async function editableListing(
+	db: D1Database,
+	find: number,
+): Promise<{ id: number; slug: string | null } | undefined> {
+	const listing = await db
+		.prepare(
+			`SELECT listing.id, slug FROM candidates AS find
+			JOIN communities AS listing ON listing.id = find.community_id
+			WHERE find.id = ? AND ${isEditable}`,
+		)
+		.bind(find)
+		.first<{ id: number; slug: string | null }>();
+	return listing ?? undefined;
+}
+
+/**
+ * Changes the details of a listing that was approved. The approval, the address of its page, its
+ * numbers and the crawler's visits stay. False when it isn't on the site any more. If that changes
+ * right after the check, the details are saved with the hidden listing, where they do no harm.
+ */
+export async function edit(
+	db: D1Database,
+	id: number,
+	details: Details,
+	legal: Legal | undefined,
+): Promise<boolean> {
+	if ((await editableListing(db, id)) === undefined) {
+		return false;
+	}
+	await db.batch(saveDetails(db, [{ id, details, visit: false, legal }], true));
+	return true;
 }
 
 export function turnDown(db: D1Database, id: number): Promise<boolean> {

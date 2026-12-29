@@ -180,7 +180,7 @@ INSERT INTO settings VALUES ('setting_name', 1) ON CONFLICT DO UPDATE SET value 
 
 Cloudflare wakes the crawler twice an hour. While it is switched on, it plans the day's checks once and works through them. To stop it at any moment, set `crawler_enabled` to 0. It sends no new requests after that.
 
-For readings, it only visits communities that have a row in the `checks` table, so that row is what approves a site for them. Approving a find in [the review queue](#the-review-queue) adds it. With `looks_per_day`, it also opens pages of [new finds](#filtering-finds). The same table shows what went wrong when a check failed. Each row of `crawl_days` shows how one day went, including how many of the checks that were due were finished.
+For readings, it only visits communities that have a row in the `checks` table, so that row is what approves a site for them. Approving a find in [the review queue](#the-review-queue) adds it. With `looks_per_day`, it also opens pages of [new finds](#filtering-finds). The same table shows what went wrong when a check failed. Each row of `crawl_days` shows how one day went, including how many of the checks that were due were finished. **Crawler** in [the review queue](#the-review-queue) shows all of this, along with what each search found and the state of every source.
 
 ### Links from communities
 
@@ -441,7 +441,7 @@ What each decision does:
 - What you joined is in a table of its own under **Decisions**, where you can undo it. The find then waits again, or the listing comes back with its own page and history, and the other one loses only what it gained. If that other one was merged later on, undo that first.
 - The badge of a merged listing keeps working on other sites, and shows the word of the other one within a day.
 - Reports are deleted when you handle them, and undoing can't bring them back.
-- To correct a listing after a report, undo its approval, approve it again with the right details, then close the report.
+- To change what an approved listing says, such as after a report, choose **Edit** beside its approval under **Decisions**. It stays on the site while you do. Afterwards, close the report. A detail that you empty stays empty. Edits aren't in the list of decisions, and **Undo** doesn't take them back.
 - **Approve and crawl** also adds the listing to [`checks`](#the-crawler), so the crawler takes its first reading when it next plans a day. A plain **Approve** means that the crawler can't open the find, because its site refused before or it is on a platform that is never opened. Undoing an approval deletes the row.
 - A listing that was approved before this was added, or in the console, may have no row. Its page says "No readings yet." until you add one:
 

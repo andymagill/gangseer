@@ -217,7 +217,7 @@ describe("the crawler page", () => {
 			(3, 9, 'timeout', 20000, NULL), (4, 0, NULL, NULL, NULL)`);
 		const rows = await rowsOf("/review/crawler", "failing");
 		expect(rows).toHaveLength(2);
-		expect(rows[0]).toMatch(/^Attic .*it took too long to answer Failed in a row: 5/);
+		expect(rows[0]).toMatch(/^Attic .*It took too long to answer Failed in a row: 5/);
 		expect(rows[1]).toMatch(/^Harbor .*leads to another site: https:\/\/pier.example\//);
 	});
 
@@ -250,10 +250,10 @@ describe("the page of a day", () => {
 		await find(6, { found_at: at + 86_400 });
 		const rows = await rowsOf(dayAddress, "finds");
 		expect(rows.map((row) => row.replace(/ https:\S+/, ""))).toEqual([
-			"Find 1 Found through: Lamp list: purple teapots, Brazilian Portuguese Now: approved",
-			"Find 2 Found through: Lamp list: purple teapots, Brazilian Portuguese Now: waiting",
-			"Find 3 Found through: Lamp list: purple teapots, Brazilian Portuguese Now: part of a listing",
-			"Linked Found through: Links from communities, on the page of Harbor Now: waiting",
+			"Find 1 Found through: Lamp list: purple teapots, Brazilian Portuguese Now: Approved",
+			"Find 2 Found through: Lamp list: purple teapots, Brazilian Portuguese Now: Waiting",
+			"Find 3 Found through: Lamp list: purple teapots, Brazilian Portuguese Now: Part of a listing",
+			"Linked Found through: Links from communities, on the page of Harbor Now: Waiting",
 		]);
 	});
 
@@ -266,7 +266,7 @@ describe("the page of a day", () => {
 		);
 		expect(await rowsOf(dayAddress, "finds")).toEqual(before);
 		await run("UPDATE looks SET is_trial = 0, filtered_at = 5");
-		expect((await rowsOf(dayAddress, "finds"))[0]).toMatch(/Now: filtered out$/);
+		expect((await rowsOf(dayAddress, "finds"))[0]).toMatch(/Now: Filtered out$/);
 	});
 
 	it("says so when nothing happened, and has pages", async () => {

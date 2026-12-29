@@ -41,6 +41,9 @@ function rowName(content: Html | string, more: Html | false = false, isOtherScri
 	</th>`;
 }
 
+/** The start of a cell, from words that also stand inside a sentence. */
+const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** A phone shows no headings, so each cell has its own there. */
 function cell(heading: string, content: Html | string | number | false): Html {
 	return html`<td role="cell" ${content === false && html` class="nothing"`}>
@@ -145,7 +148,7 @@ function failingRow(site: FailingSite): Html {
 		url !== null && outside(url),
 		needsMoreFonts(name),
 	)}
-	${cell("Problem", html`${visitProblems[problem] ?? problem}${movedTo !== null && html`: ${outside(movedTo)}`}`)}
+	${cell("Problem", html`${capitalized(visitProblems[problem] ?? problem)}${movedTo !== null && html`: ${outside(movedTo)}`}`)}
 	${cell("Failed in a row", wholeNumber.format(site.failures))}
 	${cell("Last reading", site.last_checked_at === null ? "Never" : date(site.last_checked_at))}
 	${cell("Next try", onDay(site.retry_day))}`;
@@ -254,7 +257,7 @@ function findRow(find: DayFind): Html {
 		needsMoreFonts(called),
 	)}
 	${cell("Found through", html`<bdi>${source}</bdi>${search !== "" && html`: <bdi>${search}</bdi>`}${fromName !== null && html`, on the page of <bdi ${find.from_language !== null && html` lang="${find.from_language}"`}>${fromName}</bdi>`}`)}
-	${cell("Now", find.status === "place" ? "part of a listing" : (findStatuses[find.status] ?? find.status))}`;
+	${cell("Now", capitalized(find.status === "place" ? "part of a listing" : (findStatuses[find.status] ?? find.status)))}`;
 }
 
 /** What one day of crawling and searching led to. */

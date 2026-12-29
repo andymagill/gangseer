@@ -922,20 +922,31 @@ async function reasonsKept(): Promise<Array<unknown>> {
 }
 
 describe("the reason for turning a find down", () => {
-	it.each(Object.entries(givenReasons))("can be %s, with one press", async (reason, label) => {
-		const button = `name="reason" value="${reason}"`;
-		expect(await (await get("/review")).text()).toContain(button);
-		expect(await (await get("/review/finds/1")).text()).toContain(button);
-		const response = await post("/review/finds/1", { reason });
-		expect(response.headers.get("Location")).toBe("/review?done=rejected#main");
-		expect(await row("candidates", "id = 1")).toMatchObject({ decision: "rejected" });
-		expect(await row("decisions", "true")).toMatchObject({ decision: "rejected", reason });
-		expect(await (await get("/review/decisions")).text()).toContain(
-			`<div class="quiet">${label}</div>`,
-		);
-	});
+	it.each(Object.entries(givenReasons))(
+		"can be %s, picked from the button to reject",
+		async (reason, label) => {
+			const button = `name="reason" value="${reason}"`;
+			expect(await (await get("/review")).text()).toContain(button);
+			expect(await (await get("/review/finds/1")).text()).toContain(button);
+			const response = await post("/review/finds/1", { reason });
+			expect(response.headers.get("Location")).toBe("/review?done=rejected#main");
+			expect(await row("candidates", "id = 1")).toMatchObject({ decision: "rejected" });
+			expect(await row("decisions", "true")).toMatchObject({ decision: "rejected", reason });
+			expect(await (await get("/review/decisions")).text()).toContain(
+				`<div class="quiet">${label}</div>`,
+			);
+		},
+	);
 
-	it("is never needed", async () => {
+	it("is never needed, but the button always opens the choice", async () => {
+		for (const path of ["/review", "/review/finds/1"]) {
+			const body = await (await get(path)).text();
+			const menus = body.match(/<details class="reject".*?<\/details>/gs) ?? [];
+			expect(menus[0]).toMatch(/<summary class="button[^"]*">Reject</);
+			expect(menus[0]).toMatch(/value="rejected">.*No reason/s);
+			// There is no other way to reject.
+			expect(body.split('value="rejected"')).toHaveLength(menus.length + 1);
+		}
 		await post("/review/finds/1", { decision: "rejected" });
 		expect(await reasonsKept()).toEqual([null]);
 	});
@@ -957,7 +968,7 @@ describe("the reason for turning a find down", () => {
 	it("stays when the decision is undone and made again, until there is a new one", async () => {
 		await post("/review/finds/1", { reason: "shop" });
 		await undoLatest();
-		expect(await (await get("/review")).text()).toContain("before as “Shop or company”");
+		expect(await (await get("/review")).text()).toContain("As before: Shop or company");
 		await post("/review/finds/1", { decision: "rejected" });
 		await undoLatest();
 		await post("/review/finds/1", { reason: "quiet" });
@@ -972,7 +983,7 @@ describe("the reason for turning a find down", () => {
 		await run(
 			"INSERT INTO decisions (candidate_id, decision, reason) VALUES (1, 'rejected', 'no-group')",
 		);
-		expect(await (await get("/review")).text()).not.toContain("You rejected it before");
+		expect(await (await get("/review")).text()).not.toContain("As before");
 		await post("/review/finds/1", { decision: "rejected" });
 		expect(await reasonsKept()).toEqual(["no-group", null]);
 		expect(await (await get("/review/decisions")).text()).toContain("Address of no group");
@@ -1256,7 +1267,9 @@ describe("a prepared find", () => {
 		expect(body).toContain(`Recommended: ${text}.`);
 		expect(body).not.toContain("/review/recommended");
 		expect(body).toMatch(
-			new RegExp(`class="button main-button"\\s+name="decision"\\s+value="${advice}"`),
+			advice === "rejected"
+				? /<summary class="button main-button">Reject</
+				: new RegExp(`class="button main-button"\\s+name="decision"\\s+value="${advice}"`),
 		);
 		await press("tin.example", advice);
 		expect(await row("candidates", "id = 1")).toMatchObject({ decision: advice });

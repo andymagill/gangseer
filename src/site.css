@@ -649,7 +649,7 @@ h2 {
 }
 
 .view :focus-visible,
-.sort :focus-visible {
+:is(.sort, .reject) :focus-visible {
 	z-index: 1;
 }
 
@@ -657,12 +657,15 @@ h2 {
 	position: relative;
 }
 
-.sort summary {
+:is(.sort, .reject) summary {
 	list-style: none;
+}
+
+.sort summary {
 	font-size: 12px;
 }
 
-.sort summary::after {
+:is(.sort, .reject) summary::after {
 	width: 14px;
 	height: 14px;
 	margin-left: 10px;
@@ -671,7 +674,7 @@ h2 {
 	content: "";
 }
 
-.sort summary::-webkit-details-marker {
+:is(.sort, .reject) summary::-webkit-details-marker {
 	display: none;
 }
 
@@ -2063,26 +2066,39 @@ h3:has(+ .chips) {
 	margin-top: 6px;
 }
 
-/* Each rejects with a reason. Smaller than the other buttons, because a reason is never needed. */
-.reject-reasons {
-	display: flex;
-	flex-wrap: wrap;
+/* On a line of its own, so that the button stays in place when the reasons open below it. They push
+   the rest down instead of covering it, or the next press could reject another find. */
+.reject {
 	flex-basis: 100%;
+}
+
+.reject ul {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 6px;
+	max-width: 370px;
+	margin-top: 10px;
 }
 
-/* On a line of its own, also where a panel limits how wide a text gets. */
-.reject-reasons p {
-	flex-basis: 100%;
-	max-width: none;
-}
-
-.reject-reasons .tag {
+.reject button {
+	width: 100%;
+	min-height: 44px;
+	padding: 6px 12px;
 	border: 0;
+	background: var(--slot);
 	color: var(--text);
 	font: inherit;
 	font-size: 15px;
+	text-align: start;
 	cursor: pointer;
+}
+
+.reject button:hover {
+	text-decoration: underline;
+}
+
+.reject li:last-child {
+	grid-column: 1 / -1;
 }
 
 /* The tables of rejected finds, for each source and each search. */
@@ -2109,10 +2125,6 @@ h3:has(+ .chips) {
 		min-height: 40px;
 		padding: 0 12px;
 		font-size: 11px;
-	}
-
-	.with-buttons .reject-reasons .tag {
-		min-height: 30px;
 	}
 }
 

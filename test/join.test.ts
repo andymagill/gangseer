@@ -155,7 +155,7 @@ beforeEach(async () => {
 		SELECT id + 10, url, url_key, name, 1, 'approved', 5, id FROM communities`,
 	);
 	await run(
-		`INSERT INTO lead_mentions VALUES (1, 1, 10), (1, 3, 11), (1, 4, 12), (2, 2, 13), (2, 3, 9)`,
+		`INSERT INTO lead_mentions (candidate_id, mentioned_by, last_seen_day) VALUES (1, 1, 10), (1, 3, 11), (1, 4, 12), (2, 2, 13), (2, 3, 9)`,
 	);
 });
 
@@ -322,7 +322,12 @@ async function fill(): Promise<void> {
 	await run(`INSERT INTO mentions VALUES
 		(1, 3, 'name', 20, 4), (2, 3, 'link', 30, NULL), (2, 4, 'name', 31, 4), (2, 1, 'link', 32, NULL),
 		(1, 2, 'link', 33, NULL), (3, 2, 'name', 34, 4), (4, 2, 'link', 35, NULL), (4, 1, 'link', 21, NULL)`);
-	await run("INSERT INTO lead_mentions VALUES (1, 2, 40), (11, 2, 41), (12, 1, 42)");
+	await run(
+		"INSERT INTO lead_mentions (candidate_id, mentioned_by, last_seen_day) VALUES (1, 2, 40), (11, 2, 41), (12, 1, 42)",
+	);
+	await run(
+		"UPDATE lead_mentions SET from_friends = 1 WHERE candidate_id = 2 AND mentioned_by = 2",
+	);
 	await run("INSERT INTO history VALUES (2, 100, 5, 6, 7, 8)");
 	await run(`INSERT INTO detail_sources (community_id, detail, source_id) VALUES
 		(2, 'tags', 3), (2, 'address', 4)`);
@@ -375,9 +380,9 @@ describe("a listing that is merged into another", () => {
 			{ community_id: 4, mentioned_by: 1, how: "link", last_seen_day: 21, source_id: null },
 		]);
 		expect(await rows("SELECT * FROM lead_mentions WHERE mentioned_by = 1 ORDER BY 1")).toEqual([
-			{ candidate_id: 1, mentioned_by: 1, last_seen_day: 10 },
-			{ candidate_id: 2, mentioned_by: 1, last_seen_day: 13 },
-			{ candidate_id: 12, mentioned_by: 1, last_seen_day: 42 },
+			{ candidate_id: 1, mentioned_by: 1, last_seen_day: 10, from_friends: null },
+			{ candidate_id: 2, mentioned_by: 1, last_seen_day: 13, from_friends: 1 },
+			{ candidate_id: 12, mentioned_by: 1, last_seen_day: 42, from_friends: null },
 		]);
 		expect(await rows("SELECT * FROM communities WHERE id = 1")).toEqual(own);
 		expect(await status(2)).toBe("hidden");
@@ -896,7 +901,9 @@ describe("the most likely listings", () => {
 		await run(`WITH RECURSIVE n (i) AS (SELECT 20 UNION ALL SELECT i + 1 FROM n WHERE i < 29)
 			INSERT INTO communities (id, url, url_key, name, evidence, status)
 			SELECT i, 'https://s' || i || '.example/', 's' || i || '.example', 'S' || i, 'measured', 'listed' FROM n`);
-		await run("INSERT INTO lead_mentions SELECT 1, id, id FROM communities WHERE id >= 20");
+		await run(
+			"INSERT INTO lead_mentions (candidate_id, mentioned_by, last_seen_day) SELECT 1, id, id FROM communities WHERE id >= 20",
+		);
 		expect(await likely({ find: 1 })).toEqual([1, 29, 28, 27, 26, 2]);
 	});
 

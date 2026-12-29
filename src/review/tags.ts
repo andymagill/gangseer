@@ -32,7 +32,8 @@ export interface Tagged {
 	status: string;
 }
 
-const waits = `decision = 'pending' AND ${attachedTo("candidates.url_key")} IS NULL`;
+const waits = `decision = 'pending' AND candidates.unbacked = 0
+	AND ${attachedTo("candidates.url_key")} IS NULL`;
 
 /**
  * The tags of the finds without a decision, as `find` and `tag`: those of the listing it had

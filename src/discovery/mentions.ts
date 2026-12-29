@@ -1,6 +1,12 @@
 import { shown } from "../communities/query.ts";
 import type { Unopened } from "./unopened.ts";
 
+/**
+ * The row in `sources` for what the pages of approved communities link to. The reviewer adds it, with
+ * its rules.
+ */
+export const sourceName = "Links from communities";
+
 /** Mentions shown for one find. */
 const mentionsShown = 5;
 
@@ -118,15 +124,20 @@ export async function findLeadMentions(
 	return found;
 }
 
+/** Whether the page called a find a partner or friend. Expects the addresses of those as ?4. */
+const isFriendly = (find: string): string =>
+	`(${find}.url_key IN (SELECT value FROM json_each(?4)))`;
+
 /**
  * Saves which groups a community links to: beside the waiting finds, and as mentions of those that
  * have a listing or are a place of one, which keeps a second-hand one on the site. Seeing a link
  * again on the same day writes nothing. Groups on a platform that we never open are marked as such.
+ * Where a link stands on the page is noted for decided finds too, so that rules can be compared.
  */
 export async function saveMentions(
 	db: D1Database,
 	mentionedBy: number,
-	groups: Array<{ key: string; neverOpened: boolean }>,
+	groups: Array<{ key: string; neverOpened: boolean; isFriend?: boolean }>,
 	day: number,
 ): Promise<void> {
 	if (groups.length === 0) {
@@ -134,16 +145,29 @@ export async function saveMentions(
 	}
 	const keys = JSON.stringify(groups.map(({ key }) => key));
 	const closed = JSON.stringify(groups.flatMap((group) => (group.neverOpened ? group.key : [])));
+	const friends = JSON.stringify(groups.flatMap(({ key, isFriend }) => (isFriend ? key : [])));
 	await db.batch([
 		db
 			.prepare(
-				`INSERT INTO lead_mentions (candidate_id, mentioned_by, last_seen_day)
-				SELECT id, ?2, ?3 FROM candidates
+				`INSERT INTO lead_mentions (candidate_id, mentioned_by, last_seen_day, from_friends)
+				SELECT id, ?2, ?3, ${isFriendly("candidates")} FROM candidates
 				WHERE url_key IN (SELECT value FROM json_each(?1)) AND decision = 'pending'
-				ON CONFLICT DO UPDATE SET last_seen_day = excluded.last_seen_day
-				WHERE excluded.last_seen_day > lead_mentions.last_seen_day`,
+				ON CONFLICT DO UPDATE
+				SET last_seen_day = excluded.last_seen_day, from_friends = excluded.from_friends
+				WHERE excluded.last_seen_day > lead_mentions.last_seen_day
+					OR excluded.last_seen_day = lead_mentions.last_seen_day
+						AND excluded.from_friends IS NOT lead_mentions.from_friends`,
 			)
-			.bind(keys, mentionedBy, day),
+			.bind(keys, mentionedBy, day, friends),
+		db
+			.prepare(
+				`UPDATE lead_mentions SET from_friends = ${isFriendly("find")}
+				FROM candidates AS find
+				WHERE find.id = candidate_id AND mentioned_by = ?2 AND find.decision <> 'pending'
+					AND find.url_key IN (SELECT value FROM json_each(?1))
+					AND last_seen_day <= ?3 AND from_friends IS NOT ${isFriendly("find")}`,
+			)
+			.bind(keys, mentionedBy, day, friends),
 		db
 			.prepare(
 				`INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day)

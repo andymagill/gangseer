@@ -1,7 +1,8 @@
 import { attachedTo } from "../communities/places.ts";
 import { noGroup } from "../review/reject-reasons.ts";
-import { sourceName } from "./links.ts";
+import { sourceName } from "./mentions.ts";
 import { isNoCommunity, platformGroup } from "./platforms.ts";
+import { isUntouched } from "./unbacked.ts";
 
 /**
  * Rejects waiting finds from links whose address now counts as no group, such as a shop or the page
@@ -16,12 +17,7 @@ export async function rejectStaleLinks(db: D1Database): Promise<void> {
 				`SELECT find.id, find.url FROM candidates AS find JOIN sources ON sources.id = find.source_id
 				WHERE sources.name = ? AND find.decision = 'pending' AND find.community_id IS NULL
 					AND find.url IS NOT NULL AND ${attachedTo("find.url_key")} IS NULL
-					AND NOT EXISTS (
-						SELECT 1 FROM looks WHERE candidate_id = find.id AND restored_at IS NOT NULL
-					)
-					AND NOT EXISTS (SELECT 1 FROM prepared_finds WHERE candidate_id = find.id)
-					AND NOT EXISTS (SELECT 1 FROM decisions WHERE candidate_id = find.id)
-					AND NOT EXISTS (SELECT 1 FROM joins WHERE candidate_id = find.id)`,
+					AND find.unbacked = 0 AND ${isUntouched("find")}`,
 			)
 			.bind(sourceName)
 			.all<{ id: number; url: string }>();

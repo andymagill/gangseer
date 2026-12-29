@@ -35,12 +35,12 @@ export interface Lead {
 /**
  * SQL for how many more leads the queue has room for, so that it never holds more than a person can
  * review. Empty without the setting, which means no limit. What the filter dropped doesn't count, and
- * neither does a place of a listing.
+ * neither does a place of a listing or a link that nothing backs.
  */
-const room = (): string => `(
+export const room = (): string => `(
 	SELECT max(0, CAST(value AS INTEGER) - (
 		SELECT count(*) FROM candidates
-		WHERE decision = 'pending' AND NOT ${isFilteredFind("candidates.id")}
+		WHERE decision = 'pending' AND unbacked = 0 AND NOT ${isFilteredFind("candidates.id")}
 			AND ${attachedTo("candidates.url_key")} IS NULL
 	)) FROM settings WHERE name = 'discovery_most_waiting'
 )`;
@@ -82,8 +82,15 @@ function saveHits(
  * is already listed, attached to a listing, waiting, turned down, parked or removed is left out, and
  * so is anything that isn't a public web address. One that still waits gets the source's latest
  * number of active people. One that was known already is noted as found by this source too.
+ *
+ * With `unbacked`, they are saved as links that nothing backs yet, which take no room.
  */
-export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number): Promise<number> {
+export async function saveLeads(
+	db: D1Database,
+	leads: Array<Lead>,
+	now: number,
+	unbacked = false,
+): Promise<number> {
 	const rows = leads.flatMap(
 		({ url: address, name, notice, terms, active, sourceId, laneId, foundFrom }) => {
 			const url = parseAddress(address);
@@ -127,11 +134,11 @@ export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number)
 	const { results } = await db
 		.prepare(
 			`INSERT INTO candidates (url, url_key, name, notice, terms, source_id, lane_id, found_from,
-				active_people, active_days, found_at)
+				active_people, active_days, found_at, unbacked)
 			SELECT lead.value ->> 'url', lead.value ->> 'key', lead.value ->> 'name',
 				lead.value ->> 'notice', lead.value ->> 'terms',
 				lead.value ->> 'sourceId', lead.value ->> 'laneId', lead.value ->> 'foundFrom',
-				lead.value ->> 'people', lead.value ->> 'days', ?2
+				lead.value ->> 'people', lead.value ->> 'days', ?2, ?3
 			FROM json_each(?1) AS lead
 			WHERE NOT EXISTS (SELECT 1 FROM communities WHERE url_key = lead.value ->> 'key')
 				AND NOT EXISTS (SELECT 1 FROM candidates WHERE url_key = lead.value ->> 'key')
@@ -139,11 +146,11 @@ export async function saveLeads(db: D1Database, leads: Array<Lead>, now: number)
 					SELECT 1 FROM removals WHERE url_key = lead.value ->> 'key' AND status <> 'rejected'
 				)
 				AND ${attachedTo("lead.value ->> 'key'")} IS NULL
-			LIMIT coalesce(${room()}, -1)
+			LIMIT iif(?3, -1, coalesce(${room()}, -1))
 			ON CONFLICT DO NOTHING
 			RETURNING id`,
 		)
-		.bind(JSON.stringify(rows), now)
+		.bind(JSON.stringify(rows), now, Number(unbacked))
 		.all<{ id: number }>();
 	await tagByName(
 		db,

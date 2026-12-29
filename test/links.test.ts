@@ -238,6 +238,31 @@ describe("sorting links", () => {
 		expect((await look("https://lemmy.example/c/tin")).own).toEqual([]);
 	});
 
+	it.each([
+		["https://www.reddit.com/r/TinLanternSub", "Tin Lantern Forums", true],
+		["https://www.reddit.com/r/thetinlantern", "The Tin Lantern", true],
+		["https://steamcommunity.com/groups/tin-lantern", "TinLantern", true],
+		["https://www.reddit.com/r/TinLantern2", "Tin Lantern", false],
+		["https://www.reddit.com/r/TinLanternFans", "Tin Lantern", false],
+		["https://www.reddit.com/r/lantern", "Tin Lantern", false],
+		// Too short to mean anything.
+		["https://www.reddit.com/r/tin", "Tin", false],
+	])("knows its own group by its address: %s for %s", async (url, name, isOwn) => {
+		const link = page(`<a href="${url}">Follow what we are up to</a>`);
+		const look = (address: string) =>
+			sortLinks({ url: new URL(address), text: link }, { url: new URL(address), name });
+		const { own, groups } = await look("https://tin.example/");
+		expect(own).toEqual(isOwn ? [{ url, kind: "other" }] : []);
+		expect(groups).toHaveLength(isOwn ? 0 : 1);
+		// There, a member can have posted it.
+		expect((await look("https://lemmy.example/c/tin")).own).toEqual([]);
+	});
+
+	it("knows a sub on Reddit by the text of the link", async () => {
+		const link = page('<a href="https://www.reddit.com/r/lamps">Join our Reddit Sub</a>');
+		expect((await sorted(link)).own).toMatchObject([{ url: "https://www.reddit.com/r/lamps" }]);
+	});
+
 	it("doesn't guess which of several chats is its own", async () => {
 		const other = '<a href="https://discord.gg/other">Marmor Parade</a>';
 		const first = '<a href="https://discord.gg/one"><i></i></a>';

@@ -24,8 +24,14 @@ export const readSitesNeeded = (db: D1Database): Promise<number> =>
  *
  * What a person worked on is always a find, and what the filter left out has left the queue anyway.
  * A link from before we noted where it stands stays as it is until its page is looked at again.
+ *
+ * With `keys`, only the links with those addresses, for when nothing else changed.
  */
-export async function updateBacking(db: D1Database, now: number): Promise<void> {
+export async function updateBacking(
+	db: D1Database,
+	now: number,
+	keys?: Array<string>,
+): Promise<void> {
 	const needed = await readSitesNeeded(db);
 	const { results } = await db
 		.prepare(
@@ -40,10 +46,13 @@ export async function updateBacking(db: D1Database, now: number): Promise<void> 
 					FROM lead_mentions JOIN communities AS origin ON origin.id = mentioned_by
 					WHERE candidate_id = find.id AND ${isApproved("mentioned_by")}
 				) AS linked_by
-			FROM candidates AS find JOIN sources ON sources.id = find.source_id
-			WHERE sources.name = ? AND find.decision = 'pending' AND find.community_id IS NULL`,
+			FROM candidates AS find
+			WHERE ${keys === undefined ? "" : "+"}find.source_id = (SELECT id FROM sources WHERE name = ?)
+				AND find.decision = 'pending' AND find.community_id IS NULL
+				${needed === 0 ? "AND find.unbacked = 1" : ""}
+				${keys === undefined ? "" : "AND find.url_key IN (SELECT value FROM json_each(?))"}`,
 		)
-		.bind(sourceName)
+		.bind(sourceName, ...(keys === undefined ? [] : [JSON.stringify(keys)]))
 		.all<{ id: number; unbacked: number; is_backed: number; linked_by: string }>();
 	const changed = results.flatMap(({ id, unbacked, is_backed: isBacked, linked_by: linkedBy }) => {
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The query above made it.
@@ -55,18 +64,22 @@ export async function updateBacking(db: D1Database, now: number): Promise<void> 
 	if (changed.length === 0) {
 		return;
 	}
-	const ids = (wanted: 0 | 1): string =>
-		JSON.stringify(changed.flatMap(({ id, should }) => (should === wanted ? id : [])));
-	await db.batch([
-		// First, because it makes room for the others.
-		db
+	const ids = (wanted: 0 | 1): Array<number> =>
+		changed.flatMap(({ id, should }) => (should === wanted ? id : []));
+	const [backed, others] = [ids(0), ids(1)];
+	// First, because it makes room for the others.
+	if (others.length > 0) {
+		await db
 			.prepare(
 				`UPDATE candidates SET unbacked = 1
 				WHERE id IN (SELECT value FROM json_each(?)) AND decision = 'pending'
 					AND ${isUntouched("candidates")}`,
 			)
-			.bind(ids(1)),
-		db
+			.bind(JSON.stringify(others))
+			.run();
+	}
+	if (backed.length > 0) {
+		await db
 			.prepare(
 				`UPDATE candidates SET unbacked = 0, found_at = ?2 WHERE id IN (
 					SELECT id FROM candidates
@@ -74,8 +87,9 @@ export async function updateBacking(db: D1Database, now: number): Promise<void> 
 					ORDER BY found_at, id LIMIT coalesce(${room()}, -1)
 				)`,
 			)
-			.bind(ids(0), now),
-	]);
+			.bind(JSON.stringify(backed), now)
+			.run();
+	}
 }
 
 /** The same once an hour, for what changed elsewhere, such as the setting or an approval. */

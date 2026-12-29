@@ -3,7 +3,7 @@ import { addressKey, isPublicAddress, parseAddress } from "../address.ts";
 import { attachedTo } from "../communities/places.ts";
 import { groupName } from "./page-links.ts";
 import { tagByName } from "./find-tags.ts";
-import { isFilteredFind } from "./looks.ts";
+import { waitingCount } from "./waiting.ts";
 
 const longestName = 100;
 
@@ -39,9 +39,7 @@ export interface Lead {
  */
 export const room = (): string => `(
 	SELECT max(0, CAST(value AS INTEGER) - (
-		SELECT count(*) FROM candidates
-		WHERE decision = 'pending' AND unbacked = 0 AND NOT ${isFilteredFind("candidates.id")}
-			AND ${attachedTo("candidates.url_key")} IS NULL
+		SELECT ${waitingCount}
 	)) FROM settings WHERE name = 'discovery_most_waiting'
 )`;
 

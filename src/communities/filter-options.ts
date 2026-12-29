@@ -1,5 +1,8 @@
+import { readFilters } from "./filters.ts";
 import { attachedPlatforms, platformOf } from "./platforms.ts";
 import { shownAnywhere } from "./second-hand.ts";
+import type { TagChoice } from "./tag-choices.ts";
+import { findOffered } from "./tag-choices.ts";
 
 export interface FilterOptions {
 	languages: Array<string>;
@@ -8,6 +11,8 @@ export interface FilterOptions {
 	platforms: Array<string>;
 	/** Tags that too few listings on the whole site have to be shown right away. */
 	minorTags: Array<string>;
+	/** The tags of the whole list, measured listings only, with how many have each. */
+	offered: Array<TagChoice>;
 }
 
 /** 'pt-BR' counts as 'pt'. */
@@ -31,14 +36,17 @@ const minorTags = `SELECT tag AS value
 
 /** The choices that find at least one listing, measured or second-hand. */
 export async function findFilterOptions(db: D1Database, today: number): Promise<FilterOptions> {
-	const results = await db.batch<{ value: string }>([
-		db.prepare(codes("language")).bind(today),
-		db.prepare(codes("region")).bind(today),
-		db.prepare(usedPlatforms).bind(today),
-		db.prepare(minorTags).bind(today),
+	const [results, offered] = await Promise.all([
+		db.batch<{ value: string }>([
+			db.prepare(codes("language")).bind(today),
+			db.prepare(codes("region")).bind(today),
+			db.prepare(usedPlatforms).bind(today),
+			db.prepare(minorTags).bind(today),
+		]),
+		findOffered(db, readFilters(new URLSearchParams()), today),
 	]);
 	const [languages = [], regions = [], platforms = [], minor = []] = results.map((result) =>
 		result.results.map(({ value }) => value),
 	);
-	return { languages, regions, platforms, minorTags: minor };
+	return { languages, regions, platforms, minorTags: minor, offered };
 }

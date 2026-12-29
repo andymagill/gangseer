@@ -1,6 +1,5 @@
 import { webHost } from "../communities/format.ts";
-import { attachedTo } from "../communities/places.ts";
-import { isFilteredFind } from "../discovery/looks.ts";
+import { isWaiting } from "../discovery/waiting.ts";
 import { mentionedBySeveral } from "../discovery/mentions.ts";
 import type { FindDecision, Item } from "./decide.ts";
 import { findObstacles } from "./decide.ts";
@@ -140,11 +139,9 @@ export async function findRecommended(db: D1Database, ticked?: Ticked): Promise<
 	const { results } = await db
 		.prepare(
 			`SELECT find.id, ${preparedAt} AS prepared_at
-			FROM prepared_finds JOIN candidates AS find ON find.id = candidate_id
-			WHERE advice = 'approved' AND decision = 'pending' AND url IS NOT NULL
-				AND find.terms IS NULL
-				AND NOT ${isFilteredFind("find.id")}
-				AND ${attachedTo("find.url_key")} IS NULL
+			FROM prepared_finds CROSS JOIN candidates AS find
+			WHERE find.id = candidate_id AND advice = 'approved' AND url IS NOT NULL
+				AND find.terms IS NULL AND ${isWaiting}
 				AND (?1 IS NULL OR find.id IN (SELECT value FROM json_each(?1)) AND ${preparedAt} <= ?2)
 			ORDER BY ${mentionedBySeveral} DESC, find.found_at, find.id`,
 		)

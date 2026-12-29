@@ -1,7 +1,7 @@
 import type { Filters } from "./filters.ts";
 import { maxTags } from "./filters.ts";
 import { conditions, shown } from "./query.ts";
-import { findHighlights } from "./highlights.ts";
+import { findHighlights, isWholeList } from "./highlights.ts";
 import { matches, matchValues, readSearch } from "./search.ts";
 import { shownSecondHand } from "./second-hand.ts";
 import type { TagName } from "./topics.ts";
@@ -25,7 +25,7 @@ export interface TagChoices {
 const current = `SELECT key, value AS word, coalesce(merged_into, value) AS tag
 	FROM json_each(?) LEFT JOIN old_tags ON old_tags.tag = value`;
 
-async function findOffered(
+export async function findOffered(
 	db: D1Database,
 	filters: Filters,
 	today: number,
@@ -62,12 +62,17 @@ async function findOffered(
 	return results;
 }
 
-/** The tags that a list is narrowed by, and those that can narrow it further. */
+/**
+ * The tags that a list is narrowed by, and those that can narrow it further. On the whole list, those
+ * are the same for every order and page, so they can come from the cache as `whole`.
+ */
 export async function findTagChoices(
 	db: D1Database,
 	filters: Filters,
 	today: number,
+	whole?: Promise<Array<TagChoice> | undefined>,
 ): Promise<TagChoices> {
+	const cached = isWholeList(filters) ? await whole : undefined;
 	const [chosen, offered] = await Promise.all([
 		db
 			.prepare(
@@ -76,7 +81,7 @@ export async function findTagChoices(
 			)
 			.bind(JSON.stringify(filters.tags))
 			.all<TagName>(),
-		findOffered(db, filters, today),
+		cached ?? findOffered(db, filters, today),
 	]);
 	const highlights = await findHighlights(db, filters, offered, today);
 	return { chosen: chosen.results, offered, highlights };

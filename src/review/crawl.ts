@@ -37,24 +37,49 @@ export interface CrawlDay {
 /** A find that visitors didn't suggest. Expects `candidates`, and `suggestions` as ?1. */
 const isDiscovered = "source_id NOT IN (SELECT id FROM sources WHERE name = ?1)";
 
-const crawlDaysSql = `WITH found AS (
-		SELECT found_at / ${secondsPerDay} AS day, count(*) AS found FROM candidates
-		WHERE ${isDiscovered} AND unbacked = 0 GROUP BY 1
-	), looked AS (
-		-- Without those that nobody had to visit, because their source counted enough people.
-		SELECT looked_at / ${secondsPerDay} AS day, count(*) AS looked FROM looks
-		WHERE looked_at IS NOT NULL AND reason <> 'counted' GROUP BY 1
-	), days AS (
-		SELECT day FROM crawl_days UNION SELECT day FROM found UNION SELECT day FROM looked
+/** Without those that nobody had to visit, because their source counted enough people. */
+const isLook = "looked_at IS NOT NULL AND reason <> 'counted'";
+
+/** The latest day before another one on which anything happened. Each part reads one row. */
+const dayBefore = (day: string): string => `(
+	SELECT max(latest) FROM (
+		SELECT (SELECT max(day) FROM crawl_days WHERE day < ${day}) AS latest
+		UNION ALL SELECT (
+			SELECT found_at / ${secondsPerDay} FROM candidates
+			WHERE ${isDiscovered} AND unbacked = 0 AND found_at < ${day} * ${secondsPerDay}
+			ORDER BY found_at DESC LIMIT 1
+		)
+		UNION ALL SELECT (
+			SELECT looked_at / ${secondsPerDay} FROM looks
+			WHERE ${isLook} AND looked_at < ${day} * ${secondsPerDay} ORDER BY looked_at DESC LIMIT 1
+		)
 	)
-	SELECT day, due, finished, failed, crashed, requests, bytes,
-		coalesce(found, 0) AS found, coalesce(looked, 0) AS looked
-	FROM days LEFT JOIN crawl_days USING (day) LEFT JOIN found USING (day) LEFT JOIN looked USING (day)`;
+)`;
+
+/** The numbers of the days in `shown`, each counted from the finds and looks of that day alone. */
+const crawlDaysSql = `SELECT shown.day, due, finished, failed, crashed, requests, bytes, (
+		SELECT count(*) FROM candidates WHERE ${isDiscovered} AND unbacked = 0
+			AND found_at >= shown.day * ${secondsPerDay} AND found_at < (shown.day + 1) * ${secondsPerDay}
+	) AS found, (
+		SELECT count(*) FROM looks WHERE ${isLook}
+			AND looked_at >= shown.day * ${secondsPerDay} AND looked_at < (shown.day + 1) * ${secondsPerDay}
+	) AS looked
+	FROM shown LEFT JOIN crawl_days ON crawl_days.day = shown.day`;
 
 /** Latest first. One more than fit on a page, to show whether there is a next. */
 export async function crawlDays(db: D1Database, page: number): Promise<Array<CrawlDay>> {
 	const { results } = await db
-		.prepare(`${crawlDaysSql} ORDER BY day DESC LIMIT ?2 OFFSET ?3`)
+		.prepare(
+			// Steps from day to day, so that it never reads the finds of all the days before.
+			`WITH RECURSIVE days (day) AS (
+				SELECT ${dayBefore("9999999")}
+				UNION ALL SELECT ${dayBefore("days.day")} FROM days WHERE days.day IS NOT NULL
+				LIMIT ?2 + ?3
+			), shown AS MATERIALIZED (
+				SELECT day FROM days WHERE day IS NOT NULL ORDER BY day DESC LIMIT ?2 OFFSET ?3
+			)
+			${crawlDaysSql} ORDER BY shown.day DESC`,
+		)
 		.bind(suggestions, daysShown + 1, (page - 1) * daysShown)
 		.all<CrawlDay>();
 	return results;
@@ -83,14 +108,15 @@ export async function searchWeeks(db: D1Database, page: number): Promise<Array<S
 				SELECT * FROM lane_weeks
 				ORDER BY week DESC, found DESC, requests DESC, lane_id LIMIT ?1 OFFSET ?2
 			), results AS MATERIALIZED (
-				SELECT lane_id, found_at / ${secondsPerWeek} AS week,
-					count(*) FILTER (WHERE decision = 'approved' AND communities.status = 'listed') AS approved,
+				SELECT shown.lane_id, week, count(*) FILTER (WHERE decision = 'approved' AND communities.status = 'listed') AS approved,
 					count(*) FILTER (
 						WHERE decision = 'pending' AND NOT ${isFilteredFind("candidates.id")}
 							AND ${attachedTo("candidates.url_key")} IS NULL
 					) AS waiting
-				FROM candidates LEFT JOIN communities ON communities.id = community_id
-				WHERE lane_id IN (SELECT lane_id FROM shown) GROUP BY 1, 2
+				FROM shown CROSS JOIN candidates ON candidates.lane_id = shown.lane_id
+					AND found_at >= week * ${secondsPerWeek} AND found_at < (week + 1) * ${secondsPerWeek}
+				LEFT JOIN communities ON communities.id = community_id
+				GROUP BY 1, 2
 			)
 			SELECT sources.name AS source, phrase, lanes.language, shown.week, requests, found,
 				coalesce(results.approved, 0) AS approved, coalesce(waiting, 0) AS waiting
@@ -139,20 +165,23 @@ export async function countRejections(
 				];
 	const { results } = await db
 		.prepare(
-			// With max(), the reason comes from the latest rejection, which is the one that stands.
+			// The reason comes from the latest rejection, which is the one that stands. That a rejected find
+			// isn't pending goes without saying, but the database needs it to use the index.
 			`WITH shown AS (
 				SELECT ${column} AS place, count(*) AS decided,
 					count(*) FILTER (WHERE decision = 'rejected') AS rejected
 				FROM candidates WHERE decision <> 'pending' AND ${column} IS NOT NULL
 				GROUP BY 1 HAVING rejected > 0
 				ORDER BY rejected DESC, decided, place LIMIT ?1 OFFSET ?2
-			), stands AS (
-				SELECT max(id), candidate_id, reason FROM decisions
-				WHERE decision = 'rejected' AND candidate_id IS NOT NULL GROUP BY candidate_id
 			), counted AS (
-				SELECT ${column} AS place, reason, count(*) AS finds
-				FROM candidates LEFT JOIN stands ON candidate_id = candidates.id
-				WHERE decision = 'rejected' AND ${column} IN (SELECT place FROM shown) GROUP BY 1, 2
+				SELECT ${column} AS place, (
+					SELECT reason FROM decisions WHERE candidate_id = candidates.id
+						AND decision = 'rejected' ORDER BY id DESC LIMIT 1
+				) AS reason, count(*) AS finds
+				FROM candidates
+				WHERE decision <> 'pending' AND decision = 'rejected'
+					AND ${column} IN (SELECT place FROM shown)
+				GROUP BY 1, 2
 			)
 			SELECT sources.name AS source, ${columns}, decided, rejected,
 				(
@@ -269,7 +298,13 @@ export interface FoundOnDay {
 /** What the crawler did on one day, and the finds of that day. */
 export async function crawlDay(db: D1Database, day: number, page: number): Promise<FoundOnDay> {
 	const [totals, { results: finds }] = await Promise.all([
-		db.prepare(`${crawlDaysSql} WHERE day = ?2`).bind(suggestions, day).first<CrawlDay>(),
+		db
+			.prepare(
+				`WITH shown AS (SELECT CAST(?2 AS INTEGER) AS day)
+				SELECT * FROM (${crawlDaysSql}) WHERE due IS NOT NULL OR found > 0 OR looked > 0`,
+			)
+			.bind(suggestions, day)
+			.first<CrawlDay>(),
 		db
 			.prepare(
 				// The verdict of the first look isn't here, because it must not influence the reviewer.

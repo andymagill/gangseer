@@ -1,7 +1,11 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { afterEach, beforeAll, expect, inject, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, inject, it, vi } from "vite-plus/test";
 import { nameAfterGroups } from "../src/communities/group-names.ts";
+import { readResults } from "../src/discovery/loop.ts";
+import { sourceName as linkSource } from "../src/discovery/mentions.ts";
+import { rejectStaleLinks } from "../src/discovery/stale-links.ts";
+import { updateBackingHourly } from "../src/discovery/unbacked.ts";
 import { review } from "../src/review/review.ts";
 import { sessionCookie } from "../src/review/session.ts";
 
@@ -12,6 +16,11 @@ const db = env.DB;
 const key = "made-up-review-key-for-the-tests-only"; // As in vitest.config.ts.
 const finds = 900;
 const listings = 100;
+
+/** The numbers from 1 to ?1. */
+const numbers = `WITH RECURSIVE numbers (n) AS (
+	SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < CAST(?1 AS INTEGER)
+)`;
 
 /** Adds up the rows that D1 says it read, from here on. */
 function countReads(): () => number {
@@ -29,7 +38,10 @@ function countReads(): () => number {
 			all: counted,
 			run: counted,
 			// Of its own, it doesn't say how much it read.
-			first: async () => (await counted()).results[0] ?? null,
+			first: async (column?: string) => {
+				const row = (await counted<Record<string, string | number | null>>()).results[0] ?? null;
+				return column === undefined ? row : (row?.[column] ?? null);
+			},
 		});
 	};
 	const prepare = db.prepare.bind(db);
@@ -45,9 +57,6 @@ function countReads(): () => number {
 
 beforeAll(async () => {
 	await applyD1Migrations(db, inject("migrations"));
-	const numbers = `WITH RECURSIVE numbers (n) AS (
-		SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < ?1
-	)`;
 	await db.batch([
 		db.prepare("INSERT INTO sources (id, name, can_display) VALUES (900, 'Made-up directory', 1)"),
 		db.prepare("INSERT INTO tags (tag, label, group_name) VALUES ('retro', 'Retro', 'Kinds')"),
@@ -87,7 +96,65 @@ it("shows a page of the queue without comparing each find on it with all others"
 	const response = await review(request, url, { DB: db, REVIEW_KEY: key }, {});
 	expect(await response.text()).toContain("Kettle 1");
 	expect(reads()).toBeGreaterThan(finds);
-	expect(reads()).toBeLessThan(15 * finds);
+	expect(reads()).toBeLessThan(6 * finds);
+});
+
+describe("with many decisions behind it", () => {
+	const links = 600;
+	const lanes = 60;
+
+	beforeAll(async () => {
+		await db.batch([
+			db.prepare("INSERT INTO sources (id, name, can_display) VALUES (901, ?, 1)").bind(linkSource),
+			db.prepare("INSERT INTO settings (name, value) VALUES ('links_backing_sites', 2)"),
+			db
+				.prepare(
+					`${numbers} INSERT INTO candidates (id, url, url_key, name, source_id, found_from, unbacked)
+					SELECT 10000 + n, 'https://tin' || n || '.example/', 'tin' || n || '.example', 'Tin ' || n,
+						901, 1 + n % 100, 1 FROM numbers`,
+				)
+				.bind(links),
+			db.prepare(`INSERT INTO lead_mentions (candidate_id, mentioned_by, last_seen_day)
+				SELECT id, found_from, 20000 FROM candidates WHERE source_id = 901`),
+			db
+				.prepare(
+					`${numbers} INSERT INTO lanes (id, source_id, phrase) SELECT n, 900, 'phrase ' || n FROM numbers`,
+				)
+				.bind(lanes),
+			db
+				.prepare(
+					`${numbers} INSERT INTO candidates (id, url, url_key, source_id, lane_id, decision, decided_at)
+					SELECT 20000 + n, 'https://copper' || n || '.example/', 'copper' || n || '.example', 900,
+						1 + n % ?2, 'rejected', 5 FROM numbers`,
+				)
+				.bind(finds, lanes),
+			db.prepare(`INSERT INTO lane_weeks (lane_id, week, requests, found)
+				SELECT id, unixepoch() / 604800, 3, 15 FROM lanes`),
+			db.prepare(`INSERT INTO decisions (candidate_id, decision)
+				SELECT id, 'rejected' FROM candidates WHERE decision = 'rejected'`),
+		]);
+	});
+
+	it("looks for links to back without reading every decision for each", async () => {
+		const reads = countReads();
+		await updateBackingHourly(db);
+		expect(reads()).toBeGreaterThanOrEqual(links);
+		expect(reads()).toBeLessThan(30 * links);
+	});
+
+	it("looks for outdated links without reading every decision for each", async () => {
+		const reads = countReads();
+		await rejectStaleLinks(db);
+		expect(reads()).toBeGreaterThanOrEqual(links);
+		expect(reads()).toBeLessThan(10 * links);
+	});
+
+	it("adds up what searches led to without reading every find for each", async () => {
+		const reads = countReads();
+		await readResults(db, Math.floor(Date.now() / 86_400_000), 8);
+		expect(reads()).toBeGreaterThanOrEqual(finds);
+		expect(reads()).toBeLessThan(20 * finds);
+	});
 });
 
 it("looks for names of forums by reading each name once", async () => {

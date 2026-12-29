@@ -41,17 +41,25 @@ const waits = `decision = 'pending' AND candidates.unbacked = 0
 
 /**
  * The tags of the finds without a decision, as `find` and `tag`: those of the listing it had
- * before, or else the ones that were worked out or that they got by themselves.
+ * before, or else the ones that were worked out or that they got by themselves. With `wanted`, SQL
+ * for one tag, only the finds with that one.
+ *
+ * Each part starts with what has tags, because many more finds wait without any.
  */
-export const tagsOfFinds = `SELECT candidates.id AS find, item.value AS tag
-	FROM candidates JOIN prepared_finds ON candidate_id = candidates.id
-	JOIN json_each(prepared_finds.tags) AS item
-	WHERE ${waits} AND candidates.community_id IS NULL
-	UNION SELECT candidates.id, tag FROM candidates JOIN find_tags ON candidate_id = candidates.id
-	WHERE ${waits} AND candidates.community_id IS NULL
+export function tagsOfFinds(wanted?: string): string {
+	const only = (tag: string): string => (wanted === undefined ? "" : `AND ${tag} = ${wanted}`);
+	return `SELECT candidates.id AS find, item.value AS tag
+	FROM prepared_finds CROSS JOIN candidates CROSS JOIN json_each(prepared_finds.tags) AS item
+	WHERE candidates.id = candidate_id AND ${waits} AND candidates.community_id IS NULL
+		${only("item.value")}
+	UNION SELECT candidates.id, tag FROM find_tags CROSS JOIN candidates
+	WHERE candidates.id = candidate_id AND ${waits} AND candidates.community_id IS NULL
+		${only("tag")}
 	UNION SELECT candidates.id, tag
-	FROM candidates JOIN community_tags ON community_tags.community_id = candidates.community_id
-	WHERE ${waits}`;
+	FROM candidates INDEXED BY candidates_community
+	CROSS JOIN community_tags ON community_tags.community_id = candidates.community_id
+	WHERE candidates.community_id IS NOT NULL AND ${waits} ${only("tag")}`;
+}
 
 /** Every tag, by group. */
 export async function findTagNames(db: D1Database): Promise<Array<TagName>> {
@@ -67,7 +75,7 @@ export async function findTags(db: D1Database): Promise<Array<Tag>> {
 		.prepare(
 			`WITH waiting AS (
 				SELECT tag, count(*) AS everything, sum(${isFilteredFind("find")}) AS filtered
-				FROM (${tagsOfFinds}) GROUP BY tag
+				FROM (${tagsOfFinds()}) GROUP BY tag
 			)
 			SELECT tags.tag, label, group_name AS "group", coalesce(everything - filtered, 0) AS finds,
 				coalesce(filtered, 0) AS filtered,

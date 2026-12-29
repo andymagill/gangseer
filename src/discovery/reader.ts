@@ -1,4 +1,5 @@
 import type { Page } from "../crawler/fetch.ts";
+import { matches } from "../crawler/robots.ts";
 
 /** What a source has to be asked for. Both can be empty. */
 export interface Lane {
@@ -60,4 +61,9 @@ export function fillAddress({ address }: SourceSetup, { phrase, language }: Lane
 		const value = encodeURIComponent((values[name] ?? "").toWellFormed());
 		return pathEnd === -1 || at < pathEnd ? value.replaceAll("%2F", "/") : value;
 	});
+}
+
+/** Whether an address fits the option `matching`: one or more patterns with a space between them. */
+export function leadsTo(url: string, matching = ""): boolean {
+	return matching.split(" ").some((pattern) => matches(pattern, url));
 }

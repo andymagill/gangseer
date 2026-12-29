@@ -41,6 +41,17 @@ export function parseAddress(address: string): URL | undefined {
 		: undefined;
 }
 
+/** The address without what was added to it to follow visitors around. */
+export function withoutTracking(url: URL): string {
+	const clean = new URL(url);
+	for (const name of new Set(url.searchParams.keys())) {
+		if (trackingParameters.test(name)) {
+			clean.searchParams.delete(name);
+		}
+	}
+	return clean.href;
+}
+
 /** The host name that identifies a site. "www." and a dot at the end make no difference. */
 export function siteOf(url: URL): string {
 	const host = url.hostname.replace(/\.$/, "").replace(/^www\.(?=[^.]+\.)/, "");

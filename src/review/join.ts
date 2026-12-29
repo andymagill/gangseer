@@ -4,8 +4,11 @@ import { webHost } from "../communities/format.ts";
 import { isMerged } from "../communities/merged.ts";
 import { attachedTo } from "../communities/places.ts";
 import { ownSource, ownSourceName } from "../details/listings.ts";
-import { sourceName as linksSourceName } from "../discovery/links.ts";
-import { isApproved as canMention, isLeftOut } from "../discovery/mentions.ts";
+import {
+	isApproved as canMention,
+	isLeftOut,
+	sourceName as linksSourceName,
+} from "../discovery/mentions.ts";
 import { shortNames } from "../discovery/page-links.ts";
 import { platformGroup, sharedFolder } from "../discovery/platforms.ts";
 import { plain } from "../sorting/text.ts";
@@ -304,8 +307,8 @@ function addRows(
 		`INSERT INTO mentions (community_id, mentioned_by, how, last_seen_day, source_id)
 			SELECT item.value ->> 'of', into_id, item.value ->> 'how', item.value ->> 'day',
 				item.value ->> 'source' ${rows("mentioned")}`,
-		`INSERT INTO lead_mentions (candidate_id, mentioned_by, last_seen_day)
-			SELECT item.value ->> 'find', into_id, item.value ->> 'day' ${rows("leads")}`,
+		`INSERT INTO lead_mentions (candidate_id, mentioned_by, last_seen_day, from_friends)
+			SELECT item.value ->> 'find', into_id, item.value ->> 'day', item.value ->> 'friends' ${rows("leads")}`,
 	].map((sql) => db.prepare(sql).bind(id));
 }
 
@@ -471,7 +474,9 @@ export async function mergeListing(db: D1Database, from: number, into: number): 
 							AND community_id NOT IN (SELECT community_id FROM mentions WHERE mentioned_by = ?2)
 					)),
 					'leads', json((
-						SELECT json_group_array(json_object('find', candidate_id, 'day', last_seen_day))
+						SELECT json_group_array(json_object(
+							'find', candidate_id, 'day', last_seen_day, 'friends', from_friends
+						))
 						FROM lead_mentions WHERE mentioned_by = ?1
 							AND candidate_id NOT IN (SELECT candidate_id FROM lead_mentions WHERE mentioned_by = ?2)
 							AND candidate_id NOT IN (SELECT id FROM candidates WHERE community_id = ?2)

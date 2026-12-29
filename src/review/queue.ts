@@ -157,7 +157,7 @@ export async function countWaiting(db: D1Database): Promise<Waiting> {
 			)
 			SELECT (
 					SELECT count(*) FROM candidates
-					WHERE decision = 'pending' AND NOT ${isFilteredFind("candidates.id")}
+					WHERE decision = 'pending' AND unbacked = 0 AND NOT ${isFilteredFind("candidates.id")}
 						AND ${attachedTo("candidates.url_key")} IS NULL
 				) AS finds, n AS filtered,
 				(SELECT count(*) FROM reports) AS reports, ${heldCount} AS held
@@ -204,9 +204,11 @@ const known = {
 	},
 	find: {
 		table: "candidates",
-		columns:
-			"known.id, NULL AS slug, known.name, NULL AS language, known.url, known.url_key, iif(known.decision = 'pending' AND " +
-			`${isFilteredFind("known.id")}, 'filtered', known.decision) AS status`,
+		columns: `known.id, NULL AS slug, known.name, NULL AS language, known.url, known.url_key, CASE
+				WHEN known.decision = 'pending' AND known.unbacked = 1 THEN 'unbacked'
+				WHEN known.decision = 'pending' AND ${isFilteredFind("known.id")} THEN 'filtered'
+				ELSE known.decision
+			END AS status`,
 		other: "known.id <> wanted.find",
 	},
 	removal: {
@@ -351,7 +353,8 @@ export async function waitingFinds(
 ): Promise<Array<Find>> {
 	const { results } = await db
 		.prepare(
-			`${findColumns} WHERE find.decision = 'pending' AND NOT ${isFilteredFind("find.id")}
+			`${findColumns} WHERE find.decision = 'pending' AND find.unbacked = 0
+			AND NOT ${isFilteredFind("find.id")}
 			AND ${attachedTo("find.url_key")} IS NULL
 			AND find.id NOT IN (SELECT value FROM json_each(?4))
 			AND (?3 IS NULL OR find.id IN (SELECT find FROM (${tagsOfFinds}) WHERE tag = ?3))

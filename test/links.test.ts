@@ -95,10 +95,15 @@ describe("sorting links", () => {
 		);
 		expect(own).toEqual([]);
 		expect(groups).toEqual([
-			{ url: "https://marmor.example/forum/", name: "Marmor & Sons", neverOpened: false },
-			{ url: "https://fog.example/", name: "Foggy Compass", neverOpened: false },
-			{ url: "https://kettle.example/", name: undefined, neverOpened: false },
-			{ url: "https://plain.example/", name: undefined, neverOpened: false },
+			{
+				url: "https://marmor.example/forum/",
+				name: "Marmor & Sons",
+				neverOpened: false,
+				isFriend: false,
+			},
+			{ url: "https://fog.example/", name: "Foggy Compass", neverOpened: false, isFriend: false },
+			{ url: "https://kettle.example/", name: undefined, neverOpened: false, isFriend: false },
+			{ url: "https://plain.example/", name: undefined, neverOpened: false, isFriend: false },
 		]);
 	});
 
@@ -169,6 +174,48 @@ describe("sorting links", () => {
 		expect(groups).toHaveLength(isGroup ? 1 : 0);
 	});
 
+	it.each([
+		["<h2>Our Partners</h2>", true],
+		["<h3>Freunde &amp; Partner</h3>", true],
+		["<h2>Amigos</h2>", true],
+		['<div class="partner-logos">', true],
+		['<ul id="friendsOfOurs">', true],
+		// Nothing says which of the two it is.
+		["<h2>Sponsors and partners</h2>", false],
+		// The words have to stand alone.
+		["<h2>Amiga links</h2>", false],
+		["<h2>A friendly reminder</h2>", false],
+		['<div class="user-friendly">', false],
+		["<h2>We met our friends at the summer party</h2>", false],
+		["<h2>Partners</h2><h2>News</h2>", false],
+		["<h2>Partners</h2></div><footer>", false],
+		["", false],
+	])("knows a part for partners or friends: %s", async (before, isFriend) => {
+		const { groups } = await sorted(
+			page(
+				`<div>${before}<a href="https://fog.example/">Foggy Compass</a>
+				<a href="https://discord.gg/marmor">Marmor Parade</a></div>`,
+			),
+		);
+		expect(groups).toMatchObject([
+			{ name: "Foggy Compass", isFriend },
+			{ name: "Marmor Parade", isFriend },
+		]);
+	});
+
+	it("takes a group for a friend when one of several links says so", async () => {
+		const { groups } = await sorted(
+			page(
+				'<a href="https://fog.example/forum/">Foggy Compass</a>',
+				"<h2>Partners</h2>",
+				'<a href="https://fog.example/">Foggy Compass</a>',
+				"<h2>News</h2>",
+				'<a href="https://fog.example/a/">Fog</a>',
+			),
+		);
+		expect(groups).toMatchObject([{ url: "https://fog.example/", isFriend: true }]);
+	});
+
 	it("still knows its own chat below its sponsors", async () => {
 		const { own } = await sorted(
 			page("<h2>Sponsors</h2>", '<a href="https://discord.gg/lantern">Our Discord</a>'),
@@ -197,7 +244,12 @@ describe("sorting links", () => {
 			),
 		);
 		expect(groups).toEqual([
-			{ url: "https://www.fog.example/", name: "Foggy Compass", neverOpened: false },
+			{
+				url: "https://www.fog.example/",
+				name: "Foggy Compass",
+				neverOpened: false,
+				isFriend: false,
+			},
 		]);
 	});
 
@@ -215,7 +267,7 @@ describe("sorting links", () => {
 		);
 		const url = "https://discord.gg/AbC12";
 		expect(own).toEqual(isOwn ? [{ url, kind: "chat" }] : []);
-		expect(groups).toEqual(isOwn ? [] : [{ url, name: text, neverOpened: true }]);
+		expect(groups).toEqual(isOwn ? [] : [{ url, name: text, neverOpened: true, isFriend: false }]);
 	});
 
 	it.each([

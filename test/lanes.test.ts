@@ -671,7 +671,7 @@ describe("a reader", () => {
 	it("saves one address for each group on a platform", async () => {
 		await addSource(1);
 		answers[`${home}/list`] = page(
-			`<a href="https://m.facebook.com/groups/tin-lantern/?locale=nl_NL">Tin Lantern</a>
+			`<a href="https://www.facebook.com/groups/tin-lantern/?locale=nl_NL">Tin Lantern</a>
 			<a href="https://facebook.com/groups/tin-lantern">Tin Lantern again</a>`,
 		);
 		await crawl();

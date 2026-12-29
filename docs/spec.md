@@ -175,7 +175,13 @@ On a slow schedule, the crawler opens the front pages of approved communities to
 - What stands below a heading such as "Sponsors", or in a part of the page with that name, is left out as well. Partners and affiliates stay, because groups that link to each other often use these words.
 - When a later look finds that a link counts as no group, the lead that it brought in earlier goes, as long as nobody has worked on it and no other community links to it. A link that is only gone from the page changes nothing.
 - When the filters above grow, waiting leads whose address now counts as no group, such as a shop or the page of one person, are rejected within the hour, without waiting for a later look. That is a decision like any other, so it can be undone. One that a person worked on stays.
-- The rest become leads, one for each site. Each lead remembers every approved community that links to it, and the latest day.
+- The rest are kept as mentions, one for each site, with every approved community that links to it and the latest day. A mention becomes a lead only when something backs it:
+  - Approved communities on enough separate sites link to it. How many is private. Communities on one site count once.
+  - It stands in a part of the page for partners or friends, going by its heading or its name in the page. A part for sponsors and partners together doesn't count, because nothing says which of the two a link is.
+  - A directory or search turned it up too, or a visitor suggested it.
+- A mention that nothing backs is no lead. It isn't opened, isn't in the review queue and takes no room there. It becomes a lead as soon as it is backed, even long after it was first seen, and counts as found on that day.
+- Waiting leads that aren't backed any more leave the queue in the same way, but one that a person worked on stays. So does one from before it was noted where its link stands, until that page is looked at again.
+- While the private number isn't set, every such link becomes a lead at once.
 - Chat servers and other closed platforms are never opened. A lead there, or one that refuses the crawler, is marked as a possible second-hand listing, and a person decides.
 - A link to a group that already has a listing, or to one of its places, counts as a mention, which keeps a second-hand group on the site.
 - Nothing is saved about, or shown from, a community that was taken down.
@@ -375,8 +381,8 @@ The crawler and data jobs never run on GitHub Actions. [GitHub's terms](https://
 | `tag_visits` | How often the list of each tag was opened, by day |
 | `community_search` | The full-text index of names, summaries, games and tags |
 | `history` | One small row of whole numbers per reading |
-| `candidates` | Finds waiting for review, where each came from, which lane found it, which other sources found it later and when, the suggested scope and why, how many active people its source counted, why it couldn't be opened, and the decision |
-| `lead_mentions` | Which approved communities link to a waiting find, and when that was last seen. Copied into `mentions` when it is approved or parked. |
+| `candidates` | Finds waiting for review, where each came from, which lane found it, which other sources found it later and when, the suggested scope and why, how many active people its source counted, why it couldn't be opened, whether it is only a link that nothing backs yet, and the decision |
+| `lead_mentions` | Which approved communities link to a waiting find, when that was last seen, and whether the page calls it a partner or friend. Copied into `mentions` when it is approved or parked. |
 | `link_looks` | When the links of each community were last looked at |
 | `looks` | What the filter made of each find that was looked at: the verdict, the reason, and whether it left the queue or came back |
 | `find_tags` | The tags that a find got by itself, and which signs each goes by. Never text from a page. |

@@ -4,13 +4,11 @@ import type { ErrandKind } from "../crawler/errands.ts";
 import { ownSource } from "../details/listings.ts";
 import { readDailyLimit } from "../settings.ts";
 import { leadName, saveLeads } from "./leads.ts";
-import { countMentionsOfPlaces, isApproved, saveMentions } from "./mentions.ts";
+import { countMentionsOfPlaces, isApproved, saveMentions, sourceName } from "./mentions.ts";
 import type { LinkedGroup, OwnPlace, SortedLinks } from "./page-links.ts";
 import { hasWholeSite, sortLinks } from "./page-links.ts";
 import { platformGroup } from "./platforms.ts";
-
-/** The row in `sources` for what is found this way. The reviewer adds it, with its rules. */
-export const sourceName = "Links from communities";
+import { isUntouched, readSitesNeeded, updateBacking } from "./unbacked.ts";
 
 const secondsPerDay = 86_400;
 
@@ -169,12 +167,7 @@ async function dropLeads(
 				AND NOT EXISTS (
 					SELECT 1 FROM lead_mentions WHERE candidate_id = lead.id AND mentioned_by <> ?1
 				)
-				AND NOT EXISTS (
-					SELECT 1 FROM looks WHERE candidate_id = lead.id AND restored_at IS NOT NULL
-				)
-				AND NOT EXISTS (SELECT 1 FROM prepared_finds WHERE candidate_id = lead.id)
-				AND NOT EXISTS (SELECT 1 FROM decisions WHERE candidate_id = lead.id)
-				AND NOT EXISTS (SELECT 1 FROM joins WHERE candidate_id = lead.id)`,
+				AND ${isUntouched("lead")}`,
 		)
 		.bind(id, source, JSON.stringify(keys))
 		.all<{ id: number }>();
@@ -239,13 +232,15 @@ async function save(
 	const mentioned = [
 		...groups,
 		...own.flatMap((place) =>
-			isTheirs(place) ? { ...place, name: undefined, neverOpened: true } : [],
+			isTheirs(place) ? { ...place, name: undefined, neverOpened: true, isFriend: false } : [],
 		),
 	].filter((group) => !isRemoved(group, removed));
 	await saveLeads(
 		db,
 		mentioned.map(({ url, name }) => ({ url, name, sourceId: community.source_id, foundFrom: id })),
 		now,
+		// Each starts as a link that nothing backs, and becomes a find below if something does.
+		(await readSitesNeeded(db)) > 0,
 	);
 	await saveMentions(db, id, mentioned, Math.floor(now / secondsPerDay));
 	await renameLeads(db, id, community.source_id, groups);
@@ -257,11 +252,12 @@ async function save(
 		community.source_id,
 		[...leftOut].filter((key) => !kept.has(key)),
 	);
+	await updateBacking(db, now);
 }
 
 /**
  * Looks at the links on the front pages of approved communities. Their own chats and wikis are
- * attached to their listings, and other groups become leads. Leads are never followed themselves,
+ * attached to their listings, and other groups become leads once they are backed. Leads are never followed themselves,
  * so a bad one can't bring in more.
  */
 export const linkErrands: ErrandKind = {

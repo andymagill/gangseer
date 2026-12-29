@@ -39,7 +39,7 @@ const isDiscovered = "source_id NOT IN (SELECT id FROM sources WHERE name = ?1)"
 
 const crawlDaysSql = `WITH found AS (
 		SELECT found_at / ${secondsPerDay} AS day, count(*) AS found FROM candidates
-		WHERE ${isDiscovered} GROUP BY 1
+		WHERE ${isDiscovered} AND unbacked = 0 GROUP BY 1
 	), looked AS (
 		-- Without those that nobody had to visit, because their source counted enough people.
 		SELECT looked_at / ${secondsPerDay} AS day, count(*) AS looked FROM looks
@@ -285,7 +285,7 @@ export async function crawlDay(db: D1Database, day: number, page: number): Promi
 				LEFT JOIN lanes ON lanes.id = lane_id
 				LEFT JOIN communities AS origin ON origin.id = found_from AND origin.status <> 'removed'
 				WHERE found_at >= ?2 * ${secondsPerDay} AND found_at < (?2 + 1) * ${secondsPerDay}
-					AND find.${isDiscovered}
+					AND find.${isDiscovered} AND unbacked = 0
 				ORDER BY source, phrase, lanes.language, find.id LIMIT ?3 OFFSET ?4`,
 			)
 			.bind(suggestions, day, pageSize + 1, (page - 1) * pageSize)

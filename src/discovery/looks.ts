@@ -55,7 +55,7 @@ export async function findUnseen(
 			`SELECT id, url FROM (
 				SELECT *, ${hostOf("url_key")} AS host FROM candidates
 				WHERE decision = 'pending' AND url IS NOT NULL AND community_id IS NULL
-					AND unopened IS NULL
+					AND unopened IS NULL AND unbacked = 0
 			) AS lead
 			WHERE source_id NOT IN (SELECT id FROM sources WHERE name = ?1)
 				AND NOT EXISTS (SELECT 1 FROM looks WHERE candidate_id = lead.id)
@@ -199,7 +199,18 @@ export function keepForPerson(db: D1Database, id: number): D1PreparedStatement {
 	return db.prepare(toPerson("id = ?")).bind(id);
 }
 
-/** The same for a waiting find that someone suggests, by its cleaned-up address. */
+/**
+ * The same for a waiting find that someone suggests, by its cleaned-up address. A link that nothing
+ * backed becomes a find with that.
+ */
 export async function sendToPerson(db: D1Database, key: string): Promise<void> {
-	await db.prepare(toPerson("url_key = ? AND decision = 'pending'")).bind(key).run();
+	await db.batch([
+		db.prepare(toPerson("url_key = ? AND decision = 'pending'")).bind(key),
+		db
+			.prepare(
+				`UPDATE candidates SET unbacked = 0, found_at = unixepoch()
+				WHERE url_key = ? AND decision = 'pending' AND unbacked = 1`,
+			)
+			.bind(key),
+	]);
 }

@@ -1,7 +1,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, expect, inject, it, vi } from "vite-plus/test";
-import { sourceName } from "../src/discovery/links.ts";
+import { sourceName } from "../src/discovery/mentions.ts";
 import { rejectStaleLinks } from "../src/discovery/stale-links.ts";
 
 const db = env.DB;

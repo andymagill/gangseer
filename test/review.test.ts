@@ -729,7 +729,10 @@ describe("a find that approved communities link to", () => {
 			(2, 'https://marmor.example/', 'marmor.example', 'Marmor', 'measured', 'listed', 'de')`);
 		await run(`INSERT INTO candidates (id, url, url_key, name, source_id, found_from, unopened) VALUES
 			(5, 'https://fog.example/', 'fog.example', 'Foggy Compass', 1, 1, 'login')`);
-		await run("INSERT INTO lead_mentions VALUES (5, 1, ?1), (5, 2, ?1 - 3)", day);
+		await run(
+			"INSERT INTO lead_mentions (candidate_id, mentioned_by, last_seen_day) VALUES (5, 1, ?1), (5, 2, ?1 - 3)",
+			day,
+		);
 	});
 
 	it("comes first when there are several, with who mentioned it and when", async () => {
@@ -746,7 +749,10 @@ describe("a find that approved communities link to", () => {
 	it("shows how well it is backed, counting each site once", async () => {
 		await run(`INSERT INTO communities (id, url, url_key, name, evidence, status) VALUES
 			(3, 'https://marmor.example/forum', 'marmor.example/forum', 'Marmor Forum', 'measured', 'listed')`);
-		await run("INSERT INTO lead_mentions VALUES (5, 3, ?1)", day);
+		await run(
+			"INSERT INTO lead_mentions (candidate_id, mentioned_by, last_seen_day) VALUES (5, 3, ?1)",
+			day,
+		);
 		// The source that found it first is no other source, so it is left out.
 		await run(
 			`UPDATE candidates SET found_by = json_object('2', ?1, '1', ?1 - 1, '99', ?1) WHERE id = 5`,

@@ -7,9 +7,12 @@ const isTyped = `EXISTS (
 	WHERE known.community_id = listing.id AND known.detail = 'name' AND known.source_id = ${reviewer}
 )`;
 
-/** SQL for whether a name may end in a word that only says it is a forum. ?1 is `forumEndings`. */
+/**
+ * SQL for whether a name may end in a word that only says it is a forum. The endings are written out,
+ * because D1 counts a row of json_each() as read for every name that it is compared with.
+ */
 const mayEndInForum = (name: string): string =>
-	`EXISTS (SELECT 1 FROM json_each(?1) WHERE ${name} LIKE '%' || value)`;
+	`(${forumEndings.map((ending) => `${name} LIKE '%${ending}'`).join(" OR ")})`;
 
 /**
  * Names listings and waiting finds after their group, such as "Tin Lantern" for "Tin Lantern
@@ -27,7 +30,6 @@ export async function nameAfterGroups(db: D1Database): Promise<void> {
 				SELECT 'find', id, name FROM candidates
 				WHERE decision = 'pending' AND name IS NOT NULL AND ${mayEndInForum("name")}`,
 			)
-			.bind(JSON.stringify(forumEndings))
 			.all<{ kind: "listing" | "find"; id: number; name: string }>();
 		const renamed = results.flatMap((row) => {
 			const shorter = groupName(row.name);

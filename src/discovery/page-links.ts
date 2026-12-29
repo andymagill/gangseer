@@ -196,7 +196,7 @@ async function readLinks(page: Pick<Page, "url" | "text">): Promise<Array<PageLi
 /** Words that say what a link is for, and not whose place it leads to. As `plain` writes them. */
 const everydayWords = new Set(
 	plain(
-		`discord telegram whatsapp line kakaotalk reddit subreddit steam facebook group groups server
+		`discord telegram whatsapp line kakaotalk reddit subreddit sub steam facebook group groups server
 		servers chat channel channels community official invite invitation join us our the to on in a at of
 		lemmy come talk with now here link links click visit website site web homepage home page forum forums
 		wiki live online members
@@ -273,6 +273,26 @@ function namesOnly(text: string, names: Array<string>): boolean {
 	});
 }
 
+/** Shorter names turn up by chance in addresses that have nothing to do with them. */
+const shortestInAddress = 5;
+
+/**
+ * Whether the address of a group on a platform has one of these names and no other, such as
+ * "/r/TinLanternSub" for "Tin Lantern".
+ */
+function addressNamesOnly(address: string, names: Array<string>): boolean {
+	const last = plain(address.slice(address.lastIndexOf("/") + 1)).replaceAll(" ", "");
+	return names.some((name) => {
+		const joined = name.replaceAll(" ", "");
+		return (
+			joined.length >= shortestInAddress &&
+			last.includes(joined) &&
+			// A number could be another game of a series.
+			last.split(joined).every((rest) => rest === "" || everydayWords.has(rest))
+		);
+	});
+}
+
 /** True when nobody else has a place on the site, going by an address such as "/forum/". */
 export function hasWholeSite(url: URL): boolean {
 	return url.pathname
@@ -328,7 +348,10 @@ function sortPlatform(
 	const all = [...groups].map(([url, group]) => ({
 		...group,
 		url,
-		isNamed: group.texts.some((text) => namesOnly(text, names)),
+		isNamed:
+			group.texts.some((text) => namesOnly(text, names)) ||
+			// On a shared site, a member can post a link to another group with the same name.
+			(!isOnSharedSite && addressNamesOnly(url, names)),
 		isNameless: group.texts.every((text) => isEveryday(text)),
 	}));
 	const named = all.filter(({ isNamed }) => isNamed);

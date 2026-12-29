@@ -29,7 +29,7 @@ import { pageSize } from "./queue.ts";
 import { givenReasons, reasonText } from "./reject-reasons.ts";
 import type { Agreement } from "./suggestion.ts";
 import { agreementPanel, scopeNames, suggestion } from "./suggestion.ts";
-import type { Tag } from "./tags.ts";
+import type { TagName } from "./tags.ts";
 import { byGroup, labelOf } from "./tags.ts";
 
 /** What the page says after a decision. The address only holds the word, never the text. */
@@ -274,7 +274,7 @@ function basisText({ name, description, sections }: Basis): string {
 }
 
 /** What the tags for a play style go by, or why there are none. Only the reviewer sees this. */
-function playStyle({ ownTags, details }: Find, known: Array<Tag>): Html | false {
+function playStyle({ ownTags, details }: Find, known: Array<TagName>): Html | false {
 	if (ownTags === null || !playStyles.some((style) => known.some(({ tag }) => tag === style))) {
 		return false;
 	}
@@ -299,7 +299,7 @@ function playStyle({ ownTags, details }: Find, known: Array<Tag>): Html | false 
 }
 
 /** Where a find came from, and what else we know that looks like it. */
-function about(find: Find, known: Array<Tag>, all = false): Html {
+function about(find: Find, known: Array<TagName>, all = false): Html {
 	return html`<p class="quiet">
 			From ${find.source},
 			${
@@ -440,7 +440,7 @@ function adviceLine({ advice }: Find): Html | false {
 }
 
 /** What the listing would say. A detail that we don't know is left out. */
-function detailList({ type, language, region, tags }: TypedDetails, known: Array<Tag>): Html {
+function detailList({ type, language, region, tags }: TypedDetails, known: Array<TagName>): Html {
 	const facts = [
 		["Kind", kinds.find((kind) => kind.type === type)?.label],
 		["Language", language === "" ? undefined : nameOf(languageNames, language)],
@@ -466,7 +466,7 @@ function detailList({ type, language, region, tags }: TypedDetails, known: Array
 }
 
 /** One find in the queue, with what we know beside the buttons. */
-function findItem(find: Find, tags: Array<Tag>): Html {
+function findItem(find: Find, tags: Array<TagName>): Html {
 	const { details, url } = find;
 	const blocked = obstacle(find.obstacles);
 	return html`<li class="review-item with-buttons">
@@ -503,7 +503,7 @@ export function findTexts(find: Find): Array<string | null> {
 }
 
 /** A find to approve together with others: what it is, what its listing would say, and why. */
-function recommendedItem(find: Find, tags: Array<Tag>): Html {
+function recommendedItem(find: Find, tags: Array<TagName>): Html {
 	const { id, url, name, details, duplicates, mentions, advice } = find;
 	const called = details.name || name;
 	const known = duplicates.shown.length;
@@ -529,7 +529,7 @@ function recommendedItem(find: Find, tags: Array<Tag>): Html {
 }
 
 /** The recommended finds, each with a box that is ticked, and one button for all of them. */
-function recommendedPanel({ finds, until }: RecommendedFinds, tags: Array<Tag>): Html | false {
+function recommendedPanel({ finds, until }: RecommendedFinds, tags: Array<TagName>): Html | false {
 	return (
 		finds.length > 0 &&
 		html`<section class="panel" aria-labelledby="recommended">
@@ -561,7 +561,7 @@ interface RecommendedFinds {
 export function findsPage(
 	recommended: RecommendedFinds,
 	finds: Array<Find>,
-	tags: Array<Tag>,
+	tags: Array<TagName>,
 	waiting: Waiting,
 	page: number,
 	notice?: string,
@@ -667,7 +667,7 @@ function problemText(name: string, problem: string | undefined): Html | false {
 }
 
 /** One box for every tag, in their groups. */
-function tagBoxes(known: Array<Tag>, typed: TypedDetails, problem: string | undefined): Html {
+function tagBoxes(known: Array<TagName>, typed: TypedDetails, problem: string | undefined): Html {
 	const ticked = new Set(typed.tags.split(" "));
 	return html`<fieldset
 		class="field"
@@ -738,7 +738,7 @@ export function findAddress(
 
 /** The fields for what a listing says, which are the same before and after it is approved. */
 function detailFields(
-	tags: Array<Tag>,
+	tags: Array<TagName>,
 	typed: TypedDetails,
 	problems: Problems,
 	legal: Legal,
@@ -789,7 +789,7 @@ ${typed.summary}</textarea>
 /** The details of a find, with the form that lists it. */
 export function findPage(
 	find: Find,
-	tags: Array<Tag>,
+	tags: Array<TagName>,
 	waiting: Waiting,
 	origin?: Origin,
 	typed: TypedDetails = find.details,
@@ -855,7 +855,7 @@ export function findPage(
 export function editPage(
 	find: Find,
 	listing: { id: number; slug: string | null },
-	tags: Array<Tag>,
+	tags: Array<TagName>,
 	waiting: Waiting,
 	typed: TypedDetails = find.details,
 	problems: Problems = {},

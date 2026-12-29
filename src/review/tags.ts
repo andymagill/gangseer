@@ -7,12 +7,16 @@ export const longestLabel = 40;
 /** How many listings the page of a tag shows at once. */
 export const listingsShown = 100;
 
-export interface Tag {
+export interface TagName {
 	/** The word in addresses and in `community_tags`. It never changes. */
 	tag: string;
 	/** What people read. */
 	label: string;
 	group: string;
+}
+
+/** A tag with how much it is used. */
+export interface Tag extends TagName {
 	/** How many listings have it, hidden and parked ones included. */
 	listings: number;
 	/** How many finds in the queue have it. */
@@ -50,6 +54,14 @@ export const tagsOfFinds = `SELECT candidates.id AS find, item.value AS tag
 	WHERE ${waits}`;
 
 /** Every tag, by group. */
+export async function findTagNames(db: D1Database): Promise<Array<TagName>> {
+	const { results } = await db
+		.prepare(`SELECT tag, label, group_name AS "group" FROM tags ORDER BY group_name, label`)
+		.all<TagName>();
+	return results;
+}
+
+/** The same with their numbers, which reads every waiting find, so only for pages that show them. */
 export async function findTags(db: D1Database): Promise<Array<Tag>> {
 	const { results } = await db
 		.prepare(
@@ -71,13 +83,15 @@ export async function findTags(db: D1Database): Promise<Array<Tag>> {
 	return results;
 }
 
-export function byGroup(tags: Array<Tag>): Array<{ group: string; tags: Array<Tag> }> {
+export function byGroup<Known extends TagName>(
+	tags: Array<Known>,
+): Array<{ group: string; tags: Array<Known> }> {
 	const names = [...new Set(tags.map(({ group }) => group))];
 	return names.map((group) => ({ group, tags: tags.filter((tag) => tag.group === group) }));
 }
 
 /** An unknown tag is shown as it is. */
-export function labelOf(tags: Array<Tag>, word: string): string {
+export function labelOf(tags: Array<TagName>, word: string): string {
 	return tags.find(({ tag }) => tag === word)?.label ?? word;
 }
 
@@ -119,7 +133,7 @@ export type Outcome = { tag: string } | { problem: string };
 
 /** What was typed, with a group that is already there in its usual spelling. */
 function readTyped(
-	tags: Array<Tag>,
+	tags: Array<TagName>,
 	typedLabel: string | null,
 	typedGroup: string | null,
 ): { label: string; group: string } | { problem: string } {
@@ -149,7 +163,7 @@ function insert(
 	];
 }
 
-function newWord(tags: Array<Tag>, label: string): Outcome {
+function newWord(tags: Array<TagName>, label: string): Outcome {
 	const word = wordFor(label);
 	if (word === "") {
 		return { problem: "The name of a tag needs a letter from A to Z or a number." };
@@ -165,7 +179,7 @@ export async function addTag(
 	typedLabel: string | null,
 	typedGroup: string | null,
 ): Promise<Outcome> {
-	const tags = await findTags(db);
+	const tags = await findTagNames(db);
 	const typed = readTyped(tags, typedLabel, typedGroup);
 	if ("problem" in typed) {
 		return typed;
@@ -184,7 +198,7 @@ export async function editTag(
 	typedLabel: string | null,
 	typedGroup: string | null,
 ): Promise<Outcome> {
-	const tags = await findTags(db);
+	const tags = await findTagNames(db);
 	const typed = readTyped(tags, typedLabel, typedGroup);
 	if ("problem" in typed) {
 		return typed;
@@ -209,7 +223,7 @@ export async function renameGroup(
 	if (name === "" || name.length > longestLabel) {
 		return false;
 	}
-	const tags = await findTags(db);
+	const tags = await findTagNames(db);
 	const known = tags.find((tag) => tag.group !== group && same(tag.group, name))?.group;
 	const { meta } = await db
 		.prepare("UPDATE tags SET group_name = ? WHERE group_name = ?")
@@ -303,7 +317,7 @@ export async function splitTag(
 	listings: Array<number>,
 	move: boolean,
 ): Promise<Outcome> {
-	const tags = await findTags(db);
+	const tags = await findTagNames(db);
 	const typed = readTyped(tags, typedLabel, tags.find((known) => known.tag === tag)?.group ?? "");
 	if ("problem" in typed) {
 		return typed;

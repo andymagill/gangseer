@@ -7,7 +7,7 @@ import { findLeadMentions, isLeftOut, mentionedBySeveral } from "../discovery/me
 import type { Problem } from "../forms/report.ts";
 import type { Unopened } from "../discovery/unopened.ts";
 import { sharedFolder } from "../discovery/platforms.ts";
-import { isFiltered, isFilteredFind } from "../discovery/looks.ts";
+import { isFilteredFind } from "../discovery/looks.ts";
 import type { Reason } from "../discovery/verdict.ts";
 import type { Scope } from "../sorting/scope.ts";
 import { heldCount } from "./holds.ts";
@@ -151,17 +151,16 @@ export interface Made {
 export async function countWaiting(db: D1Database): Promise<Waiting> {
 	const row = await db
 		.prepare(
-			`WITH filtered AS (
-				SELECT count(*) AS n FROM looks JOIN candidates ON candidates.id = candidate_id
-				WHERE ${isFiltered} AND decision = 'pending'
+			// In one go, because this is on every page of the review area.
+			`WITH waiting AS (
+				SELECT iif(${isFilteredFind("candidates.id")}, 'filtered',
+					iif(unbacked = 0 AND ${attachedTo("candidates.url_key")} IS NULL, 'find', NULL)) AS what
+				FROM candidates WHERE decision = 'pending'
 			)
-			SELECT (
-					SELECT count(*) FROM candidates
-					WHERE decision = 'pending' AND unbacked = 0 AND NOT ${isFilteredFind("candidates.id")}
-						AND ${attachedTo("candidates.url_key")} IS NULL
-				) AS finds, n AS filtered,
+			SELECT count(*) FILTER (WHERE what = 'find') AS finds,
+				count(*) FILTER (WHERE what = 'filtered') AS filtered,
 				(SELECT count(*) FROM reports) AS reports, ${heldCount} AS held
-			FROM filtered`,
+			FROM waiting`,
 		)
 		.first<Waiting>();
 	return row ?? { finds: 0, reports: 0, filtered: 0, held: null };
@@ -353,7 +352,8 @@ export async function waitingFinds(
 ): Promise<Array<Find>> {
 	const { results } = await db
 		.prepare(
-			`${findColumns} WHERE find.decision = 'pending' AND find.unbacked = 0
+			// Only their numbers, because the rest would be looked up for every find that waits.
+			`SELECT find.id FROM candidates AS find WHERE find.decision = 'pending' AND find.unbacked = 0
 			AND NOT ${isFilteredFind("find.id")}
 			AND ${attachedTo("find.url_key")} IS NULL
 			AND find.id NOT IN (SELECT value FROM json_each(?4))
@@ -363,8 +363,11 @@ export async function waitingFinds(
 			) DESC, ${mentionedBySeveral} DESC, find.found_at, find.id LIMIT ?1 OFFSET ?2`,
 		)
 		.bind(pageSize, (page - 1) * pageSize, tag, JSON.stringify(without))
-		.all<PlainFind>();
-	return withDetails(db, results);
+		.all<{ id: number }>();
+	return theseFinds(
+		db,
+		results.map(({ id }) => id),
+	);
 }
 
 /** These finds, in the same order. */

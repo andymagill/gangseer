@@ -7,7 +7,7 @@ import { findObstacles } from "./decide.ts";
 import type { TypedDetails } from "./details.ts";
 import { checkDetails, longestName } from "./details.ts";
 import type { Basis } from "../sorting/play.ts";
-import { findTags } from "./tags.ts";
+import { findTagNames } from "./tags.ts";
 import { canVisit, obstacle } from "./obstacle.ts";
 
 /** What to decide about a find, worked out before a person sees it. */
@@ -154,7 +154,7 @@ export async function findRecommended(db: D1Database, ticked?: Ticked): Promise<
 	const [prepared, obstacles, tags] = await Promise.all([
 		findPrepared(db, ids),
 		findObstacles(db, ids),
-		findTags(db),
+		findTagNames(db),
 	]);
 	const items = ids
 		.flatMap((id) => {

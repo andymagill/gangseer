@@ -57,12 +57,13 @@ import { readReason } from "./reject-reasons.ts";
 import type { ReviewEnv } from "./session.ts";
 import { endedCookie, isRightKey, isSignedIn, readKey, sessionCookie } from "./session.ts";
 import { countAgreement } from "./suggestion.ts";
-import type { Outcome, Tag } from "./tags.ts";
+import type { Outcome, TagName } from "./tags.ts";
 import {
 	addTag,
 	deleteTag,
 	editTag,
 	findTagged,
+	findTagNames,
 	findTags,
 	mergeTag,
 	renameGroup,
@@ -137,7 +138,7 @@ function wholeNumber(text: string | null): number | undefined {
 }
 
 /** The tag whose page a find was opened from, unless the tag is gone. */
-function readOrigin(url: URL, tags: Array<Tag>): Origin | undefined {
+function readOrigin(url: URL, tags: Array<TagName>): Origin | undefined {
 	const tag = tags.find((known) => known.tag === url.searchParams.get("tag"));
 	return tag && { ...tag, page: wholeNumber(url.searchParams.get("finds")) ?? 1 };
 }
@@ -145,7 +146,7 @@ function readOrigin(url: URL, tags: Array<Tag>): Origin | undefined {
 /** Saves what was typed about a listing that was approved. */
 async function editListing(env: ReviewEnv, id: number, values: URLSearchParams): Promise<Response> {
 	const back = "/review/decisions";
-	const tags = await findTags(env.DB);
+	const tags = await findTagNames(env.DB);
 	const typed = readDetails(values);
 	const { details, problems } = checkDetails(typed, tags);
 	const asked = readTypedLegal(values);
@@ -191,7 +192,7 @@ async function decideFind(
 	if (decision === undefined) {
 		return invalid();
 	}
-	const [before, tags] = await Promise.all([oneFind(env.DB, id), findTags(env.DB)]);
+	const [before, tags] = await Promise.all([oneFind(env.DB, id), findTagNames(env.DB)]);
 	if (before === undefined) {
 		return notFound();
 	}
@@ -247,7 +248,7 @@ const tagPath = /^\/review\/tags\/([a-z0-9-]+)$/;
 /** Does what a form on the page of a tag asks for. */
 async function changeTag(env: ReviewEnv, tag: string, values: URLSearchParams): Promise<Response> {
 	const address = `/review/tags/${tag}`;
-	const tags = await findTags(env.DB);
+	const tags = await findTagNames(env.DB);
 	const exists = (word: string | null): boolean => tags.some((known) => known.tag === word);
 	if (!exists(tag)) {
 		return tooLate("/review/tags");
@@ -458,7 +459,7 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 		const number = await findFind(env.DB, handle);
 		const [find, tags, listing] = await Promise.all([
 			number === undefined ? undefined : oneFind(env.DB, number),
-			findTags(env.DB),
+			findTagNames(env.DB),
 			number === undefined ? undefined : editableListing(env.DB, number),
 		]);
 		if (find === undefined) {
@@ -517,7 +518,7 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 			const [recommended, finds, tags] = await Promise.all([
 				theseFinds(env.DB, together),
 				waitingFinds(env.DB, page, { without: together }),
-				findTags(env.DB),
+				findTagNames(env.DB),
 			]);
 			return listPage(finds, () =>
 				findsPage({ finds: recommended, until }, finds, tags, waiting, page, notice),

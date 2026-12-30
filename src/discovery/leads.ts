@@ -8,9 +8,9 @@ import { waitingCount } from "./waiting.ts";
 const longestName = 100;
 
 /**
- * The name to give a find: without a word at the end that only says it is a forum, such as "Tin
- * Lantern" for "Tin Lantern Forums", because a listing is about the whole group. The reviewer can
- * write the word again in the review queue. Null when there is no name.
+ * The name to give a find: without words at the end that only say which place it is, such as "Tin
+ * Lantern" for "Tin Lantern Forums" or "Tin Lantern Discord", because a listing is about the whole
+ * group. The reviewer can write them again in the review queue. Null when there is no name.
  */
 export function leadName(name: string | undefined): string | null {
 	const spaced = name?.replaceAll(/\s+/g, " ").trim() ?? "";

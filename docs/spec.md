@@ -116,7 +116,7 @@ Finds come from open directories, repeated searches, suggestions and links from 
 
 Discovery is automated and improves with use. One loop looks for new groups and favors the kinds of search that have led to approved finds, while keeping some effort for untried ones. A second loop fills in missing or outdated details, guided by a completeness score. A person approves every find that passes the filters at first. Clear cases may be approved automatically later, once the sorting has proved accurate. The filters are off until they have been checked against leads reviewed by hand.
 
-A find is named after the group, not after one of its places. A word at the end that only says it is a forum is left out, such as "Forums" in "Tin Lantern Forums", from every source and from suggestions too. The reviewer can write it again in the review queue, where the forum of a studio or a magazine needs it. Listings and waiting finds that came in before are renamed the same way, unless the reviewer typed the name. The address of a listing's page stays.
+A find is named after the group, not after one of its places. Words at the end that only say which place it is are left out, such as "Forums" in "Tin Lantern Forums" or "Discord" in "Tin Lantern: Discord", from every source and from suggestions too. At least two words have to be left, because "Springfield: Discord" would otherwise be only a town. Names in scripts without spaces between words, such as Japanese, have no such limit. The reviewer can write the words again in the review queue, where the forum of a studio or a magazine needs it. Listings and waiting finds that came in before are renamed the same way, unless the reviewer typed the name. The address of a listing's page stays.
 
 ### The second look
 

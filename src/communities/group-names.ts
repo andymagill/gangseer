@@ -1,4 +1,4 @@
-import { forumEndings, groupName } from "../discovery/page-links.ts";
+import { groupName, placeWordsInNames } from "../discovery/page-links.ts";
 import { reviewer } from "../review/sources.ts";
 
 /** SQL for whether the reviewer typed the name of `listing`, which is never changed. */
@@ -8,27 +8,27 @@ const isTyped = `EXISTS (
 )`;
 
 /**
- * SQL for whether a name may end in a word that only says it is a forum. The endings are written out,
- * because D1 counts a row of json_each() as read for every name that it is compared with.
+ * SQL for whether a name may end in a word that only says which place it is. The words are written
+ * out, because D1 counts a row of json_each() as read for every name that it is compared with.
  */
-const mayEndInForum = (name: string): string =>
-	`(${forumEndings.map((ending) => `${name} LIKE '%${ending}'`).join(" OR ")})`;
+const mayEndInPlace = (name: string): string =>
+	`(${placeWordsInNames.map((word) => `${name} LIKE '%${word}%'`).join(" OR ")})`;
 
 /**
  * Names listings and waiting finds after their group, such as "Tin Lantern" for "Tin Lantern
- * Forums", as new finds are named. A listing whose approval was undone counts too, and so does a
- * waiting find, because approving it again takes the name of the find. It runs once a day, so
- * one that fails is only late. The address of a page stays the same.
+ * Forums" or "Tin Lantern Discord", as new finds are named. A listing whose approval was undone
+ * counts too, and so does a waiting find, because approving it again takes the name of the find. It
+ * runs once a day, so one that fails is only late. The address of a page stays the same.
  */
 export async function nameAfterGroups(db: D1Database): Promise<void> {
 	try {
 		const { results } = await db
 			.prepare(
 				`SELECT 'listing' AS kind, id, name FROM communities AS listing
-				WHERE ${mayEndInForum("name")} AND NOT ${isTyped}
+				WHERE ${mayEndInPlace("name")} AND NOT ${isTyped}
 				UNION ALL
 				SELECT 'find', id, name FROM candidates
-				WHERE decision = 'pending' AND name IS NOT NULL AND ${mayEndInForum("name")}`,
+				WHERE decision = 'pending' AND name IS NOT NULL AND ${mayEndInPlace("name")}`,
 			)
 			.all<{ kind: "listing" | "find"; id: number; name: string }>();
 		const renamed = results.flatMap((row) => {

@@ -220,7 +220,7 @@ describe("list page", () => {
 		status: null,
 		reading: "taken",
 	};
-	const options = { languages: [], regions: [], platforms: [], minorTags: [] };
+	const options = { languages: [], regions: [], platforms: [], minorTags: [], offered: [] };
 
 	function page(changes: Partial<Community>, query = ""): string {
 		const communities = [{ ...community, ...changes }];

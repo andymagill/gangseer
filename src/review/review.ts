@@ -449,7 +449,11 @@ async function change(url: URL, env: ReviewEnv, values: URLSearchParams): Promis
 
 /** Shows a page to someone who is signed in. */
 async function show(url: URL, env: ReviewEnv): Promise<Response> {
-	const waiting = await countWaiting(env.DB);
+	// Together, because the page of the queue has the most to wait for.
+	const [waiting, together] = await Promise.all([
+		countWaiting(env.DB),
+		url.pathname === "/review" ? findRecommended(env.DB) : undefined,
+	]);
 	const page = wholeNumber(url.searchParams.get("page")) ?? 1;
 	const done = url.searchParams.get("done");
 	const notice = Object.entries(notices).find(([word]) => word === done)?.[1];
@@ -513,11 +517,11 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 		items.length === 0 && page > 1 ? goTo(url.pathname) : answer(200, body());
 	switch (url.pathname) {
 		case "/review": {
-			const { items, until } = await findRecommended(env.DB);
-			const together = items.map(({ id }) => id);
+			const { items, until } = together ?? { items: [], until: 0 };
+			const ids = items.map(({ id }) => id);
 			const [recommended, finds, tags] = await Promise.all([
-				theseFinds(env.DB, together),
-				waitingFinds(env.DB, page, { without: together }),
+				theseFinds(env.DB, ids),
+				waitingFinds(env.DB, page, { without: ids }),
 				findTagNames(env.DB),
 			]);
 			return listPage(finds, () =>

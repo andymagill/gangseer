@@ -48,10 +48,10 @@ export async function filteredFinds(db: D1Database, page: number): Promise<Array
 	const { results } = await db
 		.prepare(
 			`SELECT find.id, find.url, find.name, sources.name AS source, reason, filtered_at, latest_day
-			FROM looks JOIN candidates AS find ON find.id = candidate_id
-			JOIN sources ON sources.id = find.source_id
-			WHERE ${isFiltered} AND find.decision = 'pending'
-			ORDER BY filtered_at DESC, find.id DESC LIMIT ? OFFSET ?`,
+			FROM looks CROSS JOIN candidates AS find CROSS JOIN sources
+			WHERE ${isFiltered} AND find.id = candidate_id AND sources.id = find.source_id
+				AND find.decision = 'pending'
+			ORDER BY filtered_at DESC, candidate_id DESC LIMIT ? OFFSET ?`,
 		)
 		.bind(pageSize, (page - 1) * pageSize)
 		.all<FilteredFind>();

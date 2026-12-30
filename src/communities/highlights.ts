@@ -78,6 +78,11 @@ export function pickHighlights(
 	return [...top, ...quiet].map(({ tag, label }) => ({ tag, label }));
 }
 
+/** Whether nothing narrows the list, in whatever order and on whatever page. */
+export function isWholeList(filters: Filters): boolean {
+	return listAddress({ ...filters, sort: "latest", page: 1 }) === "/communities";
+}
+
 /** The tags to point out on the whole list. A list that is narrowed already has none. */
 export async function findHighlights(
 	db: D1Database,
@@ -85,7 +90,7 @@ export async function findHighlights(
 	offered: Array<TagChoice>,
 	today: number,
 ): Promise<Array<TagName>> {
-	if (listAddress({ ...filters, sort: "latest", page: 1 }) !== "/communities") {
+	if (!isWholeList(filters)) {
 		return [];
 	}
 	const settings = await readHighlightSettings(db);

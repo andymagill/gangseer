@@ -56,9 +56,11 @@ async function findKnown(db: D1Database, id: number, links: Array<Link>): Promis
 				SELECT value ->> 'key' AS key, value ->> 'site' AS site
 				FROM json_each(?1)
 			)
-			SELECT 'removed' AS what, known.url_key AS address FROM link JOIN removals AS known ON ${sameSite}
+			SELECT 'removed' AS what, known.url_key AS address FROM link
+				CROSS JOIN removals AS known ON ${sameSite}
 				WHERE known.status <> 'rejected'
-			UNION SELECT 'removed', known.url_key FROM link JOIN communities AS known ON ${sameSite}
+			UNION SELECT 'removed', known.url_key FROM link
+				CROSS JOIN communities AS known ON ${sameSite}
 				WHERE known.status = 'removed'
 			UNION SELECT 'listing', url_key FROM link JOIN communities ON url_key = link.key
 			UNION SELECT 'removed', link.key FROM link WHERE ${isPlaceOfRemoved("link.key")}
@@ -161,9 +163,10 @@ async function dropLeads(
 	}
 	const { results } = await db
 		.prepare(
+			// The plus sign keeps the database from starting with every waiting find of the source.
 			`SELECT id FROM candidates AS lead
 			WHERE url_key IN (SELECT value FROM json_each(?3)) AND decision = 'pending'
-				AND source_id = ?2 AND found_from = ?1
+				AND +source_id = ?2 AND found_from = ?1
 				AND NOT EXISTS (
 					SELECT 1 FROM lead_mentions WHERE candidate_id = lead.id AND mentioned_by <> ?1
 				)
@@ -197,8 +200,9 @@ async function renameLeads(
 	});
 	await db
 		.prepare(
+			// The plus sign keeps the database from starting with every waiting find of the source.
 			`UPDATE candidates SET name = lead.value ->> 'name' FROM json_each(?3) AS lead
-			WHERE url_key = lead.value ->> 'key' AND decision = 'pending' AND source_id = ?2
+			WHERE url_key = lead.value ->> 'key' AND decision = 'pending' AND +source_id = ?2
 				AND found_from = ?1 AND candidates.name IS NOT lead.value ->> 'name'`,
 		)
 		.bind(id, source, JSON.stringify(named))
@@ -252,7 +256,11 @@ async function save(
 		community.source_id,
 		[...leftOut].filter((key) => !kept.has(key)),
 	);
-	await updateBacking(db, now);
+	await updateBacking(
+		db,
+		now,
+		mentioned.map(({ key }) => key),
+	);
 }
 
 /**

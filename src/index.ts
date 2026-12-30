@@ -67,6 +67,9 @@ const pageCache = "public, max-age=0, s-maxage=600";
 
 const forms = new Set(["/submit", "/report"]);
 
+/** When old names and links are tidied up, once a day (UTC). */
+const tidyingHour = 4;
+
 /** Where the form for reports was before. Search engines may still know it. */
 const oldReportForm = "/remove";
 
@@ -114,15 +117,21 @@ async function communityList(url: URL, env: Env, ctx: ExecutionContext): Promise
 	}
 	const today = Math.floor(Date.now() / 86_400_000);
 	const onlySecondHand = filters.evidence !== undefined;
+	const choices = ctx.exports.FilterOptions.fetch(new URL("/choices", url)).then((response) =>
+		response.json<Options>(),
+	);
 	const [list, heard, tags, options, boardSettings] = await Promise.all([
 		onlySecondHand ? undefined : findCommunities(env.DB, filters, today),
 		onlySecondHand
 			? findSecondHandGroups(env.DB, filters, today, pageSize, (filters.page - 1) * pageSize)
 			: findSecondHandGroups(env.DB, filters, today, wallSize),
-		findTagChoices(env.DB, filters, today),
-		ctx.exports.FilterOptions.fetch(new URL("/choices", url)).then((response) =>
-			response.json<Options>(),
+		findTagChoices(
+			env.DB,
+			filters,
+			today,
+			choices.then(({ offered }) => offered),
 		),
+		choices,
 		onlySecondHand ? undefined : readBoardSettings(env.DB),
 	]);
 	if ((list ?? heard).total === 0 && filters.page > 1) {
@@ -452,12 +461,19 @@ export default {
 		return request.method === "HEAD" ? new Response(null, response) : response;
 	},
 
-	async scheduled(_controller, env, ctx): Promise<void> {
-		// First, so that a new listing gets its slug from the shorter name.
-		await nameAfterGroups(env.DB);
-		await giveSlugs(env.DB);
-		await updateBackingHourly(env.DB);
-		await rejectStaleLinks(env.DB);
+	async scheduled({ scheduledTime }, env, ctx): Promise<void> {
+		// The second call in an hour is only for the crawler, so that it can start sooner.
+		const at = new Date(scheduledTime);
+		if (at.getUTCMinutes() < 30) {
+			// These two read every waiting find or link, for what became outdated when a rule changed. They
+			// go first, so that a new listing gets its slug from the shorter name.
+			if (at.getUTCHours() === tidyingHour) {
+				await nameAfterGroups(env.DB);
+				await rejectStaleLinks(env.DB);
+			}
+			await giveSlugs(env.DB);
+			await updateBackingHourly(env.DB);
+		}
 		await ctx.exports.Crawler.getByName("crawler").wake();
 	},
 } satisfies ExportedHandler<Env>;

@@ -1005,7 +1005,7 @@ describe("the reason for turning a find down", () => {
 		const { results } = await db
 			.prepare(`EXPLAIN QUERY PLAN SELECT ${lastReason("find.id")} FROM candidates AS find`)
 			.all<{ detail: string }>();
-		expect(results.map(({ detail }) => detail).join("\n")).toContain("INDEX decisions_reason");
+		expect(results.map(({ detail }) => detail).join("\n")).toContain("INDEX decisions_candidate");
 	});
 });
 

@@ -1,4 +1,3 @@
-import { attachedTo } from "../communities/places.ts";
 import type { Legal } from "../legal.ts";
 import type { Backing } from "../discovery/backing.ts";
 import { findBacking, noBacking } from "../discovery/backing.ts";
@@ -7,6 +6,7 @@ import { findLeadMentions, isLeftOut, mentionedBySeveral } from "../discovery/me
 import type { Problem } from "../forms/report.ts";
 import type { Unopened } from "../discovery/unopened.ts";
 import { sharedFolder } from "../discovery/platforms.ts";
+import { filteredCount, isWaiting, waitingCount } from "../discovery/waiting.ts";
 import { isFilteredFind } from "../discovery/looks.ts";
 import type { Reason } from "../discovery/verdict.ts";
 import type { Scope } from "../sorting/scope.ts";
@@ -152,15 +152,8 @@ export async function countWaiting(db: D1Database): Promise<Waiting> {
 	const row = await db
 		.prepare(
 			// In one go, because this is on every page of the review area.
-			`WITH waiting AS (
-				SELECT iif(${isFilteredFind("candidates.id")}, 'filtered',
-					iif(unbacked = 0 AND ${attachedTo("candidates.url_key")} IS NULL, 'find', NULL)) AS what
-				FROM candidates WHERE decision = 'pending'
-			)
-			SELECT count(*) FILTER (WHERE what = 'find') AS finds,
-				count(*) FILTER (WHERE what = 'filtered') AS filtered,
-				(SELECT count(*) FROM reports) AS reports, ${heldCount} AS held
-			FROM waiting`,
+			`SELECT ${waitingCount} AS finds, ${filteredCount} AS filtered,
+				(SELECT count(*) FROM reports) AS reports, ${heldCount} AS held`,
 		)
 		.first<Waiting>();
 	return row ?? { finds: 0, reports: 0, filtered: 0, held: null };
@@ -219,15 +212,34 @@ const known = {
 };
 
 /**
- * Everything at the same host, except other groups on a site that is shared by many. The three
- * ranges let the search use the index on addresses.
+ * The addresses at the same host as another one, as ranges of the index on addresses: the host by
+ * itself, what is below it, and its front page with a query. On a site that many groups share, the
+ * folder with the groups is left out, because that can be most of what we know.
  */
-const sameSite = `(known.url_key = wanted.text
-	OR known.url_key >= wanted.text || '/' AND known.url_key < wanted.text || '0'
-	OR known.url_key >= wanted.text || '?' AND known.url_key < wanted.text || '@')
-	AND (wanted.folder IS NULL
-		OR substr(known.url_key, 1, length(wanted.folder)) <> wanted.folder
-		OR lower(substr(known.url_key || '/', 1, length(wanted.key) + 1)) = lower(wanted.key || '/'))`;
+function sameSite(key: string): Array<{ low: string; high: string }> {
+	const host = /^[^/?]*/.exec(key)?.[0] ?? key;
+	const folder = sharedFolder(key);
+	// "!" comes before every character that can follow a host, and "0" right after "/".
+	const below =
+		folder === undefined
+			? [{ low: `${host}/`, high: `${host}0` }]
+			: [
+					{ low: `${host}/`, high: folder },
+					{ low: `${folder.slice(0, -1)}0`, high: `${host}0` },
+				];
+	return [{ low: host, high: `${host}!` }, ...below, { low: `${host}?`, high: `${host}@` }].filter(
+		({ low, high }) => low < high,
+	);
+}
+
+/** How to look for each kind of duplicate. The database can use an index for all of them. */
+const ways = {
+	site: "known.url_key >= wanted.text AND known.url_key < wanted.high",
+	// On a shared site, the same group and its own pages. Its name can be spelled in another case.
+	group: `known.url_key >= wanted.text COLLATE NOCASE
+		AND known.url_key < wanted.high COLLATE NOCASE`,
+	name: "known.name = wanted.text COLLATE NOCASE",
+};
 
 type Match = Omit<Duplicate, "kind" | "why"> & { find: number; exact: number };
 
@@ -235,26 +247,36 @@ async function findDuplicates(
 	db: D1Database,
 	finds: Array<PlainFind>,
 ): Promise<Map<number, Duplicates>> {
-	const sites = finds.flatMap(({ id, url_key: key, community_id: own }) =>
-		key === null
-			? []
-			: [{ find: id, own, key, text: /^[^/?]*/.exec(key)?.[0], folder: sharedFolder(key) }],
-	);
-	const names = finds.flatMap(({ id, name, url_key: key, community_id: own }) =>
-		name === null ? [] : spellings(name).map((text) => ({ find: id, own, key, text })),
-	);
-	const search = (kind: Duplicate["kind"], by: "site" | "name"): D1PreparedStatement => {
+	const wanted = {
+		site: finds.flatMap(({ id, url_key: key, community_id: own }) =>
+			key === null
+				? []
+				: sameSite(key).map(({ low, high }) => ({ find: id, own, key, text: low, high })),
+		),
+		group: finds.flatMap(({ id, url_key: key, community_id: own }) =>
+			key === null || sharedFolder(key) === undefined
+				? []
+				: [
+						{ find: id, own, key, text: key, high: `${key}!` },
+						{ find: id, own, key, text: `${key}/`, high: `${key}0` },
+					],
+		),
+		name: finds.flatMap(({ id, name, url_key: key, community_id: own }) =>
+			name === null ? [] : spellings(name).map((text) => ({ find: id, own, key, text })),
+		),
+	};
+	const search = (kind: Duplicate["kind"], by: keyof typeof ways): D1PreparedStatement => {
 		const { table, columns, other } = known[kind];
 		return db
 			.prepare(
 				`WITH wanted AS MATERIALIZED (
 					SELECT value ->> 'find' AS find, value ->> 'own' AS own, value ->> 'key' AS key,
-						value ->> 'text' AS text, value ->> 'folder' AS folder
+						value ->> 'text' AS text, value ->> 'high' AS high
 					FROM json_each(?1)
 				), matches AS (
 					SELECT DISTINCT wanted.find, ${columns}, known.url_key IS wanted.key AS exact
 					FROM wanted JOIN ${table} AS known
-						ON ${by === "site" ? sameSite : "known.name = wanted.text COLLATE NOCASE"}
+						ON ${ways[by]}
 					WHERE ${other}
 				)
 				SELECT * FROM (
@@ -262,14 +284,17 @@ async function findDuplicates(
 					FROM matches
 				) WHERE place <= ?2 ORDER BY find, place`,
 			)
-			.bind(JSON.stringify(by === "site" ? sites : names), duplicatesShown + 1);
+			.bind(JSON.stringify(wanted[by]), duplicatesShown + 1);
 	};
 	const searches = [
 		["listing", "site"],
+		["listing", "group"],
 		["listing", "name"],
 		["find", "site"],
+		["find", "group"],
 		["find", "name"],
 		["removal", "site"],
+		["removal", "group"],
 	] as const;
 	const results = await db.batch<Match>(searches.map(([kind, by]) => search(kind, by)));
 
@@ -350,19 +375,37 @@ export async function waitingFinds(
 	page: number,
 	{ tag = null, without = [] }: { tag?: string | null; without?: Array<number> } = {},
 ): Promise<Array<Find>> {
+	const inQueue = `${isWaiting} AND find.id NOT IN (SELECT value FROM json_each(?3))`;
+	// Those with a reason to come first are few, so they are sorted by themselves. The others are in
+	// the order of an index, so only as many are read as the page needs. With a tag, those with the
+	// tag are all sorted.
+	const [some, reason, others] =
+		tag === null
+			? [
+					`SELECT candidate_id AS find FROM prepared_finds
+					UNION SELECT candidate_id FROM lead_mentions GROUP BY candidate_id HAVING count(*) > 1`,
+					"AND (advice IS NOT NULL OR mentions > 0)",
+					`UNION ALL SELECT * FROM (
+						SELECT find.id, find.found_at, 0, NULL, 0 FROM candidates AS find
+						WHERE ${inQueue} AND find.id NOT IN (SELECT id FROM ahead)
+						ORDER BY find.found_at, find.id LIMIT ?1 + ?2
+					)`,
+				]
+			: [`SELECT find FROM (${tagsOfFinds("?4")})`, "", ""];
 	const { results } = await db
 		.prepare(
-			// Only their numbers, because the rest would be looked up for every find that waits.
-			`SELECT find.id FROM candidates AS find WHERE find.decision = 'pending' AND find.unbacked = 0
-			AND NOT ${isFilteredFind("find.id")}
-			AND ${attachedTo("find.url_key")} IS NULL
-			AND find.id NOT IN (SELECT value FROM json_each(?4))
-			AND (?3 IS NULL OR find.id IN (SELECT find FROM (${tagsOfFinds}) WHERE tag = ?3))
-			ORDER BY (
-				SELECT iif(advice = 'approved', 2, 1) FROM prepared_finds WHERE candidate_id = find.id
-			) DESC, ${mentionedBySeveral} DESC, find.found_at, find.id LIMIT ?1 OFFSET ?2`,
+			`WITH ahead AS MATERIALIZED (
+				SELECT find.id, find.found_at, ${mentionedBySeveral} AS mentions, (
+					SELECT iif(advice = 'approved', 2, 1) FROM prepared_finds WHERE candidate_id = find.id
+				) AS advice
+				FROM (${some}) AS chosen CROSS JOIN candidates AS find
+				WHERE find.id = chosen.find AND ${inQueue} ${reason}
+			)
+			SELECT id FROM (
+				SELECT id, found_at, mentions, advice, 1 AS is_ahead FROM ahead ${others}
+			) ORDER BY is_ahead DESC, advice DESC, mentions DESC, found_at, id LIMIT ?1 OFFSET ?2`,
 		)
-		.bind(pageSize, (page - 1) * pageSize, tag, JSON.stringify(without))
+		.bind(pageSize, (page - 1) * pageSize, JSON.stringify(without), ...(tag === null ? [] : [tag]))
 		.all<{ id: number }>();
 	return theseFinds(
 		db,

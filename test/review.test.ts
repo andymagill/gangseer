@@ -1811,6 +1811,40 @@ describe("editing an approved listing", () => {
 		expect(page).not.toContain("Ask first");
 	});
 
+	it("is offered beside a report, and goes back to the reports", async () => {
+		const link = 'href="/review/finds/tin.example?from=reports"';
+		const reportsText = async (): Promise<string> => (await get("/review/reports")).text();
+		await approve(1);
+		await reportListing("wrong", "The name is old", Number((await listingOf(1))?.["id"]));
+		// This one has no find behind it, so there is nothing to edit it with.
+		await reportListing("wrong");
+		expect((await reportsText()).split(link)).toHaveLength(2);
+		expect((await reportsText()).match(/Edit listing</g)).toHaveLength(1);
+
+		const path = "/review/finds/tin.example?from=reports";
+		const form = await (await get(path)).text();
+		expect(form).toContain(`action="${path}#find"`);
+		expect(form).toContain('href="/review/reports">Cancel</a>');
+		const edited = { ...details, decision: "edited", name: "Tin Lamp" };
+		const refused = await post(path, { ...edited, language: "english" });
+		expect(refused.status).toBe(422);
+		expect(await refused.text()).toContain(`action="${path}#find"`);
+		const saved = await post(path, edited);
+		expect(saved.headers.get("Location")).toBe("/review/reports?done=edited-report#main");
+		expect(await listingOf(1)).toMatchObject({ name: "Tin Lamp" });
+		expect(await count("reports")).toBe(2);
+
+		await run("UPDATE communities SET status = 'hidden' WHERE url_key = 'tin.example'");
+		expect(await reportsText()).not.toContain(link);
+	});
+
+	it("is offered beside a report about a group without an address", async () => {
+		await approve(2, { name: "Whisper Den" });
+		await reportListing("wrong", null, Number((await listingOf(2))?.["id"]));
+		const body = await (await get("/review/reports")).text();
+		expect(body).toContain('href="/review/finds/2?from=reports"');
+	});
+
 	it("credits the reviewer for what changed only", async () => {
 		await approve(1);
 		await run("INSERT INTO sources (id, name, can_display) VALUES (7, 'Lamp list', 1)");

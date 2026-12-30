@@ -2,6 +2,7 @@ import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, describe, expect, inject, it, vi } from "vite-plus/test";
 import { nameAfterGroups } from "../src/communities/group-names.ts";
+import { hasRefused } from "../src/discovery/looks.ts";
 import { readResults } from "../src/discovery/loop.ts";
 import { sourceName as linkSource } from "../src/discovery/mentions.ts";
 import { rejectStaleLinks } from "../src/discovery/stale-links.ts";
@@ -162,4 +163,34 @@ it("looks for names of forums by reading each name once", async () => {
 	await nameAfterGroups(db);
 	expect(reads()).toBeGreaterThanOrEqual(finds + listings);
 	expect(reads()).toBeLessThan(2 * (finds + listings));
+});
+
+describe("with many sites that refused", () => {
+	const refusals = 300;
+
+	beforeAll(async () => {
+		await db.batch([
+			db
+				.prepare(
+					`${numbers} INSERT INTO candidates (id, url, url_key, source_id)
+					SELECT 30000 + n, 'https://pewter' || n || '.example/a', 'pewter' || n || '.example/a', 900
+					FROM numbers`,
+				)
+				.bind(refusals),
+			db.prepare(`INSERT INTO looks (candidate_id, looked_at, verdict, reason)
+				SELECT id, 5, 'unsure', 'refused' FROM candidates WHERE id > 30000`),
+		]);
+	});
+
+	it.each([
+		["the site itself", "pewter7.example", 1, true],
+		["only the same lead", "pewter7.example", 30_007, false],
+		["a site whose name goes on", "pewter7.example.example", 1, false],
+		["a site whose name starts the same", "pewter7", 1, false],
+		["a site that never refused", "kettle1.example", 1, false],
+	])("asks about %s without reading them all", async (_, host, lead, expected) => {
+		const reads = countReads();
+		expect(await hasRefused(db, host, lead)).toBe(expected);
+		expect(reads()).toBeLessThan(10);
+	});
 });

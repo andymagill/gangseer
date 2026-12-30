@@ -15,15 +15,15 @@ export function isFilteredFind(id: string): string {
 const hostOf = (key: string): string =>
 	`substr(${key}, 1, instr(replace(${key}, '?', '/') || '/', '/') - 1)`;
 
+/** Everything at the host ?1. The three ranges cover it all, and let the search use an index. */
+const isAtHost = `(url_key = ?1
+	OR url_key >= ?1 || '/' AND url_key < ?1 || '0'
+	OR url_key >= ?1 || '?' AND url_key < ?1 || '@')`;
+
 /** Whether anyone at a host asked us to stay away. A second look could end up on their page. */
 export async function askedToLeave(db: D1Database, host: string): Promise<boolean> {
 	const found = await db
-		.prepare(
-			// The three ranges cover everything at the host, and let the search use the primary key.
-			`SELECT 1 FROM removals WHERE status <> 'rejected' AND (url_key = ?1
-				OR url_key >= ?1 || '/' AND url_key < ?1 || '0'
-				OR url_key >= ?1 || '?' AND url_key < ?1 || '@')`,
-		)
+		.prepare(`SELECT 1 FROM removals WHERE status <> 'rejected' AND ${isAtHost}`)
 		.bind(host)
 		.first();
 	return found !== null;
@@ -33,8 +33,10 @@ export async function askedToLeave(db: D1Database, host: string): Promise<boolea
 export async function hasRefused(db: D1Database, host: string, leadId: number): Promise<boolean> {
 	const found = await db
 		.prepare(
-			`SELECT 1 FROM looks JOIN candidates ON candidates.id = candidate_id
-			WHERE reason = 'refused' AND candidate_id <> ?2 AND ${hostOf("url_key")} = ?1`,
+			// It starts from the site's own leads. This runs for every page the crawler opens, so it
+			// may not go through every site that ever refused.
+			`SELECT 1 FROM candidates CROSS JOIN looks ON looks.candidate_id = candidates.id
+			WHERE reason = 'refused' AND candidates.id <> ?2 AND ${isAtHost} LIMIT 1`,
 		)
 		.bind(host, leadId)
 		.first();

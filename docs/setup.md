@@ -464,7 +464,7 @@ What each decision does:
 - What you joined is in a table of its own under **Decisions**, where you can undo it. The find then waits again, or the listing comes back with its own page and history, and the other one loses only what it gained. If that other one was merged later on, undo that first.
 - The badge of a merged listing keeps working on other sites, and shows the word of the other one within a day.
 - Reports are deleted when you handle them, and undoing can't bring them back.
-- To change what an approved listing says, such as after a report, choose **Edit** beside its approval under **Decisions**. It stays on the site while you do. Afterwards, close the report. A detail that you empty stays empty. Edits aren't in the list of decisions, and **Undo** doesn't take them back.
+- To change what an approved listing says, choose **Edit** beside its approval under **Decisions**, or **Edit listing** beside a report about it. It stays on the site while you do. Editing doesn't close the report, so do that afterwards. A listing that was added in the console has no approval, so neither button is there. A detail that you empty stays empty. Edits aren't in the list of decisions, and **Undo** doesn't take them back.
 - **Approve and crawl** also adds the listing to [`checks`](#the-crawler), so the crawler takes its first reading when it next plans a day. A plain **Approve** means that the crawler can't open the find, because its site refused before or it is on a platform that is never opened. Undoing an approval deletes the row.
 - A listing that was approved before this was added, or in the console, may have no row. Its page says "No readings yet." until you add one:
 

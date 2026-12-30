@@ -39,6 +39,7 @@ export const notices = {
 	"recommended-in-part":
 		"Approved, except for some that changed or were decided after you opened the page.",
 	edited: "Saved. The listing says this now.",
+	"edited-report": "Saved. The listing says this now. If that settles the report, close it.",
 	parked: "Parked. It is saved as a single-game community and not shown.",
 	rejected: "Rejected.",
 	undone: "Undone. A find waits for a decision again, and a listing is as it was.",
@@ -736,6 +737,14 @@ export function findAddress(
 	return `/review/finds/${handle}${from}`;
 }
 
+/** The pages that lead to the form for an approved listing. It goes back to the same one. */
+export type EditedFrom = Extract<Tab, "/review/decisions" | "/review/reports">;
+
+/** The form for an approved listing, which has the address of its find. */
+export function editAddress(find: Pick<Find, "id" | "url_key">, from: EditedFrom): string {
+	return `${findAddress(find)}${from === "/review/reports" ? "?from=reports" : ""}`;
+}
+
 /** The fields for what a listing says, which are the same before and after it is approved. */
 function detailFields(
 	tags: Array<TagName>,
@@ -857,13 +866,14 @@ export function editPage(
 	listing: { id: number; slug: string | null },
 	tags: Array<TagName>,
 	waiting: Waiting,
+	from: EditedFrom,
 	typed: TypedDetails = find.details,
 	problems: Problems = {},
 	legal: Legal = find,
 	legalProblems: LegalProblems = {},
 ): string {
 	return shell({
-		tab: "/review/decisions",
+		tab: from,
 		title: "Edit listing",
 		lead: html`This changes what the listing says. Its approval, the address of its page and its
 		numbers stay. A summary that Gangseer wrote is removed when you change what it is based on, and
@@ -877,11 +887,11 @@ export function editPage(
 			${find.url === null ? html`<p>No address, known only by name</p>` : html`<p>${outside(find.url)}</p>`}
 			<p><a href="${communityAddress(listing.slug ?? listing.id)}">See its page here</a></p>
 			${legalPanel(find, true)}
-			<form class="form" method="post" action="${findAddress(find)}#find">
+			<form class="form" method="post" action="${editAddress(find, from)}#find">
 				${detailFields(tags, typed, problems, legal, legalProblems)}
 				<div class="review-actions">
 					<button class="button main-button" name="decision" value="edited">Save changes</button>
-					<a class="button" href="/review/decisions">Cancel</a>
+					<a class="button" href="${from}">Cancel</a>
 				</div>
 			</form>
 		</section>`,
@@ -897,9 +907,9 @@ export function reportsPage(
 	return shell({
 		tab: "/review/reports",
 		title: "Reports",
-		lead: html`${howMany(waiting.reports, "report", "reports")} Nothing changes until you decide.
-			Both buttons delete the report and its note for good. To correct a listing, choose Edit beside
-			its approval under <a href="/review/decisions">Decisions</a>, then close the report. ${delay}`,
+		lead: html`${howMany(waiting.reports, "report", "reports")} Nothing changes until you decide. To
+		correct a listing, choose Edit listing, then close the report. Taking a listing down and closing
+		a report both delete the report and its note for good. ${delay}`,
 		waiting,
 		notice,
 		moreFonts: anyNeedMoreFonts(reports.flatMap(({ name, note }) => [name, note])),
@@ -937,6 +947,14 @@ export function reportsPage(
 							}
 							<form class="review-actions" method="post" action="/review/reports">
 								<input type="hidden" name="report" value="${report.id}" />
+								${
+									report.find_id !== null &&
+									html`<a
+										class="button"
+										href="${editAddress({ id: report.find_id, url_key: report.find_key }, "/review/reports")}"
+										>Edit listing${what}</a
+									>`
+								}
 								${
 									report.url !== null &&
 									html`<button class="button" name="decision" value="take-down">

@@ -122,6 +122,9 @@ export interface WaitingReport {
 	language: string | null;
 	url: string | null;
 	status: string;
+	/** The find that it was approved from, whose page edits it. Empty when it can't be edited. */
+	find_id: number | null;
+	find_key: string | null;
 }
 
 export interface Made {
@@ -445,8 +448,14 @@ export async function oneFind(db: D1Database, id: number): Promise<Find | undefi
 export async function waitingReports(db: D1Database, page: number): Promise<Array<WaitingReport>> {
 	const { results } = await db
 		.prepare(
-			`SELECT reports.id, problem, note, reported_at, community_id, slug, name, language, url, status
-			FROM reports JOIN communities ON communities.id = community_id
+			`SELECT reports.id, problem, note, reported_at, reports.community_id, listing.slug,
+				listing.name, listing.language, listing.url, listing.status,
+				approved.id AS find_id, approved.url_key AS find_key
+			FROM reports JOIN communities AS listing ON listing.id = reports.community_id
+			LEFT JOIN candidates AS approved ON approved.id = (
+				SELECT find.id FROM candidates AS find
+				WHERE find.community_id = listing.id AND ${isEditable} ORDER BY find.id LIMIT 1
+			)
 			ORDER BY reports.id LIMIT ? OFFSET ?`,
 		)
 		.bind(pageSize, (page - 1) * pageSize)

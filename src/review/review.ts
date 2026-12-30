@@ -29,7 +29,7 @@ import {
 import type { Search } from "./join-page.ts";
 import { joinPage, listingsPage, longestSearch } from "./join-page.ts";
 import { canVisit, hasEvidence, obstacle } from "./obstacle.ts";
-import type { Notice, Origin } from "./pages.ts";
+import type { EditedFrom, Notice, Origin } from "./pages.ts";
 import {
 	decisionsPage,
 	editPage,
@@ -143,16 +143,26 @@ function readOrigin(url: URL, tags: Array<TagName>): Origin | undefined {
 	return tag && { ...tag, page: wholeNumber(url.searchParams.get("finds")) ?? 1 };
 }
 
+/** The page that the form for an approved listing was opened from. */
+function readEditedFrom(url: URL): EditedFrom {
+	return url.searchParams.get("from") === "reports" ? "/review/reports" : "/review/decisions";
+}
+
 /** Saves what was typed about a listing that was approved. */
-async function editListing(env: ReviewEnv, id: number, values: URLSearchParams): Promise<Response> {
-	const back = "/review/decisions";
+async function editListing(
+	url: URL,
+	env: ReviewEnv,
+	id: number,
+	values: URLSearchParams,
+): Promise<Response> {
+	const back = readEditedFrom(url);
 	const tags = await findTagNames(env.DB);
 	const typed = readDetails(values);
 	const { details, problems } = checkDetails(typed, tags);
 	const asked = readTypedLegal(values);
 	if (details !== undefined && Object.keys(asked?.problems ?? {}).length === 0) {
 		return (await edit(env.DB, id, details, asked?.legal))
-			? goToNotice(back, "edited")
+			? goToNotice(back, back === "/review/reports" ? "edited-report" : "edited")
 			: tooLate(back);
 	}
 	const [find, listing, waiting] = await Promise.all([
@@ -164,7 +174,17 @@ async function editListing(env: ReviewEnv, id: number, values: URLSearchParams):
 		? tooLate(back)
 		: answer(
 				422,
-				editPage(find, listing, tags, waiting, typed, problems, asked?.legal, asked?.problems),
+				editPage(
+					find,
+					listing,
+					tags,
+					waiting,
+					back,
+					typed,
+					problems,
+					asked?.legal,
+					asked?.problems,
+				),
 			);
 }
 
@@ -175,7 +195,7 @@ async function decideFind(
 	values: URLSearchParams,
 ): Promise<Response> {
 	if (values.get("decision") === "edited") {
-		return editListing(env, id, values);
+		return editListing(url, env, id, values);
 	}
 	// A button with a reason rejects by itself, so there is no other decision beside it.
 	const typedReason = values.get("reason");
@@ -473,7 +493,7 @@ async function show(url: URL, env: ReviewEnv): Promise<Response> {
 			200,
 			listing === undefined
 				? findPage(find, tags, waiting, readOrigin(url, tags))
-				: editPage(find, listing, tags, waiting),
+				: editPage(find, listing, tags, waiting, readEditedFrom(url)),
 		);
 	}
 	const word = tagPath.exec(url.pathname)?.[1];

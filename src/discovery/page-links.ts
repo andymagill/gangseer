@@ -240,6 +240,49 @@ function isEveryday(text: string): boolean {
 		.every((word) => word === "" || /^\d+$/.test(word) || everydayWords.has(word));
 }
 
+const ourWords = new Set(
+	"our unser unsere unserem unseren notre nuestro nosso nostro nasz наш".split(" "),
+);
+const placeWords = new Set(
+	`discord telegram whatsapp line kakaotalk reddit subreddit sub steam facebook group server chat channel
+	gruppe groupe grupo gruppo serveur servidor serwer canale сервер чат группа канал`.split(/\s+/),
+);
+/** Words of an invitation that say nothing about who it is from. */
+const invitingWords = new Set(
+	`and or for more your you we all every everyone hang out stay up date get meet find follow connect
+	discuss share play games gaming gamers players fans new news latest updates events help questions
+	today free fun`.split(/\s+/),
+);
+/** Words for somebody else's group, such as "our friends' Discord". */
+const othersWords = /^(their|partner|affiliat|friend|freund|ami(s|gos?)?$|sponsor)/;
+
+/**
+ * Whether a link calls a place its own and names nobody, such as "Join our Discord and hang out with
+ * us". A word that isn't known could be a name, unless it is written small where others aren't.
+ */
+function isOwnInvitation(text: string): boolean {
+	const words = plain(text).split(" ");
+	const saysOur = words.some((word, index) => {
+		const next = words.slice(index + 1, index + 4);
+		const place = next.findIndex((other) => placeWords.has(other));
+		return (
+			ourWords.has(word) && place !== -1 && next.slice(0, place).every((other) => isEveryday(other))
+		);
+	});
+	const isMixed = /\p{Lu}/u.test(text) && /\p{Ll}/u.test(text);
+	const small = new Set(
+		plain((text.match(/(?<![\p{L}\p{N}])\p{Ll}+(?![\p{L}\p{N}])/gu) ?? []).join(" ")).split(" "),
+	);
+	return (
+		saysOur &&
+		words.every(
+			(word) =>
+				!othersWords.test(word) &&
+				(isEveryday(word) || invitingWords.has(word) || (isMixed && small.has(word))),
+		)
+	);
+}
+
 const isDistinct = (word: string): boolean => !everydayWords.has(word);
 
 /**
@@ -375,7 +418,7 @@ function sortPlatform(
 			group.texts.some((text) => namesOnly(text, names)) ||
 			// On a shared site, a member can post a link to another group with the same name.
 			(!isOnSharedSite && addressNamesOnly(url, names)),
-		isNameless: group.texts.every((text) => isEveryday(text)),
+		isNameless: group.texts.every((text) => isEveryday(text) || isOwnInvitation(text)),
 	}));
 	const named = all.filter(({ isNamed }) => isNamed);
 	const nameless = all.filter(({ isNamed, isNameless }) => isNameless && !isNamed);

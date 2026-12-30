@@ -94,3 +94,28 @@ it("changes nothing the second time, and says so when it fails", async () => {
 	await nameAfterGroups(db);
 	expect(error).toHaveBeenCalledOnce();
 });
+
+it("gives listings that were shortened to one word their ending back", async () => {
+	const migration = inject("migrations").find(({ name }) => name === "0041_one_word_names.sql");
+	await run(`UPDATE communities SET name = CASE id
+		WHEN 1 THEN 'Tin Lantern' WHEN 3 THEN 'Pewter' WHEN 6 THEN 'Iron' WHEN 9 THEN 'Lantern' END
+		WHERE id IN (1, 3, 6, 9)`);
+	await run(`INSERT INTO candidates (id, url, url_key, name, source_id, decision, decided_at) VALUES
+		(11, 'https://tin.example/', 'tin.example', 'Tin Lantern Forums', 1, 'approved', 5),
+		(13, 'https://pewter.example/', 'pewter.example', 'Pewter Forum', 1, 'approved', 5),
+		(16, 'https://iron.example/', 'iron.example', 'Iron Bell', 1, 'approved', 5),
+		(19, 'https://lantern.example/', 'lantern.example', 'Lantern forums', 1, 'approved', 5)`);
+	expect(migration?.queries).toHaveLength(1);
+	await run(migration?.queries[0] ?? "");
+	await nameAfterGroups(db);
+	const { results } = await db
+		.prepare("SELECT name FROM communities WHERE id IN (1, 3, 6, 9) ORDER BY id")
+		.all<{ name: string }>();
+	// The reviewer typed the second one, and the third was never named after a forum.
+	expect(results.map(({ name }) => name)).toEqual([
+		"Tin Lantern",
+		"Pewter",
+		"Iron",
+		"Lantern forums",
+	]);
+});

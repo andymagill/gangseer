@@ -16,9 +16,9 @@ const mayEndInPlace = (name: string): string =>
 
 /**
  * Names listings and waiting finds after their group, such as "Tin Lantern" for "Tin Lantern
- * Forums" or "Tin Lantern Discord", as new finds are named. A listing whose approval was undone counts too, and so does a
- * waiting find, because approving it again takes the name of the find. It runs once a day, so
- * one that fails is only late. The address of a page stays the same.
+ * Forums" or "Tin Lantern Discord", as new finds are named. A listing whose approval was undone
+ * counts too, and so does a waiting find, because approving it again takes the name of the find. It
+ * runs once a day, so one that fails is only late. The address of a page stays the same.
  */
 export async function nameAfterGroups(db: D1Database): Promise<void> {
 	try {

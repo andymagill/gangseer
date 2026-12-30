@@ -40,14 +40,18 @@ beforeEach(async () => {
 		(4, 'https://brass.example/', 'brass.example', 'The Forums', 'measured', 'listed', NULL),
 		(5, 'https://fog.example/', 'fog.example', 'Foggy Compass Forum', 'measured', 'listed', NULL),
 		(6, 'https://iron.example/', 'iron.example', 'Iron Bell', 'measured', 'listed', NULL),
-		(7, 'https://shade.example/', 'shade.example', 'Lamp Shade BBS', 'measured', 'listed', NULL)`);
+		(7, 'https://shade.example/', 'shade.example', 'Lamp Shade BBS', 'measured', 'listed', NULL),
+		(8, 'https://discord.gg/kettle', 'discord.gg/kettle', 'Tin Kettle: Discord', 'measured', 'listed', NULL),
+		(9, 'https://lantern.example/', 'lantern.example', 'Lantern Forums', 'measured', 'listed', NULL)`);
 	// The reviewer typed one name, and another came from a source that may not be displayed.
 	await run(`INSERT INTO detail_sources (community_id, detail, source_id) VALUES
 		(3, 'name', 2), (5, 'name', 3)`);
 	await run(`INSERT INTO candidates (id, url, url_key, name, source_id, decision, decided_at) VALUES
 		(1, 'https://lamp.example/', 'lamp.example', 'Lamp Post Forums', 1, 'pending', NULL),
 		(2, 'https://spoon.example/', 'spoon.example', 'Spoon Forums', 1, 'rejected', 5),
-		(3, 'https://bell.example/', 'bell.example', NULL, 1, 'pending', NULL)`);
+		(3, 'https://bell.example/', 'bell.example', NULL, 1, 'pending', NULL),
+		(4, 'https://discord.gg/post', 'discord.gg/post', 'Lamp Post (DISCORD Server)', 1, 'pending', NULL),
+		(5, 'https://discord.gg/town', 'discord.gg/town', 'Springfield: Discord', 1, 'pending', NULL)`);
 });
 
 it("names listings and waiting finds after their group, unless the reviewer typed the name", async () => {
@@ -60,8 +64,16 @@ it("names listings and waiting finds after their group, unless the reviewer type
 		"Foggy Compass",
 		"Iron Bell",
 		"Lamp Shade",
+		"Tin Kettle",
+		"Lantern Forums",
 	]);
-	expect(await names("candidates")).toEqual(["Lamp Post", "Spoon Forums", null]);
+	expect(await names("candidates")).toEqual([
+		"Lamp Post",
+		"Spoon Forums",
+		null,
+		"Lamp Post",
+		"Springfield: Discord",
+	]);
 	// The address of a page stays, and a new one has the shorter name.
 	await giveSlugs(db);
 	const { results } = await db

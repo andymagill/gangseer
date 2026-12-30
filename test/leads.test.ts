@@ -43,17 +43,25 @@ describe("saving leads", () => {
 		});
 	});
 
-	it("names a find after its group, not its forum", async () => {
+	it("names a find after its group, not one of its places", async () => {
 		const leads = [
 			{ url: "https://tin.example/", name: "Tin Lantern Forums", sourceId: 1 },
 			{ url: "https://copper.example/", name: "The Forums", sourceId: 1 },
 			{ url: "https://pewter.example/", sourceId: 1 },
+			{ url: "https://discord.gg/kettle", name: "Tin Kettle: Discord", sourceId: 1 },
+			{ url: "https://discord.gg/town", name: "Springfield: Discord", sourceId: 1 },
 		];
-		expect(await saveLeads(db, leads, now)).toBe(3);
+		expect(await saveLeads(db, leads, now)).toBe(5);
 		const { results } = await db
 			.prepare("SELECT name FROM candidates ORDER BY url_key")
 			.all<{ name: string | null }>();
-		expect(results.map(({ name }) => name)).toEqual(["The Forums", null, "Tin Lantern"]);
+		expect(results.map(({ name }) => name)).toEqual([
+			"The Forums",
+			"Tin Kettle",
+			"Springfield: Discord",
+			null,
+			"Tin Lantern",
+		]);
 	});
 
 	it("leaves out the places of a listing, until its approval is undone", async () => {

@@ -1,6 +1,6 @@
 import { addressKey, isPublicAddress, siteOf } from "../address.ts";
 import type { Page } from "../crawler/fetch.ts";
-import { decodeEntities, plain } from "../sorting/text.ts";
+import { decodeEntities, hasJoinedWords, plain } from "../sorting/text.ts";
 import { isNoCommunity, platformGroup, sharedFolder } from "./platforms.ts";
 
 /** A link as it is on the page. Its text is only for finding out what it leads to. */
@@ -302,33 +302,68 @@ export function shortNames(community: string): Array<string> {
 const forumWords = "forum forums board boards bbs foren foro foros foorumi форум форумы".split(" ");
 /** The same in scripts without spaces, which can follow the name right away. */
 const joinedForumWords = "フォーラム 掲示板 포럼 게시판 论坛 論壇 讨论区 討論區".split(" ");
+/** The same for a group on a platform. LINE is missing, because "line" ends other names too. */
+const platformWords =
+	"discord telegram whatsapp kakaotalk reddit subreddit facebook дискорд телеграм".split(" ");
+/** What can follow the name of a platform, such as in "Facebook Group". */
+const platformPlaces =
+	"group server chat channel community sub page gruppe groupe grupo gruppo serveur servidor canale"
+		.split(" ")
+		.join("|");
 
-const forumAtEnd = new RegExp(
-	`[\\s\\p{Pd}|:·•]+(?:(?:discussion|message|bulletin)\\s+)?(?:${forumWords.join("|")})$` +
+const placeAtEnd = [
+	`(?:(?:discussion|message|bulletin)\\s+)?(?:${forumWords.join("|")})`,
+	`(?:official\\s+|on\\s+)?(?:${platformWords.join("|")})(?:[\\s\\p{Pd}]+(?:${platformPlaces}))?`,
+	// Not "Steam" alone, which ends other names too.
+	`(?:official\\s+)?steam[\\s\\p{Pd}]+(?:${platformPlaces})`,
+].join("|");
+const placeEnding = new RegExp(
+	`[\\s\\p{Pd}|:·•]+(?:${placeAtEnd})$` +
+		`|\\s*\\((?:${placeAtEnd})\\)$` +
 		`|(?<=\\S)\\s*(?:${joinedForumWords.join("|")})$`,
 	"iu",
 );
 
 /**
- * Endings for SQL to look for with LIKE, which may also match names without a shorter one. LIKE
- * ignores case in A to Z only.
+ * Words for SQL to look for with LIKE, one of which is in every name that has a shorter one. Other
+ * names have them too. LIKE ignores case in A to Z only.
  */
-export const forumEndings = [
-	...forumWords.flatMap((word) => [
-		word,
-		word.toUpperCase(),
-		word.replace(/^./u, (letter) => letter.toUpperCase()),
-	]),
-	...joinedForumWords,
-];
+export const placeWordsInNames = [...forumWords, ...joinedForumWords, ...platformWords, "steam"]
+	.filter((word, _, all) => !all.some((other) => other !== word && word.includes(other)))
+	.flatMap((word) =>
+		word === word.toUpperCase() || /^[a-z]+$/.test(word)
+			? word
+			: [word, word.toUpperCase(), word.replace(/^./u, (letter) => letter.toUpperCase())],
+	);
+
+/** With fewer words, a name can be only a town, such as "Springfield" for "Springfield: Discord". */
+const fewestWords = 2;
+
+function hasEnoughWords(name: string): boolean {
+	return (
+		// Such as Japanese, where a name of many words has no spaces.
+		hasJoinedWords(name) ||
+		name.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length >= fewestWords
+	);
+}
 
 /**
- * The name of a group, for a listing that is named after its forum, such as "Tin Lantern" for "Tin
- * Lantern Forums". Undefined when the name says no such thing, or nothing else.
+ * The name of a group, for a listing that is named after one of its places, such as "Tin Lantern"
+ * for "Tin Lantern Forums" or "Tin Lantern: Discord". Undefined when the name says no such thing, or
+ * when too little would be left.
  */
 export function groupName(name: string): string | undefined {
-	const shorter = name.replace(forumAtEnd, "").trim();
-	return shorter === name.trim() || isEveryday(shorter) ? undefined : shorter;
+	let shortest: string | undefined;
+	let shorter = name.trim();
+	// Such as "Tin Lantern Forum Discord", which has two.
+	while (placeEnding.test(shorter)) {
+		shorter = shorter.replace(placeEnding, "").trim();
+		if (isEveryday(shorter) || !hasEnoughWords(shorter)) {
+			break;
+		}
+		shortest = shorter;
+	}
+	return shortest;
 }
 
 /** Whether a link has one of these names and no other, such as "The Tin Lantern Discord". */

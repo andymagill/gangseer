@@ -398,14 +398,22 @@ describe("sorting links", () => {
 		expect(hasWholeSite(new URL("https://tin.example/lantern/"))).toBe(false);
 	});
 
-	it("knows a shorter name for a group that is named after its forum", () => {
+	it("knows a shorter name for a group that is named after one of its places", () => {
 		expect(groupName("Tin Lantern Forums")).toBe("Tin Lantern");
 		expect(groupName("Tin Lantern - Forum")).toBe("Tin Lantern");
 		expect(groupName("Tin Lantern | Message Boards")).toBe("Tin Lantern");
 		expect(groupName("Tin Lantern 4 BBS")).toBe("Tin Lantern 4");
-		expect(groupName("Blechlaterne Foren")).toBe("Blechlaterne");
+		expect(groupName("Rote Blechlaterne Foren")).toBe("Rote Blechlaterne");
 		expect(groupName("Жестяной фонарь Форум")).toBe("Жестяной фонарь");
 		expect(groupName("ブリキの灯籠フォーラム")).toBe("ブリキの灯籠");
+		expect(groupName("Tin Lantern (Forum)")).toBe("Tin Lantern");
+		expect(groupName("Tin Lantern: Discord")).toBe("Tin Lantern");
+		expect(groupName("Tin Lantern (Facebook Group)")).toBe("Tin Lantern");
+		expect(groupName("Tin Lantern Official Discord-Server")).toBe("Tin Lantern");
+		expect(groupName("Tin Lantern on Reddit")).toBe("Tin Lantern");
+		expect(groupName("Tin Lantern Steam Group")).toBe("Tin Lantern");
+		expect(groupName("Tin Lantern Forum Discord")).toBe("Tin Lantern");
+		expect(groupName("ブリキの灯籠 Discord")).toBe("ブリキの灯籠");
 		// Nothing to leave out, or nothing left that says whose it is.
 		for (const name of [
 			"Tin Lantern",
@@ -413,6 +421,16 @@ describe("sorting links", () => {
 			"Tinforums",
 			"The Forums",
 			"2001 Forum",
+			"Join our Reddit Sub",
+			// One word alone may be a town, or a company with a forum.
+			"Lantern Forums",
+			"Lantern: Discord",
+			"Lantern & Discord",
+			// These words are part of the name.
+			"Tin Lantern Group",
+			"Tin Lantern Gaming",
+			"Discord Lantern Day",
+			"Tin Lantern Full Steam",
 		]) {
 			expect(groupName(name)).toBeUndefined();
 		}

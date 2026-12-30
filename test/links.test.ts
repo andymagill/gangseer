@@ -259,6 +259,15 @@ describe("sorting links", () => {
 		["Unser Discord-Server", true],
 		["公式Discord", true],
 		["The Tin Lantern Discord", true],
+		["Join Our Discord Come hang out with us and stay up to date! Join Server", true],
+		["Chat about lamps on our official Discord server", true],
+		["JOIN OUR DISCORD AND HANG OUT", true],
+		["Join our Discord, hosted by Marmor Parade", false],
+		["join our discord with marmor parade", false],
+		["Our friends have a Discord", false],
+		["Join our partner Discord", false],
+		["Come hang out and stay up to date", false],
+		["Our lamp club has a Discord", false],
 		["Pixel Tin Lantern Fans", false],
 		["Marmor Parade", false],
 	])("knows its own chat by the text of the link: %s", async (text, isOwn) => {
@@ -313,6 +322,16 @@ describe("sorting links", () => {
 	it("knows a sub on Reddit by the text of the link", async () => {
 		const link = page('<a href="https://www.reddit.com/r/lamps">Join our Reddit Sub</a>');
 		expect((await sorted(link)).own).toMatchObject([{ url: "https://www.reddit.com/r/lamps" }]);
+	});
+
+	it("doesn't take an invitation to our chat for its own when there are two", async () => {
+		const links = ["one", "two"].map(
+			(code) => `<a href="https://discord.gg/${code}">Join our Discord and hang out</a>`,
+		);
+		expect(await sorted(page(...links))).toMatchObject({ own: [], groups: [] });
+		// On a site that many share, a member can have written it.
+		const [first = ""] = links;
+		expect((await sorted(page(first), "https://lemmy.example/c/lantern")).own).toEqual([]);
 	});
 
 	it("doesn't guess which of several chats is its own", async () => {

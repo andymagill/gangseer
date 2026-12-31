@@ -55,7 +55,6 @@ const platforms: Record<string, string> = {
 	nintendo: "Nintendo",
 	pc: "PC",
 	playstation: "PlayStation",
-	tabletop: "the tabletop",
 	xbox: "Xbox",
 };
 

@@ -388,7 +388,7 @@ describe("a summary", () => {
 		expect(summary.length).toBeLessThanOrEqual(300);
 		expect(summary).toContain("Games there include Kettle");
 		expect(composeSummary({ ...facts, games: ["x".repeat(500)] })).not.toContain("Games");
-		const tags = `arcade browser handheld home-computer linux nintendo pc playstation tabletop xbox
+		const tags = `arcade browser handheld home-computer linux nintendo pc playstation xbox
 			fighting horror idle interactive-fiction mmo racing roguelike role-playing shooter simulation
 			strategy visual-novel`.split(/\s+/);
 		const crowded =

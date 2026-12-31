@@ -151,7 +151,7 @@ SELECT column1, 'https://' || column2, column2, column3, column4, column5, 'mult
 FROM (VALUES
 	(20001, 'chat.midnight-browser.example', 'Midnight Browser Club', 'Weekly browser-game races.', 'web-games', 'en', NULL),
 	(20002, NULL, 'Oficina do Fliperama', 'Arcade repairs, one cabinet at a time.', 'retro', 'pt-BR', 'BR'),
-	(20003, 'paper-and-dice.example', '紙とサイコロ', '紙とペンで遊ぶ人たちの集まり。', 'genre', 'ja', 'JP'),
+	(20003, 'pixel-and-tea.example', 'ドットとお茶', '懐かしいゲームを語る人たちの集まり。', 'genre', 'ja', 'JP'),
 	(20004, NULL, 'The Extraordinarily Long-Winded Lantern Society', NULL, NULL, NULL, NULL)
 );
 WITH RECURSIVE numbers (n) AS (SELECT 5 UNION ALL SELECT n + 1 FROM numbers WHERE n < 60)

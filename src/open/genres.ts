@@ -42,7 +42,7 @@ const genres = [
 	{
 		tag: "role-playing",
 		name: "Role-playing games",
-		text: "Characters, choices and long stories. The word covers computer games, tabletop games and stories written together post by post, so find out which one a community means. Builds, lore and mods are common topics. Places for written role-play usually ask you to read their setting and rules first.",
+		text: "Characters, choices and long stories. The word covers both computer games and stories written together post by post, so find out which one a community means. Builds, lore and mods are common topics. Places for written role-play usually ask you to read their setting and rules first.",
 	},
 	{
 		tag: "shooter",

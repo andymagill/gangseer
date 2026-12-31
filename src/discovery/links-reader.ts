@@ -1,3 +1,4 @@
+import { addressKey } from "../address.ts";
 import { decodeEntities } from "../sorting/text.ts";
 import type { FoundLead, Reader } from "./reader.ts";
 import { fillAddress, leadsTo } from "./reader.ts";
@@ -66,15 +67,19 @@ export const linksReader: Reader = {
 			.arrayBuffer();
 		const leads = found.map(({ url, text, heading: above }): FoundLead => ({
 			url,
-			name: nameUnder(decodeEntities(above?.text ?? "").trim(), decodeEntities(text).trim()),
+			name: nameUnder(decodeEntities(above?.text ?? "").trim(), decodeEntities(text).trim(), url),
 		}));
 		return { leads, next };
 	},
 };
 
-/** Such as "Springfield: Discord". A heading says enough for a link that only shows its address. */
-function nameUnder(heading: string, text: string): string {
-	if (heading === "" || heading.includes(text) || URL.canParse(text)) {
+/**
+ * Such as "Springfield: Discord". A heading says enough for a link that only shows its address, also
+ * when that is written without "https://".
+ */
+function nameUnder(heading: string, text: string, url: string): string {
+	const isAddress = URL.canParse(text) || addressKey(text) === addressKey(url);
+	if (heading === "" || heading.includes(text) || isAddress) {
 		return heading || text;
 	}
 	return `${heading.replace(/:$/, "")}: ${text}`;

@@ -620,7 +620,10 @@ describe("a reader", () => {
 			<h2>Tin &amp; Bay:</h2><a href="https://tin.example/">Chat</a>
 			<h3>Copper</h3><a href="https://copper.example/">https://copper.example/</a>
 			<h3>Pewter Players (chat)</h3><a href="https://pewter.example/">Pewter Players</a>
-			<h3><a href="https://zinc.example/">Zinc</a></h3>`);
+			<h3><a href="https://zinc.example/">Zinc</a></h3>
+			<h3>Brass Band</h3>
+			<a href="https://facebook.com/groups/12345/">www.facebook.com/groups/12345</a>
+			<h3>Steel Street</h3><a href="https://discord.gg/steel"><img src="chat.png"></a>`);
 		await crawl();
 		expect((await finds()).map((find) => find["name"])).toEqual([
 			"Lead",
@@ -628,6 +631,8 @@ describe("a reader", () => {
 			"Copper",
 			"Pewter Players (chat)",
 			"Zinc",
+			"Brass Band",
+			"Steel Street",
 		]);
 	});
 

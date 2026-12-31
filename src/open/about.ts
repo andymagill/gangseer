@@ -30,12 +30,13 @@ export function aboutPage(): string {
 			</p>
 			<h2>What belongs in the list</h2>
 			<p>
-				A community belongs here when it covers more than one game. It can be about a genre, an old
-				console, a language, a place or a way of playing. Its size doesn't matter, and neither does
-				its country. A series counts as one game.
+				A community belongs here when it covers more than one video game. It can be about a genre,
+				an old console, a language, a place or a way of playing. Its size doesn't matter, and
+				neither does its country. A series counts as one game.
 			</p>
 			<p>
-				For now, we leave out communities about a single game. The
+				We leave out groups for board games and other tabletop games and, for now, communities about
+				a single game. The
 				<a href="/types">types of community</a> page describes each kind.
 			</p>
 			<h2>What we don't collect</h2>

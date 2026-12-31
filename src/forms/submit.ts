@@ -64,8 +64,9 @@ export function submitPage(
 					address is enough, also when the community is your own.
 				</li>
 				<li>
-					We list communities that cover several games, in any language and of any size. For now, we
-					leave out communities about a single game.
+					We list communities that cover several video games, in any language and of any size. We
+					leave out groups for board games and other tabletop games and, for now, communities about
+					a single game.
 				</li>
 				<li>We keep the address and name of the community. We don't ask who you are.</li>
 			</ul>

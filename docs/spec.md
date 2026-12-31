@@ -31,6 +31,8 @@ A community is a place where players communicate with each other, such as a foru
 
 The first release lists communities that span several games. Any size, country or language qualifies.
 
+Gangseer is for people who play video games. Groups for board games, card games, miniatures or pen-and-paper role-playing are left out, also when they meet online. A community that is mostly about video games stays, even if it has a corner for the others.
+
 | Type | Meaning |
 | --- | --- |
 | Retro and preservation | Older games and systems |
@@ -272,7 +274,7 @@ The reviewer decides about finds and reports at `/review`. There are no accounts
 - Below them, any other finds that are recommended for approval come first, then other prepared ones. Among each, those that several approved communities link to lead, then the oldest. Each shows who links to it and when that was last seen.
 - A find with an address becomes a measured listing. One that the crawler can't open can become a second-hand listing instead, if an approved community links to it. One known only by name is always second-hand, and needs a mention by another community.
 - What an approved listing says can be edited from its row on the page with decisions, or from a report about it, without undoing the approval. The listing stays on the site, with its address, numbers and visits by the crawler. What changed is then the reviewer's, so nothing overwrites it. An edit is not a decision and isn't recorded as one.
-- The button to reject opens a few fixed reasons, and picking one rejects the find: not about games, a shop or company, a sponsor, a mirror, too quiet, one game only, a duplicate, or other. The last choice is for no reason, because one is never needed, and approving several finds at once doesn't ask for any. It is never free text, so no personal details end up in it. When the system rejects a find by itself, that has a reason of its own.
+- The button to reject opens a few fixed reasons, and picking one rejects the find: not about games, tabletop or board games, a shop or company, a sponsor, a mirror, too quiet, one game only, a duplicate, or other. The last choice is for no reason, because one is never needed, and approving several finds at once doesn't ask for any. It is never free text, so no personal details end up in it. When the system rejects a find by itself, that has a reason of its own.
 - The reason stands beside the decision. It stays there when the decision is undone, and rejecting the find again without a reason keeps the one that the reviewer gave before. The page about the crawler counts the reasons for each source and each search, so that a weak one shows what goes wrong. Undone decisions don't count.
 - Decisions are recorded with their date and can be undone. An undone approval keeps its row, so its address and history survive.
 - The page with decisions counts how often the reviewer agreed with the suggestions, so that their accuracy is known. Undone decisions and rejected finds don't count.

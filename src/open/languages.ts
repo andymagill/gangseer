@@ -46,7 +46,7 @@ const languages: Array<Language> = [
 	{
 		code: "fr",
 		name: "French",
-		text: "French connects players in France, Belgium, Switzerland, Canada and much of Africa, so evenings fall at different hours. Jeu de rôle can mean a computer game, a tabletop game or a story written together on a forum. Greet people before you ask a question, because leaving that out can seem rude.",
+		text: "French connects players in France, Belgium, Switzerland, Canada and much of Africa, so evenings fall at different hours. Jeu de rôle can mean a computer game or a story written together on a forum. Greet people before you ask a question, because leaving that out can seem rude.",
 		words: [
 			["jeux vidéo", "video games"],
 			["entraide", "helping each other"],
@@ -56,7 +56,7 @@ const languages: Array<Language> = [
 	{
 		code: "de",
 		name: "German",
-		text: "German is used in Germany, Austria and Switzerland, among other places. Most German sites say who runs them on a page called Impressum, which is a handy way to see who is behind a forum. The word Spiele covers board games as well as video games, so check which one a group means.",
+		text: "German is used in Germany, Austria and Switzerland, among other places. Most German sites say who runs them on a page called Impressum, which is a handy way to see who is behind a forum. The word Spiele means games of any kind, so look for Videospiele or Computerspiele to be sure.",
 		words: [
 			["Spieleforum", "games forum"],
 			["Mitspieler gesucht", "looking for players"],

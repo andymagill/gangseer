@@ -1,6 +1,7 @@
 /** Why the reviewer rejects a find, by the word in `decisions`, with what its button says. */
 export const givenReasons = {
 	"not-games": "Not about games",
+	tabletop: "Tabletop or board games",
 	shop: "Shop or company",
 	sponsor: "Sponsor",
 	mirror: "Mirror",

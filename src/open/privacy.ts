@@ -10,7 +10,7 @@ export function privacyPage(): string {
 		description: "What Gangseer keeps when you visit, suggest a community or report a listing.",
 		content: html`<article class="panel prose">
 			<h1>Privacy notice</h1>
-			<p class="quiet">Last changed on 26 December 2026.</p>
+			<p class="quiet">Last changed on 2 January 2027.</p>
 			<p>
 				Gangseer is run by the Gangseer project, which develops it in the open
 				<a href="${repository}">on GitHub</a>. This page says what we keep when you visit, suggest a
@@ -29,9 +29,10 @@ export function privacyPage(): string {
 					that.
 				</li>
 				<li>
-					Cloudflare keeps a log of each request to the site for up to 7 days. It holds the address
-					of the page, the time, your IP address and country, and what your browser sends, such as
-					its name and language, but not its cookies. We read it only to find faults.
+					We have turned off Cloudflare's log of each request to the site. When something goes
+					wrong, Cloudflare keeps the error message for up to 7 days. Details of the request, such
+					as the address of the page, may be kept with it. We read these messages only to find
+					faults.
 				</li>
 				<li>
 					We count how often the list of each tag is opened in a day, to choose which tags to point
@@ -69,16 +70,16 @@ export function privacyPage(): string {
 			</p>
 			<ul class="bullets">
 				<li>
-					Cloudflare, which runs our site, receives your IP address and what your browser sends. The
-					request is in the log described above, for up to 7 days.
+					Cloudflare, which runs our site, receives your IP address and what your browser sends. We
+					keep no log of these requests, apart from the error messages described above.
 				</li>
 				<li>
 					The address of the picture says which community the badge is about. The code we offer for
 					the badge asks your browser to leave out which page you are on.
 				</li>
 				<li>
-					The badge sets no cookies and has no scripts. We don't count who sees it, or use the log
-					to follow anyone.
+					The badge sets no cookies and has no scripts. We don't count who sees it, or follow anyone
+					with it.
 				</li>
 				<li>
 					Your browser can keep the picture for up to 12 hours, and then doesn't ask us again in

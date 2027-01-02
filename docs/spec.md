@@ -482,7 +482,7 @@ A badge is a small picture that links to the page of a measured, listed communit
 - The badge of a listing that was merged into another keeps its address, and shows the word of that other one.
 - The link goes to the community's page, which has the visitor check as usual.
 - Our cache keeps the word for 12 hours and a browser keeps the picture for 12 more. A badge can therefore be up to a day behind, also after a listing was taken down.
-- It has no cookies and no scripts, and nobody counts who loads it. The code asks browsers not to send the address of the page around it. Cloudflare's ordinary request log covers it like any other address, and the privacy notice says so.
+- It has no cookies and no scripts, and nobody counts who loads it. The code asks browsers not to send the address of the page around it. Cloudflare's log of each request is turned off for it, as for every other address, and the privacy notice says so.
 - `robots.txt` closes `/badge` to crawlers.
 
 ## Terms and privacy

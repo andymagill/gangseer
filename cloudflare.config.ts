@@ -25,8 +25,9 @@ export default defineConfig(({ isPreview, mode }) => ({
 		name: "gangseer",
 		compatibilityDate: "2026-12-17",
 		entrypoint,
-		// Keeps the processing time of each run, which the dashboard shows.
-		observability: { enabled: true },
+		// Keeps our own error messages, but no log of each request, because that holds the visitor's IP
+		// address. The Metrics tab in the dashboard shows processing times without it.
+		observability: { logs: { enabled: true, invocationLogs: false } },
 		exports: {
 			// Caches follow the Cache-Control header of each response. The default entrypoint has none,
 			// because it checks visitors, and a cached page would skip the check.
